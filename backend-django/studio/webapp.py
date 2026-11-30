@@ -21,7 +21,7 @@ from .web_auth import BrowserAuthentication, BrowserPublic
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static" / "motion_web"
 FILES = frozenset(("app.js", "app.css", "logo.webp", "hero.webp", "long-story.webp", "font-regular.ttf", "font-bold.ttf",
-    "card-image.jpg", "card-photo.jpg", "card-text.jpg", "card-story.jpg"))
+    "card-image.jpg", "card-photo.jpg", "card-text.jpg", "card-story.jpg", "theme.js"))
 
 
 @lru_cache(maxsize=10)
@@ -116,6 +116,7 @@ class Checkout(BrowserPrivate):
             raise Problem("Order not found.", 404)
         return render(request._request, "web/checkout.html", dict(fields=web_payments.checkout_fields(row),
             order=row, amount=web_payments.money(row.amount_paise), test=row.mode=="test",
+            theme_js=f"/app/assets/{version('theme.js')}/theme.js",
             target="https://secure.payu.in/_payment" if row.mode=="live" else "https://test.payu.in/_payment"))
 
 

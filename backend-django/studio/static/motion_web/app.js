@@ -323,8 +323,7 @@
   $('close-preview').onclick=()=>$('preview-dialog').close();$('preview-dialog').addEventListener('close',()=>{for(const video of $('preview-media').querySelectorAll('video')){video.pause();video.removeAttribute('src');video.load();}$('preview-media').replaceChildren();});
   $('signout').onclick=async()=>{try{await api('/app/logout/',{method:'POST',body:'{}'});window.google?.accounts?.id?.disableAutoSelect();try{localStorage.removeItem('motion-web-account');}catch(_){}forgetAccount();await initialize();}catch(error){toast(error.message);}};
   $('mobile-signout').onclick=()=>$('signout').click();
-  let theme;try{theme=localStorage.getItem('motion-web-theme');}catch(_){}if(theme==='light')document.documentElement.dataset.theme='light';
-  $('theme').onclick=()=>{const value=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=value;try{localStorage.setItem('motion-web-theme',value);}catch(_){}};
+  $('theme').onclick=()=>window.MotionWebTheme.set(document.documentElement.dataset.theme==='light'?'dark':'light');
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.user){refreshWallet().catch(()=>{});schedulePoll();}});
   window.addEventListener('storage',event=>{if(event.key==='motion-web-account'&&state.user&&event.newValue!==state.user.id){forgetAccount();initialize();}});
   initialize();

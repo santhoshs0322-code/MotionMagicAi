@@ -119,6 +119,7 @@ async def run():
   await page.click('.sidebar [data-page="create"]');assert await page.input_value('#prompt')=='';assert await page.locator('#media-previews').inner_text()==''
   # Desktop and narrow mobile layouts use the same flows and preserve light-mode readability.
   await page.set_viewport_size({'width':390,'height':844});await page.click('.mobile-nav [data-page="home"]');await page.click('#theme');await page.wait_for_timeout(200)
+  assert await page.locator('meta[name="theme-color"]').get_attribute('content')=='#fff7ed'
   assert await page.evaluate('() => document.documentElement.scrollWidth<=innerWidth'),'Mobile layout must not overflow horizontally'
   await page.screenshot(path=str(OUT/'web-home-mobile-light.png'),full_page=True)
   await page.click('.mobile-nav [data-page="create"]');await page.click('[data-mode="long"]');await page.select_option('#duration','210');assert await page.locator('#estimate').inner_text()=='10500 credits'
@@ -127,6 +128,7 @@ async def run():
   assert orders[-1]['pack']=='web-2500' and set(orders[-1])=={'pack','phone','request_key'}
   # A fresh browser gets the real Google-button integration, not an unlocked studio.
   current['user']=None;await page.goto(ORIGIN+'/app/pricing/')
+  assert await page.locator('html').get_attribute('data-theme')=='light','Pricing must retain the selected theme'
   assert await page.locator('.public-pack-grid .pack-card').count()==4
   assert await page.evaluate('() => document.documentElement.scrollWidth<=innerWidth')
   await page.screenshot(path=str(OUT/'web-pricing-mobile.png'),full_page=True)
