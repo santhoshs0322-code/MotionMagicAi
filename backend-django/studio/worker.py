@@ -6,7 +6,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 from . import provider, storage, thumbnails
-from .models import Job
+from .models import Account, Job
 from .services import ACTIVE_STATES, finish_job, TERMINAL
 
 log = logging.getLogger(__name__)
@@ -14,8 +14,12 @@ log = logging.getLogger(__name__)
 @transaction.atomic
 def claim():
     now = timezone.now()
-    job = Job.objects.select_for_update(skip_locked=True).filter(
+    job = Job.objects.select_for_update(skip_locked=True, of=("self",)).filter(
         state__in=ACTIVE_STATES, next_attempt_at__lte=now,
+    ).filter(
+        # Deleted accounts are inactive. Use the stable field present in both
+        # account schemas; a newer worker may run beside the pre-lifecycle API.
+        ~Q(state="queued") | Q(account_id__in=Account.objects.filter(is_active=True).values("pk"))
     ).filter(Q(lease_until__isnull=True) | Q(lease_until__lt=now)).order_by("next_attempt_at").first()
     if not job:
         return None
