@@ -183,6 +183,30 @@ class WebTests(TestCase):
         self.assertEqual(result.status_code,303)
         self.assertEqual(Wallet.objects.get(account=self.account).balance_paise,2700)
 
+    def test_pending_browser_return_redirects_but_webhook_retries(self):
+        order=self.order()
+        fields=web_payments.checkout_fields(order)
+        fields.update(status='success',mihpayid='123456789')
+        fields['hash']=web_payments.response_hash(fields)
+        for endpoint, expected in (('return',303),('webhook',503)):
+            with patch('studio.web_payments.reconcile',return_value=order):
+                response=self.browser.post('/app/payments/payu/'+endpoint+'/',urlencode(fields),content_type='application/x-www-form-urlencoded')
+            self.assertEqual(response.status_code,expected)
+            if endpoint=='return':
+                self.assertEqual(response['Location'],'/app/?payment='+str(order.pk))
+        self.assertEqual(Wallet.objects.get(account=self.account).balance_paise,200)
+
+    def test_verification_unavailable_returns_browser_to_studio_only(self):
+        order=self.order()
+        fields=web_payments.checkout_fields(order)
+        fields.update(status='success',mihpayid='123456789')
+        fields['hash']=web_payments.response_hash(fields)
+        for endpoint, expected in (('return',303),('webhook',503)):
+            with patch('studio.web_payments.reconcile',side_effect=Problem('Verification unavailable',503)):
+                response=self.browser.post('/app/payments/payu/'+endpoint+'/',urlencode(fields),content_type='application/x-www-form-urlencoded')
+            self.assertEqual(response.status_code,expected)
+        self.assertEqual(Wallet.objects.get(account=self.account).balance_paise,200)
+
     def test_page_csp_fonts_cache_and_no_owner_privileges(self):
         response=self.browser.get('/app/')
         self.assertEqual(response.status_code,200);self.assertContains(response,'Your ideas.')
@@ -197,6 +221,8 @@ class WebTests(TestCase):
         result=self.browser.get(f'/app/payments/{order.pk}/checkout/')
         self.assertEqual(result.status_code,200)
         self.assertContains(result,'https://secure.payu.in/_payment')
+        form_policy = next(part.strip() for part in result['Content-Security-Policy'].split(';') if part.strip().startswith('form-action '))
+        self.assertEqual(form_policy.split(), ["form-action", "'self'", 'https://test.payu.in', 'https://secure.payu.in', 'https://api.payu.in'])
         self.assertContains(result,'1499.00')
         self.assertNotContains(result,settings.PAYU_SALT)
 

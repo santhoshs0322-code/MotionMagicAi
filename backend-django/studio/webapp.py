@@ -143,10 +143,17 @@ class GatewayReturn(APIView):
         if not row:
             raise Problem("Order not found.", 404)
         authentication.rate_limit("payu-callback:"+str(row.pk), 30)
-        row = web_payments.reconcile(row)
-        if row.state=="pending":
-            raise Problem("Payment verification is pending. PayU may retry this notification.", 503)
-        if request.path.endswith("/webhook/"):
+        webhook = request.path.endswith("/webhook/")
+        try:
+            row = web_payments.reconcile(row)
+        except Problem as exc:
+            # A browser return is navigation; the payment worker can finish
+            # verification later. Webhooks must retain retryable failures.
+            if webhook or exc.status_code != 503:
+                raise
+        if webhook:
+            if row.state=="pending":
+                raise Problem("Payment verification is pending. PayU may retry this notification.", 503)
             return HttpResponse("OK", content_type="text/plain")
         response = redirect("/app/?payment="+str(row.pk))
         response.status_code = 303
