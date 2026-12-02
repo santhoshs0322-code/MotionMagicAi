@@ -1,5 +1,8 @@
 import signal
+import logging
 import time
+import traceback
+from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
 from django.core.cache import cache
@@ -14,6 +17,16 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if not configured():
             raise CommandError("Configure fal.ai, Gemini or the generation gateway first")
+        # The container command must emit application progress even without a root
+        # logging configuration. Do not enable verbose HTTP/SDK logging.
+        application_log = logging.getLogger("studio")
+        if not application_log.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+            application_log.addHandler(handler)
+        application_log.setLevel(logging.INFO)
+        application_log.propagate = False
+        application_log.info("generation_worker_started")
         stopping = False
         def stop(*_):
             nonlocal stopping
@@ -25,8 +38,21 @@ class Command(BaseCommand):
             close_old_connections()
             try:
                 worked = run_one()
-            except Exception:
-                self.stderr.write("Worker iteration failed; pending job retained for retry.")
+            except Exception as exc:
+                # Exception messages/locals may include SQL values, signed URLs,
+                # prompts or credentials. Emit only types and code locations.
+                frames = " > ".join(
+                    f"{Path(frame.filename).name}:{frame.lineno}:{frame.name}"
+                    for frame in traceback.extract_tb(exc.__traceback__)[-10:]
+                )
+                cause = exc.__cause__
+                sqlstate = getattr(cause, "sqlstate", None)
+                sqlstate = sqlstate if isinstance(sqlstate, str) and len(sqlstate) == 5 and sqlstate.isalnum() else "none"
+                self.stderr.write(
+                    f"generation_worker_iteration_failed error_type={type(exc).__name__} "
+                    f"cause_type={type(cause).__name__ if cause else 'none'} "
+                    f"sqlstate={sqlstate} frames={frames}; pending job retained for retry."
+                )
                 worked = False
             if options["once"]:
                 break
