@@ -25,3 +25,12 @@
 
 /* Navy, cream and coral: semantic accents also cover imagery-backed surfaces. */
 .plus{color:var(--on-primary)}.credit-bolt{color:var(--accent)}.hero,.login-art,.story-hero{color:#fff7ed}.hero .eyebrow,.login-art .eyebrow,.story-hero .eyebrow{color:#ffb3a1}.hero .primary{color:var(--on-primary)}.pill{color:#fff7ed}.story-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0c1930ed 0%,#0c193055 55%,transparent 100%);pointer-events:none;z-index:0}.story-hero>img{z-index:0}.story-hero>h2,.story-hero>span,.story-hero>p{z-index:1}.featured-pack{background:linear-gradient(145deg,var(--selected),var(--panel));border-color:var(--accent)}.pack-card .pack-orb{background:var(--panel);color:var(--accent)}.creation-card-copy,.card-topline,.card-arrow{color:#fff7ed}.public-signin:hover,.secondary:hover{border-color:var(--accent)}.primary:hover{filter:brightness(1.035)}.primary:disabled{filter:none}.create-submit #create-price{border-left-color:#11243b44}.create-submit{color:var(--on-primary)}
+
+/* Compact project cards v2: full results remain available in Preview. */
+body #page-projects .project-grid{grid-template-columns:repeat(auto-fill,minmax(150px,180px));gap:12px;align-items:start;justify-content:start}
+body #page-projects .project-art{height:110px;aspect-ratio:auto}
+body #page-projects .project-card h3{font-size:12px;line-height:17px;min-height:38px;max-height:38px;padding:7px 9px 0}
+body #page-projects .project-actions{padding:4px;gap:2px}
+body #page-projects .project-actions button,body #page-projects .project-actions a{font-size:11px;min-height:44px;padding:7px 5px}
+@media(max-width:960px){body #page-projects .project-grid{grid-template-columns:repeat(auto-fill,minmax(140px,180px))}}
+@media(max-width:600px){body #page-projects .project-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}body #page-projects .project-art{height:100px}}

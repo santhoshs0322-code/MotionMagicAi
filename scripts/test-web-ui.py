@@ -114,6 +114,8 @@ async def run():
   assert await page.locator('.generation-ready-notice').count()==0
   await page.click('#close-preview')
   assert '/app/media/my-output/' in await page.locator('#projects a').get_attribute('href')
+  assert await page.locator('#projects .project-card').first.evaluate('(n)=>n.getBoundingClientRect().width<=181'), 'Web project cards must not stretch across the page'
+  assert await page.locator('#projects .project-art').first.evaluate('(n)=>n.getBoundingClientRect().height<=111')
   await page.screenshot(path=str(OUT/'web-projects-desktop.png'),full_page=True)
   await page.click('.sidebar [data-page="create"]');await page.click('[data-mode="long"]');await page.select_option('#duration','150');assert await page.locator('#estimate').inner_text()=='7500 credits'
   assert await page.locator('#sound').is_checked() and await page.locator('#sound').is_disabled()
