@@ -65,6 +65,7 @@ async def run():
     if current['user']==OTHER:jobs=[dict(id='other-job',title='Other account creation',kind='image',state='succeeded',output_asset_id='other-output',created_at='2026-11-12T13:00:00Z')]
     elif current['created']:jobs=[dict(id='new-owned-job',title='Cinematic portrait',kind='video',state=current['job'],created_at='2026-11-12T12:00:00Z',output_asset_id='my-output' if current['job']=='succeeded' else None)]
     return await reply(route,dict(ok=True,results=jobs,next=None,tracked_supported=True))
+   if path=='/api/v1/assets/my-output':return await reply(route,dict(ok=True,url=ORIGIN+'/test-result.mp4'))
    if path=='/app/packs/':return await reply(route,dict(ok=True,enabled=True,test=current['payu_test'],packs=PACKS,sandbox_pack={'id':'web-sandbox-test','title':'PayU sandbox test','credits':1,'amount_paise':100,'currency':'INR'}))
    if path=='/app/payments/' and request.method=='GET':
     if current.get('history_error'):return await reply(route,dict(ok=False,message='History temporarily unavailable.'),503)
@@ -102,7 +103,17 @@ async def run():
   await page.wait_for_function('() => !document.querySelector("#create").disabled');current['hold']=False;await page.wait_for_timeout(2200)
   assert len(submissions)==2,'Cancelling before queue submission must not create a job'
   await page.click('#create');await page.click('#quote-confirm');await page.wait_for_function('() => !document.querySelector("#create").disabled');assert len(submissions)==3
-  current['job']='succeeded';await page.click('.sidebar [data-page="projects"]');await page.wait_for_selector('#projects a');assert '/app/media/my-output/' in await page.locator('#projects a').get_attribute('href')
+  await page.click('.sidebar [data-page="projects"]');await page.wait_for_selector('#projects progress')
+  assert 'Waiting to start' in await page.locator('#projects').inner_text()
+  current['job']='running';await page.click('#refresh-projects');await page.wait_for_function("() => document.querySelector('#projects').textContent.includes('Generating video')")
+  current['job']='succeeded';await page.evaluate("document.dispatchEvent(new Event('visibilitychange'))");await page.wait_for_selector('#projects a')
+  await page.wait_for_selector('.generation-ready-notice')
+  assert 'Your video is ready' in await page.locator('.generation-ready-notice').inner_text()
+  await page.click('#refresh-projects');assert await page.locator('.generation-ready-notice').count()==1,'Completion must notify once, including manual refresh'
+  await page.click('.generation-ready-notice button:has-text("View result")');await page.wait_for_selector('#preview-dialog[open]')
+  assert await page.locator('.generation-ready-notice').count()==0
+  await page.click('#close-preview')
+  assert '/app/media/my-output/' in await page.locator('#projects a').get_attribute('href')
   await page.screenshot(path=str(OUT/'web-projects-desktop.png'),full_page=True)
   await page.click('.sidebar [data-page="create"]');await page.click('[data-mode="long"]');await page.select_option('#duration','150');assert await page.locator('#estimate').inner_text()=='7500 credits'
   assert await page.locator('#sound').is_checked() and await page.locator('#sound').is_disabled()

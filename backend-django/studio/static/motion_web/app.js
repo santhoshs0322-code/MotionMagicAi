@@ -29,6 +29,7 @@
     } finally {clearTimeout(timer);state.requests.delete(controller);}
   }
   function forgetAccount(){
+    clearJobNotices();
     state.sandboxPack=null;$('sandbox-checkout').classList.add('hidden');$('sandbox-pay').disabled=true;
     delete document.body.dataset.authenticated;
     if(state.user)savedStore.removeItem('motion-web-purchase:'+state.user.id);clearTimeout(toastTimer);$('toast').textContent='';$('toast').classList.add('hidden');
@@ -75,7 +76,7 @@
     $('recover-create').classList.toggle('hidden',!state.submission);
     const results=await Promise.allSettled([refreshWallet(),loadCatalog(),loadTemplates()]);
     if(results.some(result=>result.status==='rejected'))toast('Some studio information could not load. Reconnect and retry.');
-    await Promise.allSettled([refreshProjects(false,true),api('/api/v1/jobs?scope=active').then(data=>{for(const job of data.results)state.jobs.set(job.id,job);renderProjects();schedulePoll();})]);
+    await Promise.allSettled([refreshProjects(false,true),api('/api/v1/jobs?scope=active').then(data=>{updateJobs(data.results);renderProjects();schedulePoll();})]);
     const payment=new URLSearchParams(location.search).get('payment');
     if(payment){history.replaceState(null,'','/app/');showPage('credits');await checkOrder(payment);}
   }
@@ -227,26 +228,75 @@
     savedStore.removeItem('motion-submit:'+state.user.id);state.submission=null;$('recover-create').classList.add('hidden');
     state.jobs.set(result.id,result);toast('Your creation is running in the cloud. Follow it in My Projects.');await refreshWallet().catch(()=>{});schedulePoll();
   }
+  let pollingEpoch=null;
+  const notifiedJobs=new Set();
+  function clearJobNotices(){notifiedJobs.clear();document.getElementById('generation-notices')?.remove();}
+  function readyNotice(job){
+    let tray=document.getElementById('generation-notices');
+    if(!tray){tray=document.createElement('aside');tray.id='generation-notices';tray.setAttribute('aria-label','Creation notifications');tray.style.cssText='position:fixed;bottom:90px;right:16px;width:min(360px,calc(100vw - 32px));z-index:80;display:grid;gap:10px';document.body.append(tray);}
+    const notice=text('section','','generation-ready-notice');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');
+    notice.style.cssText='padding:18px;border:1px solid var(--accent,#c6a4ff);border-radius:20px;background:var(--panel,#11162a);color:var(--text,#f8f6ff);box-shadow:0 12px 40px #0004';
+    notice.append(text('strong','Your '+(job.kind==='image'?'image':'video')+' is ready'),text('p',job.title||'Your creation','muted'));
+    const actions=text('div','','generation-ready-actions');actions.style.cssText='display:flex;gap:10px';
+    actions.append(button('View result',()=>{notice.remove();const current=state.jobs.get(job.id);if(state.user&&current?.state==='succeeded')previewResult(current);},'primary'),button('Dismiss',()=>notice.remove(),'quiet'));
+    notice.append(actions);tray.append(notice);while(tray.children.length>3)tray.firstElementChild.remove();
+  }
+  function updateJobs(rows,previousJobs=state.jobs){
+    let finished=false;
+    for(const job of rows){
+      const previous=previousJobs.get(job.id);
+      // Ignore an older in-flight response that would make a finished card active again.
+      if(previous&&!activeStates.has(previous.state)&&activeStates.has(job.state)){state.jobs.set(job.id,previous);continue;}
+      state.jobs.set(job.id,job);
+      if(previous&&activeStates.has(previous.state)&&!activeStates.has(job.state)){
+        finished=true;
+        if(!notifiedJobs.has(job.id)){
+          notifiedJobs.add(job.id);
+          if(job.state==='succeeded')readyNotice(job);
+          else if(job.state==='failed')toast('Your creation could not finish. Reserved credits were released.');
+        }
+      }
+    }
+    return finished;
+  }
   async function refreshProjects(more=false,silent=false){
     if(!state.user)return;if(!silent)$('projects-error').textContent='';
     const result=await api(more&&state.next?state.next:'/api/v1/jobs');
-    if(!more){const pending=[...state.jobs.values()].filter(job=>activeStates.has(job.state));state.jobs.clear();for(const job of pending)state.jobs.set(job.id,job);}for(const job of result.results)state.jobs.set(job.id,job);state.next=result.next;renderProjects();schedulePoll();
+    const previous=new Map(state.jobs);
+    if(!more){state.jobs.clear();for(const job of previous.values())if(activeStates.has(job.state))state.jobs.set(job.id,job);}
+    const finished=updateJobs(result.results,previous);state.next=result.next;renderProjects();schedulePoll();
+    if(finished)refreshWallet().catch(()=>{});
   }
-  function schedulePoll(){clearTimeout(pollTimer);if(state.user&&[...state.jobs.values()].some(job=>activeStates.has(job.state)))pollTimer=setTimeout(pollActive,30000);}
+  function schedulePoll(){
+    clearTimeout(pollTimer);
+    if(!document.hidden&&state.user&&[...state.jobs.values()].some(job=>activeStates.has(job.state)))pollTimer=setTimeout(pollActive,state.page==='projects'?15000:30000);
+  }
   async function pollActive(){
-    if(document.hidden){schedulePoll();return;}
-    try{const old=[...state.jobs.values()].filter(j=>activeStates.has(j.state)).map(j=>j.id).slice(0,12);if(!old.length)return;
-      const result=await api('/api/v1/jobs?scope=active&tracked='+old.join(','));let finished=false;
-      for(const job of result.results){const previous=state.jobs.get(job.id);if(previous&&activeStates.has(previous.state)&&!activeStates.has(job.state)){finished=true;if(job.state==='succeeded')toast('Your '+(job.kind==='image'?'image':'video')+' is ready in My Projects.');else if(job.state==='failed')toast('Your creation could not finish. Reserved credits were released.');}state.jobs.set(job.id,job);}renderProjects();if(finished)await refreshWallet();
-    }catch(error){if(error.status===401){forgetAccount();initialize();}}
-    finally{schedulePoll();}
+    const epoch=state.epoch;
+    if(document.hidden||!state.user||pollingEpoch===epoch)return;
+    pollingEpoch=epoch;
+    try{
+      const old=[...state.jobs.values()].filter(job=>activeStates.has(job.state)).map(job=>job.id).slice(0,12);if(!old.length)return;
+      const result=await api('/api/v1/jobs?scope=active&tracked='+old.map(encodeURIComponent).join(','));
+      const finished=updateJobs(result.results);renderProjects();
+      if(state.page==='projects')$('projects-error').textContent='';
+      if(finished)await refreshWallet();
+    }catch(error){if(epoch===state.epoch&&state.page==='projects'&&error.name!=='AbortError')$('projects-error').textContent='Status updates are delayed. Your creation can continue in the cloud. Use Refresh to check again.';}
+    finally{if(pollingEpoch===epoch)pollingEpoch=null;if(epoch===state.epoch)schedulePoll();}
   }
   function renderProjects(){
     $('projects').replaceChildren();const rows=[...state.jobs.values()].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
     for(const job of rows.filter(job=>state.filter==='all'||job.kind===state.filter)){
       const card=text('article','','project-card'),art=text('div','','project-art');
       if(job.thumbnail_url&&job.state==='succeeded'){const image=document.createElement('img');image.src=job.thumbnail_url;image.alt=job.title;image.loading='lazy';art.append(image);}else art.append(text('span',job.error_code==='content_policy_violation'?'⊘':job.kind==='image'?'✦':'▷'));
-      const status=activeStates.has(job.state)?job.story_scenes_total?`Scene ${job.story_scenes_done} / ${job.story_scenes_total}`:'Creating…':job.state==='succeeded'?'Ready':job.state==='failed'?'Failed · credits released':'Cancelled';
+      const creating=activeStates.has(job.state);
+      const status=job.state==='queued'?'Waiting to start':job.state==='submitting'?'Starting generation':job.state==='uncertain'?'Checking provider status':job.state==='running'?(job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} / ${job.story_scenes_total}`:'Generating '+(job.kind==='image'?'image':'video')):job.state==='succeeded'?'Ready':job.state==='failed'?'Failed - credits released':'Cancelled';
+      if(creating){
+        art.style.background='linear-gradient(135deg,var(--panel,#11162a),var(--selected,#30204d))';
+        const progress=document.createElement('progress');progress.setAttribute('aria-label',status);progress.style.cssText='position:absolute;bottom:12px;left:12px;width:calc(100% - 24px);height:6px;accent-color:var(--accent,#c6a4ff)';
+        if(job.story_scenes_total&&job.state==='running'){progress.max=job.story_scenes_total;progress.value=job.story_scenes_done;}
+        art.append(progress);
+      }
       art.append(text('small',status,'project-status'));card.append(art,text('h3',job.title||'Your creation'));
       const actions=text('div','','project-actions');
       if(job.state==='succeeded'&&job.output_asset_id){actions.append(button('Preview',()=>previewResult(job)));const link=text('a','Download','quiet');link.href='/app/media/'+job.output_asset_id+'/';link.download='';actions.append(link);}
@@ -324,7 +374,8 @@
   $('signout').onclick=async()=>{try{await api('/app/logout/',{method:'POST',body:'{}'});window.google?.accounts?.id?.disableAutoSelect();try{localStorage.removeItem('motion-web-account');}catch(_){}forgetAccount();await initialize();}catch(error){toast(error.message);}};
   $('mobile-signout').onclick=()=>$('signout').click();
   $('theme').onclick=()=>window.MotionWebTheme.set(document.documentElement.dataset.theme==='light'?'dark':'light');
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.user){refreshWallet().catch(()=>{});schedulePoll();}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.user){refreshWallet().catch(()=>{});pollActive();}});
+  window.addEventListener('online',()=>{if(state.user)pollActive();});
   window.addEventListener('storage',event=>{if(event.key==='motion-web-account'&&state.user&&event.newValue!==state.user.id){forgetAccount();initialize();}});
   initialize();
 })();
