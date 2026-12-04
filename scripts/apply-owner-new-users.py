@@ -12,11 +12,16 @@ def patch_owner(source):
         if source.count(anchor) != 1:
             raise ValueError("Owner import anchor not found; no files changed.")
         source = source.replace(anchor, anchor+"\nfrom .registration_metrics import registration_summary",1)
-    if '"registrations": registration_summary(filters)' not in source:
-        anchor = '"billing_configured": fal_billing.configured()})'
-        if source.count(anchor) != 1:
-            raise ValueError("Dashboard context anchor not found; no files changed.")
-        source = source.replace(anchor, '"billing_configured": fal_billing.configured(),\n        "registrations": registration_summary(filters)})',1)
+    old_call = '"registrations": registration_summary(filters)'
+    new_call = '"registrations": registration_summary(filters, request.GET.get("user_page", 1))'
+    if new_call not in source:
+        if old_call in source:
+            source = source.replace(old_call, new_call, 1)
+        else:
+            anchor = '"billing_configured": fal_billing.configured()})'
+            if source.count(anchor) != 1:
+                raise ValueError("Dashboard context anchor not found; no files changed.")
+            source = source.replace(anchor, '"billing_configured": fal_billing.configured(),\n        '+new_call+'})',1)
     ast.parse(source)
     return source
 

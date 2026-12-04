@@ -37,6 +37,23 @@ class RegistrationMetricsTests(TestCase):
         result = registration_summary(finance.period({"start":"2026-12-03","end":"2026-12-03","user":str(account.pk)}))
         self.assertEqual(result["total"],1)
         self.assertEqual(result["rows"][0]["new_users"],1)
+        self.assertEqual([row["pk"] for row in result["users"]],[str(account.pk)])
+
+    def test_details_paginate_with_stable_order_and_keep_summary_totals(self):
+        Account.objects.bulk_create([Account(id=f"registration-{index:03d}", google_sub=f"registration-{index}",
+            email=f"user{index}@example.test", name=f"User {index}") for index in range(55)])
+        Account.objects.update(created_at=datetime(2026,12,3,8,tzinfo=dt_timezone.utc))
+        filters = finance.period({"start":"2026-12-03","end":"2026-12-03"})
+        first = registration_summary(filters)
+        second = registration_summary(filters,2)
+        self.assertEqual(first["total"],55)
+        self.assertEqual(second["total"],55)
+        self.assertEqual(len(first["users"]),50)
+        self.assertEqual(len(second["users"]),5)
+        self.assertEqual(first["users"][0]["pk"],"registration-054")
+        self.assertEqual(second["users"][0]["pk"],"registration-004")
+        self.assertFalse({row["pk"] for row in first["users"]} & {row["pk"] for row in second["users"]})
+        self.assertEqual(registration_summary(filters,"invalid")["users"].number,1)
 
     def test_dashboard_is_owner_only_and_uses_registration_date(self):
         self.account("registered", "2026-12-03T08:00:00+00:00")
@@ -51,6 +68,8 @@ class RegistrationMetricsTests(TestCase):
         self.assertEqual(response.status_code,200)
         self.assertContains(response,"Daily new users")
         self.assertContains(response,"newest first")
+        self.assertContains(response,"registered@example.test")
+        self.assertContains(response,"01:30:00 PM")
         self.assertEqual(response.context["registrations"]["total"],1)
         self.assertLess(response.content.index(b"03 Dec 2026"),response.content.index(b"02 Dec 2026"))
         self.assertIn("no-store",response["Cache-Control"])

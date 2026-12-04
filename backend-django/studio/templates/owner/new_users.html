@@ -11,4 +11,17 @@
       <tbody>{% for row in registrations.rows %}<tr><td>{{ row.day|date:"d M Y" }}</td><td>{{ row.new_users }}</td></tr>{% endfor %}</tbody>
     </table>
   </div>
+  <div id="new-user-details">
+    <h3>New user details</h3>
+    <p class="muted">First signup time, not last login. Newest registrations first, 50 users per page.</p>
+    <div class="table-wrap"><table aria-label="New user registration details">
+      <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Signup date (IST)</th><th scope="col">Signup time (IST)</th><th scope="col">User ID</th></tr></thead>
+      <tbody>{% for person in registrations.users %}<tr><td>{{ person.name|default:"&mdash;" }}</td><td>{{ person.email }}</td><td>{{ person.created_at|date:"d M Y" }}</td><td>{{ person.created_at|date:"h:i:s A" }}</td><td>{{ person.pk }}</td></tr>{% empty %}<tr><td colspan="5">No new users in this date range.</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% if registrations.users.paginator.num_pages > 1 %}<nav class="toolbar" aria-label="New user detail pages">
+      {% if registrations.users.has_previous %}<a href="?start={{ filters.start|date:'Y-m-d' }}&amp;end={{ filters.end|date:'Y-m-d' }}&amp;user={{ filters.user|urlencode }}&amp;group={{ filters.group|urlencode }}&amp;user_page={{ registrations.users.previous_page_number }}#new-user-details">Previous</a>{% endif %}
+      <span>Page {{ registrations.users.number }} of {{ registrations.users.paginator.num_pages }}</span>
+      {% if registrations.users.has_next %}<a href="?start={{ filters.start|date:'Y-m-d' }}&amp;end={{ filters.end|date:'Y-m-d' }}&amp;user={{ filters.user|urlencode }}&amp;group={{ filters.group|urlencode }}&amp;user_page={{ registrations.users.next_page_number }}#new-user-details">Next</a>{% endif %}
+    </nav>{% endif %}
+  </div>
 </section>

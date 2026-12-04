@@ -150,7 +150,7 @@ def dashboard(request):
     return render(request, "owner/dashboard.html", {"filters": filters, "totals": totals, "rows": rows, "truncated": truncated,
         "credit_cards": credit_cards, "cash_cards": cash_cards, "balances": balances, "pending": pending.count(), "query": request.GET.urlencode(),
         "markup": Decimal(settings.MARKUP_BPS) / 100, "billing_configured": fal_billing.configured(),
-        "registrations": registration_summary(filters)})
+        "registrations": registration_summary(filters, request.GET.get("user_page", 1))})
 
 
 @owner_only
