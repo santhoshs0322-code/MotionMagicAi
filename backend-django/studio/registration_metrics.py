@@ -2,12 +2,12 @@
 from datetime import datetime, time, timedelta
 
 from django.core.paginator import Paginator
-from django.db.models import Count
+from django.db.models import Count, Exists, OuterRef
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 
 from .finance import INDIA
-from .models import Account
+from .models import Account, RefreshSession, WebSession, WebUserProfile
 
 
 def registration_summary(filters, page=1):
@@ -22,7 +22,17 @@ def registration_summary(filters, page=1):
             for day in [filters["end"] - timedelta(days=offset)]]
     today = timezone.now().astimezone(INDIA).date()
     today_start = datetime.combine(today, time.min, INDIA)
-    users = Paginator(period.order_by("-created_at", "-pk").values("pk", "name", "email", "created_at"), 50).get_page(page)
+    details = period.annotate(
+        used_web_profile=Exists(WebUserProfile.objects.filter(account_id=OuterRef("pk"))),
+        used_web_session=Exists(WebSession.objects.filter(account_id=OuterRef("pk"))),
+        used_android=Exists(RefreshSession.objects.filter(account_id=OuterRef("pk"))),
+    ).order_by("-created_at", "-pk").values("pk", "name", "email", "created_at", "used_web_profile", "used_web_session", "used_android")
+    users = Paginator(details, 50).get_page(page)
+    users.object_list = list(users.object_list)
+    for person in users.object_list:
+        web = any((person.pop("used_web_profile"), person.pop("used_web_session")))
+        android = person.pop("used_android")
+        person["platform"] = "Web + Android" if web and android else "Web" if web else "Android" if android else "Unknown"
     return {
         "rows": rows,
         "total": sum(counts.values()),

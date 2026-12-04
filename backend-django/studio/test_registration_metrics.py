@@ -1,11 +1,11 @@
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 
 from . import finance
-from .models import Account
+from .models import Account, RefreshSession, WebSession, WebUserProfile
 from .registration_metrics import registration_summary
 
 
@@ -73,3 +73,26 @@ class RegistrationMetricsTests(TestCase):
         self.assertEqual(response.context["registrations"]["total"],1)
         self.assertLess(response.content.index(b"03 Dec 2026"),response.content.index(b"02 Dec 2026"))
         self.assertIn("no-store",response["Cache-Control"])
+
+    def test_platform_comes_from_recorded_usage_without_guessing(self):
+        web = self.account("web-only", "2026-12-03T08:00:00+00:00")
+        android = self.account("android-only", "2026-12-03T08:00:00+00:00")
+        both = self.account("both-platforms", "2026-12-03T08:00:00+00:00")
+        self.account("unknown-platform", "2026-12-03T08:00:00+00:00")
+        WebUserProfile.objects.create(account=web,registered_on_web=True)
+        # A later browser visit records usage, but does not imply web signup.
+        WebUserProfile.objects.create(account=both,registered_on_web=False)
+        expiry = datetime(2026,12,4,tzinfo=dt_timezone.utc)+timedelta(days=90)
+        for index,account in enumerate((android,both)):
+            RefreshSession.objects.create(account=account,token_hash=str(index)*64,token_version=0,expires_at=expiry)
+        result = registration_summary(finance.period({"start":"2026-12-03","end":"2026-12-03"}))
+        self.assertEqual({row["name"]:row["platform"] for row in result["users"]},
+            {"web-only":"Web","android-only":"Android","both-platforms":"Web + Android","unknown-platform":"Unknown"})
+        self.assertEqual(result["total"],4)
+
+    def test_legacy_web_session_is_platform_evidence(self):
+        account = self.account("legacy-web", "2026-12-03T08:00:00+00:00")
+        WebSession.objects.create(account=account,token_hash="w"*64,token_version=0,
+            expires_at=datetime(2026,12,4,tzinfo=dt_timezone.utc))
+        result = registration_summary(finance.period({"start":"2026-12-03","end":"2026-12-03"}))
+        self.assertEqual(result["users"][0]["platform"],"Web")
