@@ -1,3 +1,4 @@
+from studio import search_indexing
 from django.urls import path
 from studio import views as v
 from studio import owner
@@ -7,6 +8,8 @@ from studio import webapp, web_auth
 from studio import web_feedback
 
 urlpatterns = [
+    path("sitemap.xml", search_indexing.sitemap),
+    path("robots.txt", search_indexing.robots),
     path("", webapp.index),
     path("app/", webapp.index),
     path("app/pricing/", webapp.pricing, name="web-pricing"),

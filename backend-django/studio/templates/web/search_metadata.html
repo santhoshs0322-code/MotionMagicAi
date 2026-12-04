@@ -1,0 +1,11 @@
+{% load search_metadata %}{% search_metadata request as search %}
+<title>{{ search.title }}</title>
+<meta name="description" content="{{ search.description }}">
+<meta name="robots" content="{{ search.robots }}">
+<link rel="canonical" href="{{ search.canonical }}">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MotionMagic AI">
+<meta property="og:title" content="{{ search.title }}">
+<meta property="og:description" content="{{ search.description }}">
+<meta property="og:url" content="{{ search.canonical }}">
+<meta property="og:image" content="{{ search.origin }}{{ files.logo_webp }}">
