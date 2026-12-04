@@ -1,0 +1,14 @@
+<section class="panel" id="daily-new-users">
+  <h2>Daily new users</h2>
+  <p class="muted">New accounts across Android and web, counted once at first registration. Repeat sign-ins and restored accounts do not add a new user. Dates use India time (IST), newest first.</p>
+  <div class="cards">
+    <div class="card"><span>Today &middot; {{ registrations.today|date:"d M Y" }} (IST)</span><strong>{{ registrations.today_count }}</strong></div>
+    <div class="card"><span>New users in selected date range</span><strong>{{ registrations.total }}</strong></div>
+  </div>
+  <div class="table-wrap" style="max-height:420px;overflow:auto">
+    <table aria-label="Daily new users, newest dates first">
+      <thead><tr><th scope="col">Date (IST)</th><th scope="col">New users</th></tr></thead>
+      <tbody>{% for row in registrations.rows %}<tr><td>{{ row.day|date:"d M Y" }}</td><td>{{ row.new_users }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+</section>

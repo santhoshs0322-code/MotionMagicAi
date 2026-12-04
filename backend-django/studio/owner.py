@@ -22,6 +22,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 from .authentication import rate_limit
 from .errors import Problem
 from . import finance, fal_billing
+from .registration_metrics import registration_summary
 from .models import Account, CashEntry, Job, Ledger, OwnerAudit, OwnerCreditGrant, Purchase, Rate, Wallet, WebPayment, WebVisitorDay
 from .models import WebUserProfile, WebUserDay, WebGeneration, WebFeedback, WebVisitorInterest
 
@@ -148,7 +149,8 @@ def dashboard(request):
                   ("Recorded net cash movement", totals["cash_net"])]
     return render(request, "owner/dashboard.html", {"filters": filters, "totals": totals, "rows": rows, "truncated": truncated,
         "credit_cards": credit_cards, "cash_cards": cash_cards, "balances": balances, "pending": pending.count(), "query": request.GET.urlencode(),
-        "markup": Decimal(settings.MARKUP_BPS) / 100, "billing_configured": fal_billing.configured()})
+        "markup": Decimal(settings.MARKUP_BPS) / 100, "billing_configured": fal_billing.configured(),
+        "registrations": registration_summary(filters)})
 
 
 @owner_only

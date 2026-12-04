@@ -2,6 +2,7 @@
 <h1>Your business, credits and cash</h1><p class="muted">Settled generation economics and recorded cash movements. Configured markup: {{ markup }}%.</p>
 {% if not billing_configured %}<p class="notice">Automatic provider billing sync is disabled. Set the server billing-read key and verified USD-to-INR rate, or reconcile invoice costs manually.</p>{% endif %}
 {% include 'owner/filters.html' %}
+{% include 'owner/new_users.html' %}
 <h2>Generation-credit economics</h2><div class="cards">{% for title,value in credit_cards %}<div class="card"><span>{{ title }}</span><strong>{{ value|credits }}</strong></div>{% endfor %}</div>
 <h2>Recorded cash (INR)</h2><div class="cards">{% for title,value in cash_cards %}<div class="card"><span>{{ title }}</span><strong>{{ value|money }}</strong></div>{% endfor %}</div>
 <div class="notice"><strong>{{ totals.jobs }} settled jobs · {{ totals.succeeded }} succeeded · {{ totals.failed }} failed · {{ totals.cancelled }} cancelled</strong><br>{{ totals.pending_cost }} jobs still need provider-cost reconciliation. Estimated provider-cost margin: {{ totals.margin_percent }} of credits charged. Reconciled provider costs are shown in INR separately and are not mixed with wallet credits.</div>
