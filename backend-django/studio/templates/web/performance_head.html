@@ -1,0 +1,8 @@
+{% load performance_assets %}<script>{% theme_bootstrap_source %}</script>
+<link rel="preload" href="{{ files.font_regular_woff2 }}" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ files.font_bold_woff2 }}" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:Jakarta;src:url('{{ files.font_regular_woff2 }}') format('woff2');font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:Jakarta;src:url('{{ files.font_bold_woff2 }}') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+#login #google-button{height:48px;min-height:48px;display:flex;align-items:center}
+</style>

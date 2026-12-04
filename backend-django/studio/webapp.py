@@ -23,6 +23,8 @@ STATIC = Path(__file__).parent / "static" / "motion_web"
 FILES = frozenset(("app.js", "app.css", "logo.webp", "hero.webp", "long-story.webp", "font-regular.ttf", "font-bold.ttf",
     "card-image.jpg", "card-photo.jpg", "card-text.jpg", "card-story.jpg", "theme.js"))
 
+FILES = FILES | frozenset(("font-regular.woff2", "font-bold.woff2", "brand-v3-hero.webp", "brand-v3-hero-small.webp"))
+
 
 @lru_cache(maxsize=10)
 def version(name):

@@ -23,4 +23,5 @@ class ApiHeaders:
             response["Referrer-Policy"] = "same-origin"
             response["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https://*.amazonaws.com; media-src 'self' https://*.amazonaws.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
         from .search_indexing import search_headers
-        return search_headers(request, response)
+        from .web_performance import performance_headers
+        return performance_headers(request, search_headers(request, response))
