@@ -29,7 +29,9 @@ FILES = FILES | frozenset(("login-intro.css", "login-intro.js", "studio-intro.mp
 FILES = FILES | frozenset(("home-banner.css", "home-banner.js", "home-banner.mp4", "home-banner-poster.webp"))
 FILES = FILES | frozenset(("showcase-video.mp4", "creation-preview.css", "creation-preview.js"))
 
-@lru_cache(maxsize=10)
+FILES = FILES | frozenset(("mini-packs.css", "mini-packs.js", "language.css", "language.js", "locales.json"))
+
+@lru_cache(maxsize=64)
 def version(name):
     return hashlib.sha256((STATIC/name).read_bytes()).hexdigest()[:16]
 
@@ -62,15 +64,17 @@ def asset(request, fingerprint, name):
 def pricing(request):
     if not settings.WEB_ENABLED:
         raise Http404
-    packs = {row.credits: row for row in WebCreditPack.objects.filter(credits__in=(2500, 5000, 10000, 20000))}
+    from .experience import web_catalog
+    regional, catalog = web_catalog(request)
     offers = []
-    for credits, title in ((2500, "Creator"), (5000, "Pro"), (10000, "Studio"), (20000, "Ultimate")):
-        pack = packs.get(credits)
-        amount = pack.amount_paise if pack else 0
-        offers.append(dict(credits=credits, display_credits=f"{credits:,}", title=title, amount=web_payments.money(amount) if amount else None,
-            available=bool(pack and pack.enabled and amount > 0 and settings.PAYU_ENABLED)))
-    return render(request, "web/pricing.html", dict(offers=offers, test=settings.PAYU_MODE=="test", csrf=get_token(request),
-        enabled=settings.PAYU_ENABLED, welcome=settings.WELCOME_CREDITS,
+    for pack in catalog:
+        if pack['mini']:
+            continue
+        amount = pack['amount_paise']
+        offers.append(dict(credits=pack['credits'], display_credits=f"{pack['credits']:,}", title=pack['title'],
+            amount=web_payments.money(amount) if amount else None, available=pack['available']))
+    return render(request, "web/pricing.html", dict(offers=offers, mini_offers=[p for p in catalog if p["mini"]], pricing_context=regional, currency_symbol="$" if regional["currency"]=="USD" else "\u20b9", test=settings.PAYU_MODE=="test", csrf=get_token(request),
+        enabled=settings.PAYU_ENABLED and regional["currency"]=="INR", welcome=settings.WELCOME_CREDITS,
         files={name.replace(".", "_").replace("-", "_"):
         f"/app/assets/{version(name)}/{name}" for name in FILES}))
 
@@ -92,11 +96,14 @@ class BrowserPrivate(BrowserPublic):
 
 class Packs(BrowserPrivate):
     def get(self, request):
-        sandbox = WebCreditPack.objects.filter(pk="web-sandbox-test", enabled=True).first() if settings.PAYU_MODE=="test" and settings.PAYU_ENABLED else None
-        return Response({"ok": True, "enabled": settings.PAYU_ENABLED, "trial": False, "test": settings.PAYU_MODE=="test",
-            "sandbox_pack": dict(id=sandbox.pk, title=sandbox.title, credits=sandbox.credits, amount_paise=sandbox.amount_paise, currency="INR") if sandbox else None,
-            "packs": [dict(id=p.pk, title=p.title, credits=p.credits, amount_paise=p.amount_paise, currency="INR")
-                      for p in WebCreditPack.objects.filter(enabled=True, amount_paise__gt=0).exclude(pk="web-sandbox-test").order_by("credits")]})
+        from .experience import web_catalog
+        regional, packs = web_catalog(request._request)
+        enabled = settings.PAYU_ENABLED and regional['currency'] == 'INR'
+        sandbox = WebCreditPack.objects.filter(pk="web-sandbox-test", enabled=True).first() if enabled and settings.PAYU_MODE=="test" else None
+        return Response({"ok": True, "enabled": enabled, "trial": False, "test": settings.PAYU_MODE=="test",
+            "region": regional, "currency": regional['currency'],
+            "sandbox_pack": dict(id=sandbox.pk, title=sandbox.title, credits=sandbox.credits,
+                amount_paise=sandbox.amount_paise, currency="INR") if sandbox else None, "packs": packs})
 
 
 class Orders(BrowserPrivate):
@@ -106,6 +113,9 @@ class Orders(BrowserPrivate):
 
     def post(self, request):
         authentication.rate_limit("web-orders:" + str(request.user.pk), 10)
+        from .experience import context
+        if context(request._request)['currency'] != 'INR':
+            raise Problem("International checkout is awaiting merchant approval. No payment has been created.", 503)
         return Response({"ok": True, "order": web_payments.public(web_payments.create_order(request.user, request.data))}, status=201)
 
 

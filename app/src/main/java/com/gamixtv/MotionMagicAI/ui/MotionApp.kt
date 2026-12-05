@@ -42,6 +42,12 @@ import com.gamixtv.MotionMagicAI.data.VideoModelCatalog
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MotionApp(vm: MotionViewModel) {
+    LanguageScope(vm.settings.language, { vm.saveSettings(vm.settings.copy(language = it)) }) { LocalizedMotionApp(vm) }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LocalizedMotionApp(vm: MotionViewModel) {
     LoginGate(onExit = { vm.activateAccount(null) }) { accountId ->
         LaunchedEffect(accountId) { vm.activateAccount(accountId) }
         if (vm.activeAccountId == accountId) AuthenticatedMotionApp(vm)
@@ -136,7 +142,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
                     NavigationBarItem(selected = vm.screen == screen, onClick = { vm.tab(screen) },
                         icon = { Icon(icon, null, Modifier.size(24.dp)) }, label = {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(label, fontSize = 11.sp)
+                                Text(tr(label), fontSize = 11.sp)
                                 Box(Modifier.width(28.dp).height(2.dp).background(if(vm.screen == screen) StudioColors.primary else Color.Transparent))
                             }
                         },
@@ -186,7 +192,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
     }
     if(menu) ModalBottomSheet(onDismissRequest = { menu = false }, containerColor = Ink) {
         Column(Modifier.padding(bottom = 25.dp)) {
-            Text("Your creative studio", fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(20.dp))
+            Text(tr("Your creative studio"), fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(20.dp))
             SettingRow(Icons.Rounded.FolderOpen, "My projects", onClick = { menu = false; vm.tab(Screen.PROJECTS) })
             SettingRow(Icons.Rounded.Settings, "Settings", onClick = { menu = false; vm.go(Screen.SETTINGS) })
             SettingRow(Icons.Rounded.WorkspacePremium, "Available services", onClick = { menu = false; vm.go(Screen.PLANS) })
@@ -204,7 +210,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
                     Text(state.detail.ifBlank { "Please wait while we prepare your file." }, color = Muted)
                     if(state.progress > 0f) Text("${(state.progress * 100).toInt()}%", color = StudioColors.text)
                 }
-            }, confirmButton = { TextButton(onClick = vm::cancelWork) { Text("Cancel", color = StudioColors.primary) } },
+            }, confirmButton = { TextButton(onClick = vm::cancelWork) { Text(tr("Cancel"), color = StudioColors.primary) } },
             shape = RoundedCornerShape(24.dp), containerColor = Panel)
     }
     vm.cloudQuote?.let { quote ->
@@ -233,7 +239,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
             confirmButton = { Button(onClick = { if(enough) vm.confirmCloudGeneration() else { vm.dismissCloudQuote(); vm.go(Screen.PLANS) } },
                 modifier = Modifier.background(ReferenceGradient, RoundedCornerShape(12.dp)),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White)) { Text(if(enough) "Confirm & create" else "Add credits") } },
-            dismissButton = { TextButton(onClick = vm::dismissCloudQuote) { Text("Keep editing") } })
+            dismissButton = { TextButton(onClick = vm::dismissCloudQuote) { Text(tr("Keep editing")) } })
     }
     if(work == null && vm.cloudQuote == null && vm.failure == null && vm.info == null) vm.completedJobNotice?.let { notice ->
         val savedProject = vm.projects.firstOrNull { it.id == notice.projectId }
@@ -261,10 +267,10 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
                 Button(onClick = vm::viewCompletedJob,
                     modifier = Modifier.background(ReferenceGradient, RoundedCornerShape(12.dp)),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)) {
-                    Text("View creation", color = Color.White, fontWeight = FontWeight.Bold)
+                    Text(tr("View creation"), color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
-            dismissButton = { TextButton(onClick = vm::dismissCompletedJobNotice) { Text("Later", color = StudioColors.primary) } },
+            dismissButton = { TextButton(onClick = vm::dismissCompletedJobNotice) { Text(tr("Later"), color = StudioColors.primary) } },
             shape = RoundedCornerShape(24.dp), containerColor = Panel
         )
     }
@@ -272,13 +278,13 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
         AlertDialog(onDismissRequest = vm::dismissFailure,
             icon = { Icon(Icons.Rounded.ErrorOutline, null, tint = StudioColors.error) },
             title = { Text("Couldn’t finish that") }, text = { Text(error) },
-            confirmButton = { TextButton(onClick = vm::dismissFailure) { Text("OK", color = StudioColors.primary) } },
+            confirmButton = { TextButton(onClick = vm::dismissFailure) { Text(tr("OK"), color = StudioColors.primary) } },
             shape = RoundedCornerShape(24.dp), containerColor = Panel)
     }
     vm.info?.let { (title, body) ->
         AlertDialog(onDismissRequest = vm::dismissNotice, title = { Text(title) },
             text = { Text(body, Modifier.verticalScroll(rememberScrollState()), lineHeight = 22.sp) },
-            confirmButton = { TextButton(onClick = vm::dismissNotice) { Text("Got it", color = StudioColors.primary) } },
+            confirmButton = { TextButton(onClick = vm::dismissNotice) { Text(tr("Got it"), color = StudioColors.primary) } },
             shape = RoundedCornerShape(24.dp), containerColor = Panel)
     }
 }
@@ -308,7 +314,7 @@ fun SplashScreen(message: String = "Opening your creative studio", onRetry: (() 
             Text("Turn Your Ideas Into Amazing Videos", color = Muted, fontSize = 13.sp)
             Spacer(Modifier.height(45.dp))
             if (onRetry == null) CircularProgressIndicator(Modifier.size(32.dp), color = Pink, strokeWidth = 3.dp)
-            else TextButton(onClick = onRetry) { Text("Try again", color = StudioColors.primary) }
+            else TextButton(onClick = onRetry) { Text(tr("Try again"), color = StudioColors.primary) }
             Spacer(Modifier.height(14.dp))
             Text(message, color = Muted, fontSize = 13.sp)
         }

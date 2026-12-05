@@ -157,6 +157,7 @@ data class AppSettings(
     val notifications: Boolean = false,
     val autoSave: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.DARK,
+    val language: UiLanguage = UiLanguage.AUTOMATIC,
 )
 
 data class CreationDraft(

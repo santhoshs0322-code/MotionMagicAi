@@ -1,6 +1,7 @@
 package com.gamixtv.MotionMagicAI.auth
 
 import android.app.Activity
+import com.gamixtv.MotionMagicAI.ui.tr
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.layout.*
@@ -35,20 +36,20 @@ fun AuthAccountCard(auth: AuthViewModel = viewModel()) {
             } else if (!state.busy) {
                 if (state.status == AuthStatus.OFFLINE)
                     OutlinedButton(onClick = auth::retryRestore) { Text("Retry verification") }
-                TextButton(onClick = { confirmSignOut = true }) { Text("Sign out") }
+                TextButton(onClick = { confirmSignOut = true }) { Text(tr("Sign out")) }
             }
             Text("Projects stay on this device. Your signed-in account is required to use MotionMagic.",
                 style = MaterialTheme.typography.bodySmall)
             state.message?.let { message ->
                 Text(message, style = MaterialTheme.typography.bodyMedium)
-                TextButton(onClick = auth::dismissMessage) { Text("Dismiss") }
+                TextButton(onClick = auth::dismissMessage) { Text(tr("Dismiss")) }
             }
         }
     }
     if (confirmSignOut) AlertDialog(onDismissRequest = { confirmSignOut = false }, title = { Text("Sign out?") },
         text = { Text("Your local projects stay on this device. Other users of this workspace can still open them.") },
-        confirmButton = { TextButton(onClick = { confirmSignOut = false; auth.signOut() }) { Text("Sign out") } },
-        dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text("Cancel") } })
+        confirmButton = { TextButton(onClick = { confirmSignOut = false; auth.signOut() }) { Text(tr("Sign out")) } },
+        dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(tr("Cancel")) } })
 }
 
 private fun Context.activity(): Activity? = when (this) {

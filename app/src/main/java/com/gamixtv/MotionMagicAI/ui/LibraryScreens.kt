@@ -83,10 +83,10 @@ fun TemplatesScreen(vm: MotionViewModel) = ReferenceCatalogScreen(vm, templatePa
 
 @Composable
 fun DeleteDialog(title: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Delete project?") },
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Delete project?")) },
         text = { Text("“$title” will be removed from this app. Copies already saved to your gallery will remain.") },
-        confirmButton = { TextButton(onClick = onDelete) { Text("Delete", color = StudioColors.error) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Keep project", color = StudioColors.primary) } },
+        confirmButton = { TextButton(onClick = onDelete) { Text(tr("Delete"), color = StudioColors.error) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Keep project"), color = StudioColors.primary) } },
         shape = RoundedCornerShape(24.dp), containerColor = Panel)
 }
 
@@ -134,18 +134,19 @@ fun ProfileScreen(vm: MotionViewModel) {
 
 @Composable
 fun SettingsScreen(vm: MotionViewModel, onNotifications: (Boolean) -> Unit) {
+    var languageDialog by remember { mutableStateOf(false) }
     var ratioDialog by remember { mutableStateOf(false) }
     val preferenceTone = studioTone("Create Image")
     val supportTone = studioTone("Text to Video")
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Preferences", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        Text(tr("Preferences"), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Surface(color = Color.Transparent, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, preferenceTone.accent.copy(alpha = .6f))) {
             Column(Modifier.background(Brush.linearGradient(listOf(preferenceTone.start.copy(alpha = .55f), preferenceTone.end.copy(alpha = .5f))))) {
                 SettingRow(Icons.Rounded.DarkMode, "Dark appearance", if(vm.settings.themeMode == com.gamixtv.MotionMagicAI.data.ThemeMode.DARK) "Dark" else "Light",
                     onClick = vm::toggleTheme, trailing = {
                         Switch(vm.settings.themeMode == com.gamixtv.MotionMagicAI.data.ThemeMode.DARK, { vm.toggleTheme() })
                     })
-                SettingRow(Icons.Rounded.Language, "Language", "English", { vm.notice("Language", "The interface is available in English in this build. Device voice availability depends on installed speech data.") })
+                SettingRow(Icons.Rounded.Language, tr("Language"), if(vm.settings.language.code=="auto") tr("Automatic") else vm.settings.language.label, { languageDialog = true })
                 SettingRow(Icons.Rounded.HighQuality, "Video Quality", vm.settings.quality, { vm.notice("Video quality", "On-device photo animations use a 540-pixel short edge. AI video resolution is selected on the creation screen from the available provider options.") })
                 SettingRow(Icons.Rounded.AspectRatio, "Default Aspect Ratio", vm.settings.defaultAspect, { ratioDialog = true })
                 SettingRow(Icons.Rounded.NotificationsNone, "Notifications", onClick = { onNotifications(!vm.settings.notifications) }, trailing = {
@@ -158,7 +159,7 @@ fun SettingsScreen(vm: MotionViewModel, onNotifications: (Boolean) -> Unit) {
                 })
             }
         }
-        Text("Help and information", color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
+        Text(tr("Help and information"), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
         Surface(color = Color.Transparent, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, supportTone.accent.copy(alpha = .6f))) {
             Column(Modifier.background(Brush.linearGradient(listOf(supportTone.start.copy(alpha = .55f), supportTone.end.copy(alpha = .5f))))) {
                 SettingRow(Icons.Rounded.SupportAgent, "Help & Support", onClick = { showHelp(vm) })
@@ -168,13 +169,14 @@ fun SettingsScreen(vm: MotionViewModel, onNotifications: (Boolean) -> Unit) {
             }
         }
     }
-    if(ratioDialog) AlertDialog(onDismissRequest = { ratioDialog = false }, title = { Text("Default aspect ratio") }, text = {
+    if(languageDialog) LanguageDialog { languageDialog = false }
+    if(ratioDialog) AlertDialog(onDismissRequest = { ratioDialog = false }, title = { Text(tr("Default aspect ratio")) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("9:16", "16:9", "1:1").forEach { ratio -> ChoiceChip(ratio, vm.settings.defaultAspect == ratio, Modifier.fillMaxWidth()) {
                 vm.saveSettings(vm.settings.copy(defaultAspect = ratio)); vm.updateDraft(vm.draft.copy(aspect = ratio)); ratioDialog = false
             } }
         }
-    }, confirmButton = { TextButton(onClick = { ratioDialog = false }) { Text("Close", color = StudioColors.primary) } },
+    }, confirmButton = { TextButton(onClick = { ratioDialog = false }) { Text(tr("Close"), color = StudioColors.primary) } },
         shape = RoundedCornerShape(24.dp), containerColor = Panel)
 }
 

@@ -45,7 +45,8 @@ class CreditPacksUiTest {
             minimumPricePaise = 250, minimumUnits = 5),
     )
     private val state = mutableStateOf(CreditPacksState(2050, products, rates, ready = true,
-        prices = mapOf(PlayBilling.PACK_2500 to "\u20b9199.00", PlayBilling.PACK_10000 to "\u20b9999.00")))
+        prices = mapOf(PlayBilling.PACK_2500 to "\u20b9199.00", PlayBilling.PACK_5000 to "\u20b9499.00",
+            PlayBilling.PACK_10000 to "\u20b9999.00", PlayBilling.PACK_20000 to "\u20b91999.00")))
     private val theme = mutableStateOf(ThemeMode.DARK)
     private val fontScale = mutableFloatStateOf(1f)
     private val pageWidth = mutableIntStateOf(411)
@@ -149,6 +150,9 @@ class CreditPacksUiTest {
         ui.runOnIdle { state.value = state.value.copy(products = emptyList()) }
         ui.onNodeWithTag("credit-packs-page").performScrollToNode(hasText("Credit packs are currently unavailable."))
         ui.onNodeWithText("Credit packs are currently unavailable.").assertIsDisplayed()
+        scrollTo("credit-packs-empty-retry")
+        ui.onNodeWithTag("credit-packs-empty-retry").assertIsEnabled().performClick()
+        assertEquals(2, retries)
     }
 
     @Test fun compactPackCountsStayOnOneLineWithoutClipping() {
@@ -159,7 +163,8 @@ class CreditPacksUiTest {
             val results = mutableListOf<TextLayoutResult>()
             ui.onNodeWithText(count).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
             assertEquals("$count must stay on one line", 1, results.single().lineCount)
-            assertFalse("$count must fit its card", results.single().hasVisualOverflow)
+            val layout = results.single()
+            assertFalse("$count must fit its card: size=${layout.size}, width=${layout.multiParagraph.width}, height=${layout.multiParagraph.height}, constraints=${layout.layoutInput.constraints}", layout.hasVisualOverflow)
         }
         screenshot("pricing-compact.png")
     }

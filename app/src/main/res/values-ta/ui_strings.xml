@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_3a78695388b3" formatted="false">முகப்பு</string>
+    <string name="ui_4759498ac2a7" formatted="false">உருவாக்கு</string>
+    <string name="ui_56b564b75c7f" formatted="false">வார்ப்புருக்கள்</string>
+    <string name="ui_04e2a9728af7" formatted="false">படைப்புகள்</string>
+    <string name="ui_452ab89d46b7" formatted="false">என் படைப்புகள்</string>
+    <string name="ui_7e1b0d5641f2" formatted="false">கணக்கு</string>
+    <string name="ui_ad0187add790" formatted="false">என் கணக்கு</string>
+    <string name="ui_74a883a037bc" formatted="false">அமைப்புகள்</string>
+    <string name="ui_a4fe65264ef7" formatted="false">மொழி</string>
+    <string name="ui_d461a493a375" formatted="false">தானியங்கி</string>
+    <string name="ui_66962f72a088" formatted="false">விருப்பங்கள்</string>
+    <string name="ui_ca3eef198cf1" formatted="false">இருண்ட தோற்றம்</string>
+    <string name="ui_60acc53f13a5" formatted="false">இருண்டது</string>
+    <string name="ui_dbcd5e7bb7a0" formatted="false">ஒளிர்வானது</string>
+    <string name="ui_255da5c20861" formatted="false">வீடியோ தரம்</string>
+    <string name="ui_d703165eadb0" formatted="false">இயல்புநிலை விகிதம்</string>
+    <string name="ui_e6a2a15fef20" formatted="false">இயல்புநிலை விகிதம்</string>
+    <string name="ui_788011833a5a" formatted="false">அறிவிப்புகள்</string>
+    <string name="ui_01e318bd6d9e" formatted="false">கேலரியில் தானாகச் சேமி</string>
+    <string name="ui_25a21aad8689" formatted="false">உதவி மற்றும் தகவல்</string>
+    <string name="ui_1f8ecc2426e4" formatted="false">உதவி மற்றும் ஆதரவு</string>
+    <string name="ui_54a57c3147c4" formatted="false">தனியுரிமை</string>
+    <string name="ui_506ff3946215" formatted="false">தனியுரிமைக் கொள்கை</string>
+    <string name="ui_ede548996483" formatted="false">விதிமுறைகள்</string>
+    <string name="ui_4afa55bf7aec" formatted="false">சேவை விதிமுறைகள்</string>
+    <string name="ui_7486109b3dad" formatted="false">இந்தப் பதிப்பு பற்றி</string>
+    <string name="ui_09cb8629c1ba" formatted="false">மதிப்பிடுங்கள்</string>
+    <string name="ui_dfe95783edfe" formatted="false">விலைகள்</string>
+    <string name="ui_43cc300e011a" formatted="false">கிரெடிட்களைச் சேர்</string>
+    <string name="ui_d22feb61298b" formatted="false">கிரெடிட்களைச் சேர்</string>
+    <string name="ui_83f7a4e267cf" formatted="false">கிரெடிட் தொகுப்பைத் தேர்ந்தெடு</string>
+    <string name="ui_fd11018162d8" formatted="false">உங்கள் கிரெடிட் தொகுப்பைத் தேர்ந்தெடு</string>
+    <string name="ui_1bbc40606b94" formatted="false">கிரெடிட் தொகுப்பைத் தேர்ந்தெடு</string>
+    <string name="ui_30c0d7b83e3f" formatted="false">சிறிய தொகுப்புகளைப் பார்</string>
+    <string name="ui_801ddb376db5" formatted="false">படைப்புக்கு ஒரு சிறிய ஊக்கம்</string>
+    <string name="ui_3d24ca4518c8" formatted="false">உங்கள் அடுத்த படத்திற்குச் சிறிய தொகுப்புகள்.</string>
+    <string name="ui_a339e15691a4" formatted="false">படம் மினி</string>
+    <string name="ui_0e566b096679" formatted="false">படம் பிளஸ்</string>
+    <string name="ui_88447b83090c" formatted="false">கிரியேட்டர்</string>
+    <string name="ui_957b0b874524" formatted="false">ப்ரோ</string>
+    <string name="ui_0aa91af2ec4c" formatted="false">ஸ்டூடியோ</string>
+    <string name="ui_2acd1c87d976" formatted="false">அல்டிமேட்</string>
+    <string name="ui_be379a30f1aa" formatted="false">கிரெடிட்கள்</string>
+    <string name="ui_75813321dba8" formatted="false">AI கிரெடிட்கள்</string>
+    <string name="ui_ad2ea9485094" formatted="false">மிகவும் பிரபலமானது</string>
+    <string name="ui_74034f4e3e00" formatted="false">படைப்புக்கு ஒரு சிறிய ஊக்கம்</string>
+    <string name="ui_e834b96b5065" formatted="false">மேலும் உருவாக்க வாய்ப்பு</string>
+    <string name="ui_edad61765a8f" formatted="false">படங்களுக்கு ஏற்றது. வீடியோக்களுக்கும் கிரெடிட்களைப் பயன்படுத்தலாம்.</string>
+    <string name="ui_993ff7d67d5f" formatted="false">வீடியோ உருவாக்கத் தேர்ந்தெடுத்த மாதிரிக்குத் தேவையான கிரெடிட்கள் இருக்க வேண்டும்.</string>
+    <string name="ui_905ac4ef110d" formatted="false">ஒருமுறை வாங்குதல்</string>
+    <string name="ui_6f6d06a3a13f" formatted="false">கிரெடிட்கள் காலாவதியாகாது</string>
+    <string name="ui_6a9894204cc7" formatted="false">காலாவதியாகாது</string>
+    <string name="ui_a03417b3690e" formatted="false">வாங்கிய கிரெடிட்கள் காலாவதியாகாது</string>
+    <string name="ui_f890dbfcc356" formatted="false">ஒருமுறை வாங்கும் தொகுப்புகள்</string>
+    <string name="ui_b9da7e34f203" formatted="false">சந்தா இல்லை</string>
+    <string name="ui_040985b8ff7e" formatted="false">கிரெடிட்களை வாங்கு</string>
+    <string name="ui_6c8be8825686" formatted="false">வாங்க உள்நுழைக</string>
+    <string name="ui_4f7d64017689" formatted="false">விரைவில் வருகிறது</string>
+    <string name="ui_787406ddea2a" formatted="false">இன்னும் கிடைக்கவில்லை</string>
+    <string name="ui_50992858fac0" formatted="false">விலை ஏற்றப்படுகிறது…</string>
+    <string name="ui_212b2d0b7469" formatted="false">பணம் செலுத்தத் தொலைபேசி எண்</string>
+    <string name="ui_fd70f8c19e46" formatted="false">கிரெடிட்களை வாங்கு</string>
+    <string name="ui_dc8089593385" formatted="false">உங்கள் இருப்பு</string>
+    <string name="ui_c9a95c748d6c" formatted="false">கிரெடிட் இருப்பு</string>
+    <string name="ui_5610b22252f8" formatted="false">விலைகளைப் புதுப்பி</string>
+    <string name="ui_96cf2756dc2f" formatted="false">தொகுப்புகளைப் புதுப்பி</string>
+    <string name="ui_876ffdf0d62c" formatted="false">மேலும் கிரெடிட்கள். மேலும் வாய்ப்புகள்.</string>
+    <string name="ui_d88b71ae52a3" formatted="false">உங்கள் படைப்பாற்றலுக்கு ஊக்கம்.</string>
+    <string name="ui_9337e2a05654" formatted="false">உங்கள் அடுத்த படைப்பு இங்கே தொடங்குகிறது.</string>
+    <string name="ui_eff3d8eb5558" formatted="false">உருவாக்கத் தொடங்கு</string>
+    <string name="ui_47dd57795c84" formatted="false">உங்கள் எண்ணங்கள்.\nமாயமாக மாறும்.</string>
+    <string name="ui_3544086a21ed" formatted="false">உங்கள் எண்ணங்கள்,\nமாயமாக மாறும்.</string>
+    <string name="ui_7c72e2aa52ee" formatted="false">உங்கள் ஸ்டூடியோவிற்கு வரவேற்கிறோம்</string>
+    <string name="ui_cce937e89144" formatted="false">Google மூலம் தொடரவும்</string>
+    <string name="ui_bfd402b2f6f3" formatted="false">உள்நுழைக</string>
+    <string name="ui_48f0d3d397d4" formatted="false">வெளியேறு</string>
+    <string name="ui_0ad245910330" formatted="false">Google மூலம் பாதுகாப்பாக உள்நுழைக</string>
+    <string name="ui_5252716c7eaa" formatted="false">உங்கள் அடுத்த AI படைப்பை உருவாக்கவும் சேமிக்கவும் பகிரவும் உள்நுழைக.</string>
+    <string name="ui_f7e463105760" formatted="false">சிறிது கற்பனை இருந்தால் போதும்.</string>
+    <string name="ui_b9410b4b4968" formatted="false">உள்நுழைந்து உங்களுடையதாக்குங்கள்.</string>
+    <string name="ui_0f5bc6ffc5aa" formatted="false">உங்கள் முதல் படைப்பு ஒரு பரிசுடன் தொடங்குகிறது.</string>
+    <string name="ui_81fc5194eb7c" formatted="false">படம் உருவாக்கு</string>
+    <string name="ui_26ab06785b2c" formatted="false">படத்திலிருந்து வீடியோ</string>
+    <string name="ui_1f7c64b0f952" formatted="false">உரையிலிருந்து வீடியோ</string>
+    <string name="ui_7252e71036de" formatted="false">கதையைத் தொடர்க</string>
+    <string name="ui_849ef9dc00a0" formatted="false">கதையைத் தொடர்க</string>
+    <string name="ui_d3971e4d2fff" formatted="false">நீண்ட கதை</string>
+    <string name="ui_47007848b572" formatted="false">கதை உருவாக்கு</string>
+    <string name="ui_52fb6744f421" formatted="false">கதை உருவாக்கு</string>
+    <string name="ui_2589c8ba33ca" formatted="false">ஒரு எண்ணம். ஒரு முழுக் கதை.</string>
+    <string name="ui_87bf2bc08589" formatted="false">குரல்</string>
+    <string name="ui_dafee76bf0b0" formatted="false">AI குரல்</string>
+    <string name="ui_d47d7cb0e4f8" formatted="false">மேலும்</string>
+    <string name="ui_e1d7ff5c54f7" formatted="false">உங்கள் வழிமுறை</string>
+    <string name="ui_a512ca5d54a8" formatted="false">குறிப்புப் படம்</string>
+    <string name="ui_ea82622c1bd3" formatted="false">உங்கள் படத்தைச் சேர்</string>
+    <string name="ui_95e154398a4b" formatted="false">மாற்று</string>
+    <string name="ui_c3812fc4acb8" formatted="false">அகற்று</string>
+    <string name="ui_720b1367abf7" formatted="false">யோசனை பெறு</string>
+    <string name="ui_8748f23993a8" formatted="false">குரல் உள்ளீடு</string>
+    <string name="ui_83b12c2216ef" formatted="false">அழி</string>
+    <string name="ui_c5276e27afba" formatted="false">தனிப்பயனாக்கு</string>
+    <string name="ui_49dc31d85d5c" formatted="false">உருவாக்கும் முறை</string>
+    <string name="ui_d4055fafa379" formatted="false">தெளிவுத்திறன்</string>
+    <string name="ui_4fc52a3c4c55" formatted="false">கால அளவு</string>
+    <string name="ui_d33a3b78d734" formatted="false">வீடியோ கால அளவு</string>
+    <string name="ui_381a8e969905" formatted="false">வினாடிகள்</string>
+    <string name="ui_556f85efa2be" formatted="false">விகிதம்</string>
+    <string name="ui_9446f5ca50e0" formatted="false">ஒலி உருவாக்கு</string>
+    <string name="ui_8dd6857baf02" formatted="false">ஒலியின்றி</string>
+    <string name="ui_9ccba222f889" formatted="false">மதிப்பிடப்பட்ட செலவு</string>
+    <string name="ui_17531605f17f" formatted="false">அதிகபட்ச கிரெடிட் செலவு</string>
+    <string name="ui_58fd86c33c59" formatted="false">உருவாக்கத் தயாரா?</string>
+    <string name="ui_e76fd2add010" formatted="false">திருத்துவதைத் தொடர்க</string>
+    <string name="ui_0a85fe2e63ef" formatted="false">உருவாக்குவதைத் தொடர்க</string>
+    <string name="ui_31e392d1c037" formatted="false">பயன்படுத்து</string>
+    <string name="ui_11a6767d5674" formatted="false">முடிந்தது</string>
+    <string name="ui_19766ed6ccb2" formatted="false">ரத்துசெய்</string>
+    <string name="ui_7d9eb7acb13e" formatted="false">மூடு</string>
+    <string name="ui_76900f1bfd16" formatted="false">பின்செல்</string>
+    <string name="ui_d8b8392e2c54" formatted="false">மீண்டும் முயல்க</string>
+    <string name="ui_942087cc2d41" formatted="false">மீண்டும் முயல்க</string>
+    <string name="ui_0e9161011702" formatted="false">புதுப்பி</string>
+    <string name="ui_48845bff334a" formatted="false">மூடு</string>
+    <string name="ui_30a64216eaea" formatted="false">அனைத்தையும் பார்</string>
+    <string name="ui_c8831b2748b5" formatted="false">படைப்பைப் பார்</string>
+    <string name="ui_f83df6ec23a0" formatted="false">உங்கள் படைப்பு ஸ்டூடியோ</string>
+    <string name="ui_78eb5427bad0" formatted="false">உங்கள் படைப்பு</string>
+    <string name="ui_04b9835b977e" formatted="false">வார்ப்புருக்களைத் தேடு</string>
+    <string name="ui_014ea2092111" formatted="false">ஏற்றிய படைப்புகளைத் தேடு</string>
+    <string name="ui_be7e2f201293" formatted="false">படங்கள்</string>
+    <string name="ui_c9a9639463c2" formatted="false">வீடியோக்கள்</string>
+    <string name="ui_a52ace420f21" formatted="false">அனைத்தும்</string>
+    <string name="ui_b5c120b316c2" formatted="false">சேமிக்கப்பட்டது</string>
+    <string name="ui_d6eafe823591" formatted="false">பதிவிறக்கு</string>
+    <string name="ui_29887a5ff984" formatted="false">பகிர்</string>
+    <string name="ui_e2d0a54968ea" formatted="false">நீக்கு</string>
+    <string name="ui_493a274349f6" formatted="false">படைப்பை நீக்கவா?</string>
+    <string name="ui_7ee8a3e7d04d" formatted="false">படைப்பை வைத்திரு</string>
+    <string name="ui_6a6dd3ce6ae2" formatted="false">சாதன நகலை நீக்கு</string>
+    <string name="ui_a2e20a335700" formatted="false">கணக்கை நீக்கு</string>
+    <string name="ui_170190e79abe" formatted="false">குரலைத் தேர்ந்தெடு</string>
+    <string name="ui_2d4c58096492" formatted="false">கிடைக்கும் AI மாதிரிகள்</string>
+    <string name="ui_ce7653fa6446" formatted="false">வார்ப்புருக்களைப் பார்</string>
+    <string name="ui_43e3c3b1379b" formatted="false">வீடியோவை இயக்கு</string>
+    <string name="ui_58cd8bdc0230" formatted="false">வீடியோவை இடைநிறுத்து</string>
+    <string name="ui_76c13001e9ad" formatted="false">அறிமுகத்தை இயக்கு</string>
+    <string name="ui_4d1285eee2bc" formatted="false">அறிமுகத்தை இடைநிறுத்து</string>
+    <string name="ui_565339bc4d33" formatted="false">சரி</string>
+    <string name="ui_5ad3dbd1242a" formatted="false">புரிந்தது</string>
+    <string name="ui_73b6e48a1b55" formatted="false">பிறகு</string>
+    <string name="ui_445a32465ddc" formatted="false">வார்ப்புருவை அகற்று</string>
+    <string name="ui_6b3969124aa0" formatted="false">கதை கால அளவு</string>
+    <string name="ui_d0b50e064a4f" formatted="false">சட்டகம்</string>
+    <string name="ui_64fef90caebc" formatted="false">கதாபாத்திரப் படத்தைச் சேர்</string>
+    <string name="ui_edb63f99a219" formatted="false">கிடைக்கும் நிலையைப் புதுப்பி</string>
+    <string name="ui_1361c3acec17" formatted="false">இந்தத் தோற்றத்தை முயல்க</string>
+    <string name="ui_07548c2c6511" formatted="false">பெரிதாக்கு</string>
+    <string name="ui_87bf5830b619" formatted="false">உங்கள் எண்ணங்கள்.</string>
+    <string name="ui_160ac7ef578c" formatted="false">மாயமாக மாறும்.</string>
+    <string name="ui_30a4dfe14259" formatted="false">இயக்கத்தில்.</string>
+    <string name="ui_8f37ffa5d7c2" formatted="false">மேலும் கிரெடிட்கள்.</string>
+    <string name="ui_834ae63cf573" formatted="false">மேலும் வாய்ப்புகள்.</string>
+    <string name="ui_1870c3e09f4c" formatted="false">உங்கள் அடுத்த எண்ணம்.</string>
+    <string name="ui_ef814a92a0c5" formatted="false">உங்கள் அடுத்த சிறந்த படைப்பு.</string>
+    <string name="ui_9c149bb613af" formatted="false">கிரெடிட் தொகுப்புகள் ஏற்றப்படுகின்றன…</string>
+    <string name="ui_78a7ab5e314a" formatted="false">மாதிரியைத் தேர்ந்தெடு</string>
+    <string name="ui_53b611371230" formatted="false">வீடியோ அமைப்புகள்</string>
+</resources>

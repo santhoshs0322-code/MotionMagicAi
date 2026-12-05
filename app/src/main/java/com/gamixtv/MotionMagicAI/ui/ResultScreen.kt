@@ -125,7 +125,7 @@ fun ResultScreen(vm: MotionViewModel, onDownload: (Project) -> Unit, onShare: (P
                 }
             }
         }
-        OutlinedButton(onClick = { vm.tab(Screen.PROJECTS) }, Modifier.fillMaxWidth()) { Text("My Projects") }
+        OutlinedButton(onClick = { vm.tab(Screen.PROJECTS) }, Modifier.fillMaxWidth()) { Text(tr("My Projects")) }
     }
     if(deleting) DeleteDialog(project.title, { deleting = false }) { deleting = false; vm.delete(project) }
 }

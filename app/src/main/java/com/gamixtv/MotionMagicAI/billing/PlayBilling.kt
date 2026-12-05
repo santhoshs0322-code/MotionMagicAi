@@ -25,7 +25,11 @@ class PlayBilling(context: Context, private val onPurchased: (String, String) ->
         const val PACK_5000 = "motion_pack_5000"
         const val PACK_10000 = "motion_pack_10000"
         const val PACK_20000 = "motion_pack_20000"
-        val creditPacks = setOf(PACK_2500, PACK_5000, PACK_10000, PACK_20000)
+        const val MINI_80 = "motion_mini_80"
+        const val MINI_200 = "motion_mini_200"
+        val mainCreditPacks = setOf(PACK_2500, PACK_5000, PACK_10000, PACK_20000)
+        val miniCreditPacks = setOf(MINI_80, MINI_200)
+        val creditPacks = mainCreditPacks + miniCreditPacks
         val recoverableCreditPacks = creditPacks + setOf(TOPUP_500, "motion_topup_500")
         private fun type(sku: String) = if (sku in creditPacks) BillingClient.ProductType.INAPP else BillingClient.ProductType.SUBS
     }

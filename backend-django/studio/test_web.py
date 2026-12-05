@@ -110,7 +110,8 @@ class WebTests(TestCase):
             call_command('sync_web_packs',stdout=io.StringIO())
         play.refresh_from_db();self.assertEqual((play.credit_paise,play.enabled),before)
         self.login();catalog=self.browser.get('/app/packs/',**self.headers).json()
-        self.assertEqual(len(catalog['packs']),4)
+        self.assertEqual(len([p for p in catalog['packs'] if not p['mini']]),4)
+        self.assertEqual({p['credits'] for p in catalog['packs'] if p['mini']}, {80,200})
         self.assertEqual(catalog['packs'][0]['amount_paise'],149900)
 
     def test_order_price_credits_and_account_are_server_owned_and_idempotent(self):

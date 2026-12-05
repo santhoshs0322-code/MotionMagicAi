@@ -36,7 +36,7 @@ if PROXY_MODE == "render":
 if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
     raise ImproperlyConfigured("Set explicit MOTION_AI_ALLOWED_HOSTS")
 INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "rest_framework", "studio"]
-MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware", "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware", "django.middleware.clickjacking.XFrameOptionsMiddleware", "studio.middleware.ApiHeaders"]
+MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware", "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware", "django.middleware.clickjacking.XFrameOptionsMiddleware", "studio.middleware.ApiHeaders", "studio.localization.WebLocaleMiddleware"]
 ROOT_URLCONF = "config.urls"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True, "OPTIONS": {"context_processors": ["django.template.context_processors.request", "django.contrib.auth.context_processors.auth"]}}]
 OWNER_USERNAME = env("OWNER_USERNAME")
@@ -116,6 +116,12 @@ PAYU_MODE = env("PAYU_MODE", "test")
 PAYU_KEY, PAYU_SALT = env("PAYU_KEY"), env("PAYU_SALT")
 PAYU_ALLOW_LIVE = flag("PAYU_ALLOW_LIVE")
 WEB_PACK_PRICES = {credits: int(env(f"WEB_PACK_{credits}_PRICE_PAISE", "0")) for credits in (2500, 5000, 10000, 20000)}
+WEB_PACK_PRICES.update({80: int(env("WEB_PACK_80_PRICE_PAISE", "4900")), 200: int(env("WEB_PACK_200_PRICE_PAISE", "9900"))})
+ENABLE_MINI_PACKS = flag("ENABLE_MINI_PACKS", True)
+TRUST_EDGE_COUNTRY = flag("TRUST_EDGE_COUNTRY")
+WEB_USD_PACK_PRICES = {n: int(env(f"WEB_PACK_{n}_PRICE_USD_CENTS", "0")) for n in (80, 200, 2500, 5000, 10000, 20000)}
+if any(v < 0 or v > 100_000_000 for v in WEB_USD_PACK_PRICES.values()):
+    raise ImproperlyConfigured("Invalid USD credit-pack display price")
 if PAYU_MODE not in ("test", "live") or any(v < 0 or v > 100_000_000 for v in WEB_PACK_PRICES.values()):
     raise ImproperlyConfigured("Invalid MotionMagic web payment configuration")
 if any(c in PAYU_KEY + PAYU_SALT for c in "|\r\n\x00"):

@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_3a78695388b3" formatted="false">హోమ్</string>
+    <string name="ui_4759498ac2a7" formatted="false">సృష్టించండి</string>
+    <string name="ui_56b564b75c7f" formatted="false">టెంప్లేట్‌లు</string>
+    <string name="ui_04e2a9728af7" formatted="false">ప్రాజెక్ట్‌లు</string>
+    <string name="ui_452ab89d46b7" formatted="false">నా ప్రాజెక్ట్‌లు</string>
+    <string name="ui_7e1b0d5641f2" formatted="false">ఖాతా</string>
+    <string name="ui_ad0187add790" formatted="false">నా ఖాతా</string>
+    <string name="ui_74a883a037bc" formatted="false">సెట్టింగ్‌లు</string>
+    <string name="ui_a4fe65264ef7" formatted="false">భాష</string>
+    <string name="ui_d461a493a375" formatted="false">స్వయంచాలకం</string>
+    <string name="ui_66962f72a088" formatted="false">ప్రాధాన్యతలు</string>
+    <string name="ui_ca3eef198cf1" formatted="false">డార్క్ మోడ్</string>
+    <string name="ui_60acc53f13a5" formatted="false">డార్క్</string>
+    <string name="ui_dbcd5e7bb7a0" formatted="false">లైట్</string>
+    <string name="ui_255da5c20861" formatted="false">వీడియో నాణ్యత</string>
+    <string name="ui_d703165eadb0" formatted="false">డిఫాల్ట్ నిష్పత్తి</string>
+    <string name="ui_e6a2a15fef20" formatted="false">డిఫాల్ట్ నిష్పత్తి</string>
+    <string name="ui_788011833a5a" formatted="false">నోటిఫికేషన్‌లు</string>
+    <string name="ui_01e318bd6d9e" formatted="false">గ్యాలరీలో స్వయంగా సేవ్ చేయండి</string>
+    <string name="ui_25a21aad8689" formatted="false">సహాయం మరియు సమాచారం</string>
+    <string name="ui_1f8ecc2426e4" formatted="false">సహాయం మరియు మద్దతు</string>
+    <string name="ui_54a57c3147c4" formatted="false">గోప్యత</string>
+    <string name="ui_506ff3946215" formatted="false">గోప్యతా విధానం</string>
+    <string name="ui_ede548996483" formatted="false">నిబంధనలు</string>
+    <string name="ui_4afa55bf7aec" formatted="false">సేవా నిబంధనలు</string>
+    <string name="ui_7486109b3dad" formatted="false">ఈ వెర్షన్ గురించి</string>
+    <string name="ui_09cb8629c1ba" formatted="false">రేటింగ్ ఇవ్వండి</string>
+    <string name="ui_dfe95783edfe" formatted="false">ధరలు</string>
+    <string name="ui_43cc300e011a" formatted="false">క్రెడిట్‌లు జోడించండి</string>
+    <string name="ui_d22feb61298b" formatted="false">క్రెడిట్‌లు జోడించండి</string>
+    <string name="ui_83f7a4e267cf" formatted="false">క్రెడిట్ ప్యాక్ ఎంచుకోండి</string>
+    <string name="ui_fd11018162d8" formatted="false">మీ క్రెడిట్ ప్యాక్ ఎంచుకోండి</string>
+    <string name="ui_1bbc40606b94" formatted="false">క్రెడిట్ ప్యాక్ ఎంచుకోండి</string>
+    <string name="ui_30c0d7b83e3f" formatted="false">చిన్న ప్యాక్‌లు చూడండి</string>
+    <string name="ui_801ddb376db5" formatted="false">సృజనకు చిన్న ప్రోత్సాహం</string>
+    <string name="ui_3d24ca4518c8" formatted="false">మీ తదుపరి చిత్రం కోసం చిన్న ప్యాక్‌లు.</string>
+    <string name="ui_a339e15691a4" formatted="false">ఇమేజ్ మినీ</string>
+    <string name="ui_0e566b096679" formatted="false">ఇమేజ్ ప్లస్</string>
+    <string name="ui_88447b83090c" formatted="false">క్రియేటర్</string>
+    <string name="ui_957b0b874524" formatted="false">ప్రో</string>
+    <string name="ui_0aa91af2ec4c" formatted="false">స్టూడియో</string>
+    <string name="ui_2acd1c87d976" formatted="false">అల్టిమేట్</string>
+    <string name="ui_be379a30f1aa" formatted="false">క్రెడిట్‌లు</string>
+    <string name="ui_75813321dba8" formatted="false">AI క్రెడిట్‌లు</string>
+    <string name="ui_ad2ea9485094" formatted="false">అత్యంత ప్రజాదరణ</string>
+    <string name="ui_74034f4e3e00" formatted="false">సృజనకు చిన్న ప్రోత్సాహం</string>
+    <string name="ui_e834b96b5065" formatted="false">మరింత అన్వేషించండి</string>
+    <string name="ui_edad61765a8f" formatted="false">చిత్రాలకు అనువైనవి. వీడియోలకు కూడా క్రెడిట్‌లు వాడవచ్చు.</string>
+    <string name="ui_993ff7d67d5f" formatted="false">వీడియో కోసం ఎంచుకున్న మోడల్‌కు సరిపడా క్రెడిట్‌లు అవసరం.</string>
+    <string name="ui_905ac4ef110d" formatted="false">ఒక్కసారి కొనుగోలు</string>
+    <string name="ui_6f6d06a3a13f" formatted="false">క్రెడిట్‌లు గడువు ముగియవు</string>
+    <string name="ui_6a9894204cc7" formatted="false">గడువు ముగియదు</string>
+    <string name="ui_a03417b3690e" formatted="false">కొన్న క్రెడిట్‌లు గడువు ముగియవు</string>
+    <string name="ui_f890dbfcc356" formatted="false">ఒక్కసారి కొనుగోళ్లు</string>
+    <string name="ui_b9da7e34f203" formatted="false">సబ్‌స్క్రిప్షన్ లేదు</string>
+    <string name="ui_040985b8ff7e" formatted="false">క్రెడిట్‌లు పొందండి</string>
+    <string name="ui_6c8be8825686" formatted="false">కొనుగోలు కోసం సైన్ ఇన్ చేయండి</string>
+    <string name="ui_4f7d64017689" formatted="false">త్వరలో వస్తుంది</string>
+    <string name="ui_787406ddea2a" formatted="false">ఇంకా అందుబాటులో లేదు</string>
+    <string name="ui_50992858fac0" formatted="false">ధర లోడ్ అవుతోంది…</string>
+    <string name="ui_212b2d0b7469" formatted="false">చెల్లింపు కోసం ఫోన్ నంబర్</string>
+    <string name="ui_fd70f8c19e46" formatted="false">క్రెడిట్‌లు కొనండి</string>
+    <string name="ui_dc8089593385" formatted="false">మీ బ్యాలెన్స్</string>
+    <string name="ui_c9a95c748d6c" formatted="false">క్రెడిట్ బ్యాలెన్స్</string>
+    <string name="ui_5610b22252f8" formatted="false">ధరలు రిఫ్రెష్ చేయండి</string>
+    <string name="ui_96cf2756dc2f" formatted="false">ప్యాక్‌లు రిఫ్రెష్ చేయండి</string>
+    <string name="ui_876ffdf0d62c" formatted="false">మరిన్ని క్రెడిట్‌లు. మరిన్ని అవకాశాలు.</string>
+    <string name="ui_d88b71ae52a3" formatted="false">మీ సృజనకు ఊతమివ్వండి.</string>
+    <string name="ui_9337e2a05654" formatted="false">మీ తదుపరి సృష్టి ఇక్కడ మొదలవుతుంది.</string>
+    <string name="ui_eff3d8eb5558" formatted="false">సృష్టించడం ప్రారంభించండి</string>
+    <string name="ui_47dd57795c84" formatted="false">మీ ఆలోచనలు.\nమాయగా మారతాయి.</string>
+    <string name="ui_3544086a21ed" formatted="false">మీ ఆలోచనలు,\nమాయగా మారతాయి.</string>
+    <string name="ui_7c72e2aa52ee" formatted="false">మీ స్టూడియోకు స్వాగతం</string>
+    <string name="ui_cce937e89144" formatted="false">Googleతో కొనసాగించండి</string>
+    <string name="ui_bfd402b2f6f3" formatted="false">సైన్ ఇన్</string>
+    <string name="ui_48f0d3d397d4" formatted="false">సైన్ అవుట్</string>
+    <string name="ui_0ad245910330" formatted="false">Googleతో సురక్షితంగా సైన్ ఇన్ చేయండి</string>
+    <string name="ui_5252716c7eaa" formatted="false">మీ తదుపరి AI సృష్టిని రూపొందించడానికి, సేవ్ చేయడానికి, పంచుకోవడానికి సైన్ ఇన్ చేయండి.</string>
+    <string name="ui_f7e463105760" formatted="false">కొద్దిపాటి ఊహ చాలు.</string>
+    <string name="ui_b9410b4b4968" formatted="false">సైన్ ఇన్ చేసి మీ సొంతం చేసుకోండి.</string>
+    <string name="ui_0f5bc6ffc5aa" formatted="false">మీ మొదటి సృష్టి బహుమతితో మొదలవుతుంది.</string>
+    <string name="ui_81fc5194eb7c" formatted="false">చిత్రం సృష్టించండి</string>
+    <string name="ui_26ab06785b2c" formatted="false">చిత్రం నుండి వీడియో</string>
+    <string name="ui_1f7c64b0f952" formatted="false">వచనం నుండి వీడియో</string>
+    <string name="ui_7252e71036de" formatted="false">కథ కొనసాగించండి</string>
+    <string name="ui_849ef9dc00a0" formatted="false">కథ కొనసాగించండి</string>
+    <string name="ui_d3971e4d2fff" formatted="false">పొడవైన కథ</string>
+    <string name="ui_47007848b572" formatted="false">కథ సృష్టించండి</string>
+    <string name="ui_52fb6744f421" formatted="false">కథ సృష్టించండి</string>
+    <string name="ui_2589c8ba33ca" formatted="false">ఒక ఆలోచన. పూర్తి కథ.</string>
+    <string name="ui_87bf2bc08589" formatted="false">వాయిస్</string>
+    <string name="ui_dafee76bf0b0" formatted="false">AI వాయిస్</string>
+    <string name="ui_d47d7cb0e4f8" formatted="false">మరిన్ని</string>
+    <string name="ui_e1d7ff5c54f7" formatted="false">మీ ప్రాంప్ట్</string>
+    <string name="ui_a512ca5d54a8" formatted="false">సూచన చిత్రం</string>
+    <string name="ui_ea82622c1bd3" formatted="false">మీ ఫోటో జోడించండి</string>
+    <string name="ui_95e154398a4b" formatted="false">మార్చండి</string>
+    <string name="ui_c3812fc4acb8" formatted="false">తొలగించండి</string>
+    <string name="ui_720b1367abf7" formatted="false">ప్రేరణ</string>
+    <string name="ui_8748f23993a8" formatted="false">వాయిస్ ఇన్‌పుట్</string>
+    <string name="ui_83b12c2216ef" formatted="false">క్లియర్ చేయండి</string>
+    <string name="ui_c5276e27afba" formatted="false">అనుకూలీకరించండి</string>
+    <string name="ui_49dc31d85d5c" formatted="false">సృష్టి మోడ్</string>
+    <string name="ui_d4055fafa379" formatted="false">రిజల్యూషన్</string>
+    <string name="ui_4fc52a3c4c55" formatted="false">వ్యవధి</string>
+    <string name="ui_d33a3b78d734" formatted="false">వీడియో వ్యవధి</string>
+    <string name="ui_381a8e969905" formatted="false">సెకన్లు</string>
+    <string name="ui_556f85efa2be" formatted="false">నిష్పత్తి</string>
+    <string name="ui_9446f5ca50e0" formatted="false">ఆడియో సృష్టించండి</string>
+    <string name="ui_8dd6857baf02" formatted="false">మ్యూట్</string>
+    <string name="ui_9ccba222f889" formatted="false">అంచనా ఖర్చు</string>
+    <string name="ui_17531605f17f" formatted="false">గరిష్ఠ క్రెడిట్ ఖర్చు</string>
+    <string name="ui_58fd86c33c59" formatted="false">సృష్టించడానికి సిద్ధమా?</string>
+    <string name="ui_e76fd2add010" formatted="false">సవరించడం కొనసాగించండి</string>
+    <string name="ui_0a85fe2e63ef" formatted="false">సృష్టిస్తూ ఉండండి</string>
+    <string name="ui_31e392d1c037" formatted="false">వర్తింపజేయండి</string>
+    <string name="ui_11a6767d5674" formatted="false">పూర్తయింది</string>
+    <string name="ui_19766ed6ccb2" formatted="false">రద్దు చేయండి</string>
+    <string name="ui_7d9eb7acb13e" formatted="false">మూసివేయండి</string>
+    <string name="ui_76900f1bfd16" formatted="false">వెనుకకు</string>
+    <string name="ui_d8b8392e2c54" formatted="false">మళ్లీ ప్రయత్నించండి</string>
+    <string name="ui_942087cc2d41" formatted="false">మళ్లీ ప్రయత్నించండి</string>
+    <string name="ui_0e9161011702" formatted="false">రిఫ్రెష్ చేయండి</string>
+    <string name="ui_48845bff334a" formatted="false">తీసివేయండి</string>
+    <string name="ui_30a64216eaea" formatted="false">అన్నీ చూడండి</string>
+    <string name="ui_c8831b2748b5" formatted="false">సృష్టిని చూడండి</string>
+    <string name="ui_f83df6ec23a0" formatted="false">మీ క్రియేటివ్ స్టూడియో</string>
+    <string name="ui_78eb5427bad0" formatted="false">మీ సృష్టి</string>
+    <string name="ui_04b9835b977e" formatted="false">టెంప్లేట్‌లు వెతకండి</string>
+    <string name="ui_014ea2092111" formatted="false">లోడ్ చేసిన ప్రాజెక్ట్‌లు వెతకండి</string>
+    <string name="ui_be7e2f201293" formatted="false">చిత్రాలు</string>
+    <string name="ui_c9a9639463c2" formatted="false">వీడియోలు</string>
+    <string name="ui_a52ace420f21" formatted="false">అన్నీ</string>
+    <string name="ui_b5c120b316c2" formatted="false">సేవ్ అయింది</string>
+    <string name="ui_d6eafe823591" formatted="false">డౌన్‌లోడ్</string>
+    <string name="ui_29887a5ff984" formatted="false">పంచుకోండి</string>
+    <string name="ui_e2d0a54968ea" formatted="false">తొలగించండి</string>
+    <string name="ui_493a274349f6" formatted="false">ప్రాజెక్ట్ తొలగించాలా?</string>
+    <string name="ui_7ee8a3e7d04d" formatted="false">ప్రాజెక్ట్ ఉంచండి</string>
+    <string name="ui_6a6dd3ce6ae2" formatted="false">లోకల్ కాపీ తొలగించండి</string>
+    <string name="ui_a2e20a335700" formatted="false">ఖాతా తొలగించండి</string>
+    <string name="ui_170190e79abe" formatted="false">వాయిస్ ఎంచుకోండి</string>
+    <string name="ui_2d4c58096492" formatted="false">అందుబాటులో ఉన్న AI మోడల్‌లు</string>
+    <string name="ui_ce7653fa6446" formatted="false">టెంప్లేట్‌లు చూడండి</string>
+    <string name="ui_43e3c3b1379b" formatted="false">వీడియో ప్లే చేయండి</string>
+    <string name="ui_58cd8bdc0230" formatted="false">వీడియో పాజ్ చేయండి</string>
+    <string name="ui_76c13001e9ad" formatted="false">పరిచయం ప్లే చేయండి</string>
+    <string name="ui_4d1285eee2bc" formatted="false">పరిచయం పాజ్ చేయండి</string>
+    <string name="ui_565339bc4d33" formatted="false">సరే</string>
+    <string name="ui_5ad3dbd1242a" formatted="false">అర్థమైంది</string>
+    <string name="ui_73b6e48a1b55" formatted="false">తర్వాత</string>
+    <string name="ui_445a32465ddc" formatted="false">టెంప్లేట్ తొలగించండి</string>
+    <string name="ui_6b3969124aa0" formatted="false">కథ నిడివి</string>
+    <string name="ui_d0b50e064a4f" formatted="false">ఫ్రేమ్</string>
+    <string name="ui_64fef90caebc" formatted="false">పాత్ర ఫోటో జోడించండి</string>
+    <string name="ui_edb63f99a219" formatted="false">అందుబాటు రిఫ్రెష్ చేయండి</string>
+    <string name="ui_1361c3acec17" formatted="false">ఈ లుక్ ప్రయత్నించండి</string>
+    <string name="ui_07548c2c6511" formatted="false">విస్తరించండి</string>
+    <string name="ui_87bf5830b619" formatted="false">మీ ఆలోచనలు.</string>
+    <string name="ui_160ac7ef578c" formatted="false">మాయగా మారతాయి.</string>
+    <string name="ui_30a4dfe14259" formatted="false">చలనంలో.</string>
+    <string name="ui_8f37ffa5d7c2" formatted="false">మరిన్ని క్రెడిట్‌లు.</string>
+    <string name="ui_834ae63cf573" formatted="false">మరిన్ని అవకాశాలు.</string>
+    <string name="ui_1870c3e09f4c" formatted="false">మీ తదుపరి ఆలోచన.</string>
+    <string name="ui_ef814a92a0c5" formatted="false">మీ తదుపరి అద్భుత సృష్టి.</string>
+    <string name="ui_9c149bb613af" formatted="false">క్రెడిట్ ప్యాక్‌లు లోడ్ అవుతున్నాయి…</string>
+    <string name="ui_78a7ab5e314a" formatted="false">మోడల్ ఎంచుకోండి</string>
+    <string name="ui_53b611371230" formatted="false">వీడియో సెట్టింగ్‌లు</string>
+</resources>

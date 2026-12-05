@@ -11,6 +11,8 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         call_command("sync_gemini_rates", stdout=self.stdout)
+        from studio.credit_packs import sync_mini_products
+        sync_mini_products(settings.PLAY_ENABLED and settings.ENABLE_MINI_PACKS)
         configured = fal.configured() and settings.DAILY_PROVIDER_BUDGET_PAISE > 0
         from studio.long_story import sync_rate
         sync_rate(configured)

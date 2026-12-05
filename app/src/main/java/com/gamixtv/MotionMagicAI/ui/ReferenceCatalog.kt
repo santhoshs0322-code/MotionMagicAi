@@ -73,7 +73,7 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
     val bannerVisible by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == "home-banners" } } }
     Column(Modifier.fillMaxSize().background(colors.background)) {
         CatalogHeader(credits, theme, toggleTheme, { navigate(Screen.PLANS) }) { searching = !searching }
-        if(searching) OutlinedTextField(query, { query = it }, label = { Text("Search templates") }, singleLine = true,
+        if(searching) OutlinedTextField(query, { query = it }, label = { Text(tr("Search templates")) }, singleLine = true,
             trailingIcon = { IconButton(onClick = { query = ""; searching = false }) { Icon(Icons.Rounded.Close, "Close search") } },
             shape = PanelShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         LazyColumn(Modifier.weight(1f).testTag("home-catalog"), state = listState, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -103,8 +103,8 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
                 }
                 if(expanded) item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = { navigate(Screen.SETTINGS) }, Modifier.weight(1f)) { Text("Settings") }
-                        OutlinedButton(onClick = { navigate(Screen.PLANS) }, Modifier.weight(1f)) { Text("Add credits") }
+                        OutlinedButton(onClick = { navigate(Screen.SETTINGS) }, Modifier.weight(1f)) { Text(tr("Settings")) }
+                        OutlinedButton(onClick = { navigate(Screen.PLANS) }, Modifier.weight(1f)) { Text(tr("Add credits")) }
                     }
                 }
             }

@@ -7,7 +7,10 @@ from studio import owner_credits
 from studio import webapp, web_auth
 from studio import web_feedback
 
+from studio.experience import public_context
+
 urlpatterns = [
+    path("api/v1/experience", public_context),
     path("sitemap.xml", search_indexing.sitemap),
     path("robots.txt", search_indexing.robots),
     path("", webapp.index),

@@ -166,7 +166,7 @@ fun ChoiceChip(label: String, selected: Boolean, modifier: Modifier = Modifier, 
         color = if (selected) StudioColors.selected else Panel,
         border = BorderStroke(1.dp, if (selected) StudioColors.primary else StudioColors.border)) {
         Box(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
-            Text(label, fontSize = 13.sp, fontWeight = if(selected) FontWeight.SemiBold else FontWeight.Normal)
+            Text(tr(label), fontSize = 13.sp, fontWeight = if(selected) FontWeight.SemiBold else FontWeight.Normal)
         }
     }
 }
@@ -190,8 +190,8 @@ fun SettingRow(icon: ImageVector, title: String, subtitle: String? = null,
         Icon(icon, null, Modifier.size(21.dp), tint = tint)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tint)
-            if (subtitle != null) Text(subtitle, fontSize = 11.sp, color = Muted)
+            Text(tr(title), fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tint)
+            if (subtitle != null) Text(tr(subtitle), fontSize = 11.sp, color = Muted)
         }
         if (trailing != null) trailing() else Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = Muted)
     }

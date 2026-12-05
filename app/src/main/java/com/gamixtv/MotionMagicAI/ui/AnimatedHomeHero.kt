@@ -32,14 +32,14 @@ internal fun AnimatedHomeHero(active: Boolean = true, open: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("IMAGINE. CREATE.", color = Color(0xFFD0AEFF), fontSize = 9.sp,
                     letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
-                Text("Your ideas.\nMade magical.", color = Color.White, fontSize = 22.sp,
+                Text(tr("Your ideas.\nMade magical."), color = Color.White, fontSize = 22.sp,
                     lineHeight = 27.sp, fontWeight = FontWeight.Bold)
             }
             Button(onClick = open, modifier = Modifier.align(Alignment.BottomStart).padding(14.dp)
                 .heightIn(min = 44.dp).testTag("home-hero-create"), shape = RoundedCornerShape(13.dp),
                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBC8AFF), contentColor = Color(0xFF19132E))) {
-                Text("Start creating", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Start creating"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

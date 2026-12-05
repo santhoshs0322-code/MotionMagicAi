@@ -105,7 +105,7 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if(draft.requiresReference) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Your photo is required for this look", Modifier.weight(1f), color = colors.primary, fontSize = 12.sp)
-                TextButton(onClick = { update(draft.copy(templateId = null, requiresReference = false)) }) { Text("Clear template", fontSize = 11.sp) }
+                TextButton(onClick = { update(draft.copy(templateId = null, requiresReference = false)) }) { Text(tr("Clear template"), fontSize = 11.sp) }
             }
             if(story) {
                 Button(onClick = { vm.go(Screen.LONG_STORY) }, modifier = Modifier.fillMaxWidth().testTag("open-long-story")) {
@@ -150,7 +150,7 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Settings, null, Modifier.size(20.dp))
                         Text(if(still) "Image Settings" else if(story) "Story Settings" else "Video Settings", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("Customize", color = colors.primary, fontSize = 11.sp)
+                        Text(tr("Customize"), color = colors.primary, fontSize = 11.sp)
                         Icon(Icons.Rounded.ChevronRight, null, Modifier.size(18.dp), tint = colors.primary)
                     }
                     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(colors.field).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -158,7 +158,7 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
                         VerticalDivider(Modifier.height(30.dp).padding(horizontal = 8.dp), color = colors.border)
                         Column(Modifier.weight(1f)) {
                             Text(if(still) draft.imageQuality.uppercase() else draft.resolution.uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("Resolution", color = colors.muted, fontSize = 10.sp)
+                            Text(tr("Resolution"), color = colors.muted, fontSize = 10.sp)
                         }
                         VerticalDivider(Modifier.height(30.dp).padding(horizontal = 8.dp), color = colors.border)
                         Column(Modifier.weight(.8f)) {
@@ -173,10 +173,10 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
             if(rate == null) Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if(vm.cloudRates.isEmpty()) vm.cloudCatalogStatus else "Choose an available model and settings.", color = colors.muted,
                     fontSize = 12.sp, modifier = Modifier.weight(1f))
-                TextButton(onClick = vm::refreshCloudCatalog) { Text("Retry") }
+                TextButton(onClick = vm::refreshCloudCatalog) { Text(tr("Retry")) }
             }
             TextButton(onClick = { focus.clearFocus(); gallery = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Icon(Icons.Rounded.CollectionsBookmark, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("Browse templates", fontSize = 12.sp)
+                Icon(Icons.Rounded.CollectionsBookmark, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Browse templates"), fontSize = 12.sp)
             }
         }
         CreationButton(still, price, hasInput && price != null) { focus.clearFocus(); vm.prepareCloudGeneration() }
@@ -188,7 +188,7 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
     }
     if(gallery) ModalBottomSheet(onDismissRequest = { gallery = false }, containerColor = colors.surface) {
         Column(Modifier.padding(horizontal = 16.dp)) {
-            Text("Templates", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Templates"), fontSize = 21.sp, fontWeight = FontWeight.Bold)
             LazyColumn(Modifier.heightIn(max = 450.dp), contentPadding = PaddingValues(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(vm.showcaseTemplates.filter { it.mode == mode }) { item ->
                     Row(Modifier.fillMaxWidth().clickable { gallery = false; selectedTemplate = item }.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -232,7 +232,7 @@ private fun ReferencePhotoInput(vm: MotionViewModel, still: Boolean, pickPhoto: 
     StudioCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Image, null, Modifier.size(20.dp))
-            Text("Reference Image", Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text(tr("Reference Image"), Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(if(still && vm.imageDraft.requiresReference) "  (Your photo required)" else if(still) "  (Optional)" else "  (Starting Frame)", fontSize = 10.sp, color = colors.muted)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -256,7 +256,7 @@ private fun ReferencePhotoInput(vm: MotionViewModel, still: Boolean, pickPhoto: 
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             OutlinedButton(onClick = templates, contentPadding = PaddingValues(horizontal = 10.dp)) {
-                Icon(Icons.Rounded.Layers, null, Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text("Templates", fontSize = 10.sp)
+                Icon(Icons.Rounded.Layers, null, Modifier.size(17.dp)); Spacer(Modifier.width(5.dp)); Text(tr("Templates"), fontSize = 10.sp)
             }
         }
     }
@@ -284,7 +284,7 @@ private fun CreationButton(still: Boolean, price: Long?, enabled: Boolean, creat
 private fun CreationModeSheet(mode: CreationMode, story: Boolean, dismiss: () -> Unit, chooseStory: () -> Unit, choose: (CreationMode) -> Unit) {
     ModalBottomSheet(onDismissRequest = dismiss, containerColor = Panel) {
         Column(Modifier.padding(16.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Creation Mode", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text(tr("Creation Mode"), fontSize = 21.sp, fontWeight = FontWeight.Bold)
             CreationMode.entries.forEach { option ->
                 Surface(onClick = { choose(option) }, color = if(!story && mode == option) StudioColors.selected else StudioColors.field,
                     shape = PanelShape, border = BorderStroke(1.dp, if(!story && mode == option) StudioColors.primary else StudioColors.border),
@@ -299,7 +299,7 @@ private fun CreationModeSheet(mode: CreationMode, story: Boolean, dismiss: () ->
                 shape = PanelShape, border = BorderStroke(1.dp, if(story) StudioColors.primary else StudioColors.border),
                 modifier = Modifier.fillMaxWidth().testTag("mode-Continue Story")) {
                 Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Continue Story", Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Text(tr("Continue Story"), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     if(story) Icon(Icons.Rounded.CheckCircle, "Selected", tint = StudioColors.primary)
                 }
             }
@@ -337,7 +337,7 @@ internal fun CreationSettingsPanel(draft: CreationDraft, still: Boolean, rates: 
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Surface(color = colors.surface, shape = PanelShape, border = BorderStroke(1.dp, colors.border)) {
                 Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.Toll, null, Modifier.size(21.dp)); Text("Estimated cost", Modifier.weight(1f).padding(start = 9.dp), fontSize = 13.sp)
+                    Icon(Icons.Rounded.Toll, null, Modifier.size(21.dp)); Text(tr("Estimated cost"), Modifier.weight(1f).padding(start = 9.dp), fontSize = 13.sp)
                     Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFBD32), modifier = Modifier.size(22.dp))
                     Text((if(draft.modelId == "kling-o3-edit" && referenceDurationMs == null && !still) null else activeRate?.priceFor(draft, still))?.let { "$it Credits" }
                         ?: if(!still && draft.modelId == "kling-o3-edit" && referenceDurationMs == null) "Add base video" else "Unavailable", fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -529,7 +529,7 @@ private fun ModelDurationPicker(options: List<Int>, selected: Int, choose: (Int)
     var entering by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Duration", fontWeight = FontWeight.Medium, fontSize = 13.sp, color = RefMuted, modifier = Modifier.weight(1f))
+            Text(tr("Duration"), fontWeight = FontWeight.Medium, fontSize = 13.sp, color = RefMuted, modifier = Modifier.weight(1f))
             Surface(onClick = { entering = true }, enabled = durations.isNotEmpty(), color = RefTile, shape = RoundedCornerShape(11.dp), border = BorderStroke(1.dp, CreatorBorder)) {
                 Row(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${selected}s", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -560,12 +560,12 @@ private fun ModelDurationPicker(options: List<Int>, selected: Int, choose: (Int)
         val number = text.toIntOrNull()
         val valid = number != null && number in durations
         AlertDialog(onDismissRequest = { entering = false }, containerColor = RefField, shape = RoundedCornerShape(24.dp),
-            title = { Text("Video duration") },
-            text = { OutlinedTextField(text, { text = it.filter(Char::isDigit).take(3) }, label = { Text("Seconds") },
+            title = { Text(tr("Video duration")) },
+            text = { OutlinedTextField(text, { text = it.filter(Char::isDigit).take(3) }, label = { Text(tr("Seconds")) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true, isError = !valid,
                 supportingText = { Text("This model supports $supported seconds.") }, modifier = Modifier.testTag("duration-input")) },
-            confirmButton = { TextButton(onClick = { choose(checkNotNull(number)); entering = false }, enabled = valid) { Text("Apply", color = CreatorAccent) } },
-            dismissButton = { TextButton(onClick = { entering = false }) { Text("Cancel", color = RefMuted) } })
+            confirmButton = { TextButton(onClick = { choose(checkNotNull(number)); entering = false }, enabled = valid) { Text(tr("Apply"), color = CreatorAccent) } },
+            dismissButton = { TextButton(onClick = { entering = false }) { Text(tr("Cancel"), color = RefMuted) } })
     }
 }
 
@@ -577,7 +577,7 @@ fun VoiceScreen(vm: MotionViewModel) {
             placeholder = { Text("Enter your text here…\nExample: Welcome to my channel!", color = Muted) }, shape = PanelShape,
             minLines = 4, isError = vm.voiceText.length > 500,
             supportingText = { Text("${vm.voiceText.length}/500", Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.End) })
-        Text("Select Voice", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        Text(tr("Select Voice"), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Surface(shape = PanelShape, color = Panel) {
             Column {
                 listOf("Natural" to "Clear and balanced", "Warm" to "Lower pitch, relaxed pace", "Bright" to "Lighter pitch, lively pace", "Narrator" to "Steady storytelling", "Calm" to "Slow and gentle").forEach { (name, subtitle) ->

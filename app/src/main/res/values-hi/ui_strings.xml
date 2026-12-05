@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_3a78695388b3" formatted="false">होम</string>
+    <string name="ui_4759498ac2a7" formatted="false">बनाएँ</string>
+    <string name="ui_56b564b75c7f" formatted="false">टेम्पलेट</string>
+    <string name="ui_04e2a9728af7" formatted="false">प्रोजेक्ट</string>
+    <string name="ui_452ab89d46b7" formatted="false">मेरे प्रोजेक्ट</string>
+    <string name="ui_7e1b0d5641f2" formatted="false">खाता</string>
+    <string name="ui_ad0187add790" formatted="false">मेरा खाता</string>
+    <string name="ui_74a883a037bc" formatted="false">सेटिंग</string>
+    <string name="ui_a4fe65264ef7" formatted="false">भाषा</string>
+    <string name="ui_d461a493a375" formatted="false">स्वचालित</string>
+    <string name="ui_66962f72a088" formatted="false">पसंद</string>
+    <string name="ui_ca3eef198cf1" formatted="false">डार्क मोड</string>
+    <string name="ui_60acc53f13a5" formatted="false">डार्क</string>
+    <string name="ui_dbcd5e7bb7a0" formatted="false">लाइट</string>
+    <string name="ui_255da5c20861" formatted="false">वीडियो गुणवत्ता</string>
+    <string name="ui_d703165eadb0" formatted="false">डिफ़ॉल्ट अनुपात</string>
+    <string name="ui_e6a2a15fef20" formatted="false">डिफ़ॉल्ट अनुपात</string>
+    <string name="ui_788011833a5a" formatted="false">सूचनाएँ</string>
+    <string name="ui_01e318bd6d9e" formatted="false">गैलरी में अपने-आप सहेजें</string>
+    <string name="ui_25a21aad8689" formatted="false">सहायता और जानकारी</string>
+    <string name="ui_1f8ecc2426e4" formatted="false">सहायता और समर्थन</string>
+    <string name="ui_54a57c3147c4" formatted="false">गोपनीयता</string>
+    <string name="ui_506ff3946215" formatted="false">गोपनीयता नीति</string>
+    <string name="ui_ede548996483" formatted="false">शर्तें</string>
+    <string name="ui_4afa55bf7aec" formatted="false">सेवा की शर्तें</string>
+    <string name="ui_7486109b3dad" formatted="false">इस संस्करण के बारे में</string>
+    <string name="ui_09cb8629c1ba" formatted="false">रेटिंग दें</string>
+    <string name="ui_dfe95783edfe" formatted="false">कीमतें</string>
+    <string name="ui_43cc300e011a" formatted="false">क्रेडिट जोड़ें</string>
+    <string name="ui_d22feb61298b" formatted="false">क्रेडिट जोड़ें</string>
+    <string name="ui_83f7a4e267cf" formatted="false">क्रेडिट पैक चुनें</string>
+    <string name="ui_fd11018162d8" formatted="false">अपना क्रेडिट पैक चुनें</string>
+    <string name="ui_1bbc40606b94" formatted="false">क्रेडिट पैक चुनें</string>
+    <string name="ui_30c0d7b83e3f" formatted="false">छोटे पैक देखें</string>
+    <string name="ui_801ddb376db5" formatted="false">रचनात्मकता को छोटी-सी उड़ान</string>
+    <string name="ui_3d24ca4518c8" formatted="false">अपनी अगली तस्वीर के लिए छोटे पैक।</string>
+    <string name="ui_a339e15691a4" formatted="false">इमेज मिनी</string>
+    <string name="ui_0e566b096679" formatted="false">इमेज प्लस</string>
+    <string name="ui_88447b83090c" formatted="false">क्रिएटर</string>
+    <string name="ui_957b0b874524" formatted="false">प्रो</string>
+    <string name="ui_0aa91af2ec4c" formatted="false">स्टूडियो</string>
+    <string name="ui_2acd1c87d976" formatted="false">अल्टीमेट</string>
+    <string name="ui_be379a30f1aa" formatted="false">क्रेडिट</string>
+    <string name="ui_75813321dba8" formatted="false">AI क्रेडिट</string>
+    <string name="ui_ad2ea9485094" formatted="false">सबसे लोकप्रिय</string>
+    <string name="ui_74034f4e3e00" formatted="false">रचनात्मकता के लिए थोड़ा साथ</string>
+    <string name="ui_e834b96b5065" formatted="false">और बनाने की आज़ादी</string>
+    <string name="ui_edad61765a8f" formatted="false">तस्वीरों के लिए बेहतरीन। क्रेडिट वीडियो में भी इस्तेमाल करें।</string>
+    <string name="ui_993ff7d67d5f" formatted="false">वीडियो बनाने के लिए चुने गए मॉडल के अनुसार पर्याप्त क्रेडिट चाहिए।</string>
+    <string name="ui_905ac4ef110d" formatted="false">एक बार भुगतान</string>
+    <string name="ui_6f6d06a3a13f" formatted="false">क्रेडिट की समय-सीमा नहीं</string>
+    <string name="ui_6a9894204cc7" formatted="false">समय-सीमा नहीं</string>
+    <string name="ui_a03417b3690e" formatted="false">खरीदे गए क्रेडिट की समय-सीमा नहीं</string>
+    <string name="ui_f890dbfcc356" formatted="false">एक बार की खरीदारी</string>
+    <string name="ui_b9da7e34f203" formatted="false">कोई सदस्यता नहीं</string>
+    <string name="ui_040985b8ff7e" formatted="false">क्रेडिट लें</string>
+    <string name="ui_6c8be8825686" formatted="false">खरीदने के लिए साइन इन करें</string>
+    <string name="ui_4f7d64017689" formatted="false">जल्द उपलब्ध</string>
+    <string name="ui_787406ddea2a" formatted="false">अभी उपलब्ध नहीं</string>
+    <string name="ui_50992858fac0" formatted="false">कीमत लोड हो रही है…</string>
+    <string name="ui_212b2d0b7469" formatted="false">भुगतान के लिए फोन नंबर</string>
+    <string name="ui_fd70f8c19e46" formatted="false">क्रेडिट खरीदें</string>
+    <string name="ui_dc8089593385" formatted="false">आपके क्रेडिट</string>
+    <string name="ui_c9a95c748d6c" formatted="false">क्रेडिट बैलेंस</string>
+    <string name="ui_5610b22252f8" formatted="false">कीमतें रीफ़्रेश करें</string>
+    <string name="ui_96cf2756dc2f" formatted="false">पैक रीफ़्रेश करें</string>
+    <string name="ui_876ffdf0d62c" formatted="false">ज़्यादा क्रेडिट। ज़्यादा संभावनाएँ।</string>
+    <string name="ui_d88b71ae52a3" formatted="false">अपनी रचनात्मकता को उड़ान दें।</string>
+    <string name="ui_9337e2a05654" formatted="false">आपकी अगली रचना यहीं से शुरू होती है।</string>
+    <string name="ui_eff3d8eb5558" formatted="false">बनाना शुरू करें</string>
+    <string name="ui_47dd57795c84" formatted="false">आपके विचार।\nजादुई अंदाज़ में।</string>
+    <string name="ui_3544086a21ed" formatted="false">आपके विचार,\nजादुई अंदाज़ में।</string>
+    <string name="ui_7c72e2aa52ee" formatted="false">आपके स्टूडियो में स्वागत है</string>
+    <string name="ui_cce937e89144" formatted="false">Google के साथ जारी रखें</string>
+    <string name="ui_bfd402b2f6f3" formatted="false">साइन इन</string>
+    <string name="ui_48f0d3d397d4" formatted="false">साइन आउट</string>
+    <string name="ui_0ad245910330" formatted="false">Google से सुरक्षित साइन इन करें</string>
+    <string name="ui_5252716c7eaa" formatted="false">अपनी अगली AI रचना बनाने, सहेजने और साझा करने के लिए साइन इन करें।</string>
+    <string name="ui_f7e463105760" formatted="false">बस थोड़ी-सी कल्पना चाहिए।</string>
+    <string name="ui_b9410b4b4968" formatted="false">साइन इन करें और अपना बनाएँ।</string>
+    <string name="ui_0f5bc6ffc5aa" formatted="false">आपकी पहली रचना एक तोहफ़े से शुरू होती है।</string>
+    <string name="ui_81fc5194eb7c" formatted="false">तस्वीर बनाएँ</string>
+    <string name="ui_26ab06785b2c" formatted="false">तस्वीर से वीडियो</string>
+    <string name="ui_1f7c64b0f952" formatted="false">टेक्स्ट से वीडियो</string>
+    <string name="ui_7252e71036de" formatted="false">कहानी आगे बढ़ाएँ</string>
+    <string name="ui_849ef9dc00a0" formatted="false">कहानी आगे बढ़ाएँ</string>
+    <string name="ui_d3971e4d2fff" formatted="false">लंबी कहानी</string>
+    <string name="ui_47007848b572" formatted="false">कहानी बनाएँ</string>
+    <string name="ui_52fb6744f421" formatted="false">कहानी बनाएँ</string>
+    <string name="ui_2589c8ba33ca" formatted="false">एक विचार। पूरी कहानी।</string>
+    <string name="ui_87bf2bc08589" formatted="false">आवाज़</string>
+    <string name="ui_dafee76bf0b0" formatted="false">AI आवाज़</string>
+    <string name="ui_d47d7cb0e4f8" formatted="false">और</string>
+    <string name="ui_e1d7ff5c54f7" formatted="false">आपका प्रॉम्प्ट</string>
+    <string name="ui_a512ca5d54a8" formatted="false">संदर्भ तस्वीर</string>
+    <string name="ui_ea82622c1bd3" formatted="false">अपनी तस्वीर जोड़ें</string>
+    <string name="ui_95e154398a4b" formatted="false">बदलें</string>
+    <string name="ui_c3812fc4acb8" formatted="false">हटाएँ</string>
+    <string name="ui_720b1367abf7" formatted="false">प्रेरणा</string>
+    <string name="ui_8748f23993a8" formatted="false">बोलकर लिखें</string>
+    <string name="ui_83b12c2216ef" formatted="false">साफ़ करें</string>
+    <string name="ui_c5276e27afba" formatted="false">अपनी पसंद चुनें</string>
+    <string name="ui_49dc31d85d5c" formatted="false">बनाने का मोड</string>
+    <string name="ui_d4055fafa379" formatted="false">रिज़ॉल्यूशन</string>
+    <string name="ui_4fc52a3c4c55" formatted="false">अवधि</string>
+    <string name="ui_d33a3b78d734" formatted="false">वीडियो की अवधि</string>
+    <string name="ui_381a8e969905" formatted="false">सेकंड</string>
+    <string name="ui_556f85efa2be" formatted="false">अनुपात</string>
+    <string name="ui_9446f5ca50e0" formatted="false">ऑडियो बनाएँ</string>
+    <string name="ui_8dd6857baf02" formatted="false">म्यूट</string>
+    <string name="ui_9ccba222f889" formatted="false">अनुमानित लागत</string>
+    <string name="ui_17531605f17f" formatted="false">अधिकतम क्रेडिट लागत</string>
+    <string name="ui_58fd86c33c59" formatted="false">बनाने के लिए तैयार?</string>
+    <string name="ui_e76fd2add010" formatted="false">बदलाव जारी रखें</string>
+    <string name="ui_0a85fe2e63ef" formatted="false">बनाते रहें</string>
+    <string name="ui_31e392d1c037" formatted="false">लागू करें</string>
+    <string name="ui_11a6767d5674" formatted="false">हो गया</string>
+    <string name="ui_19766ed6ccb2" formatted="false">रद्द करें</string>
+    <string name="ui_7d9eb7acb13e" formatted="false">बंद करें</string>
+    <string name="ui_76900f1bfd16" formatted="false">वापस</string>
+    <string name="ui_d8b8392e2c54" formatted="false">फिर कोशिश करें</string>
+    <string name="ui_942087cc2d41" formatted="false">फिर कोशिश करें</string>
+    <string name="ui_0e9161011702" formatted="false">रीफ़्रेश करें</string>
+    <string name="ui_48845bff334a" formatted="false">हटाएँ</string>
+    <string name="ui_30a64216eaea" formatted="false">सभी देखें</string>
+    <string name="ui_c8831b2748b5" formatted="false">रचना देखें</string>
+    <string name="ui_f83df6ec23a0" formatted="false">आपका क्रिएटिव स्टूडियो</string>
+    <string name="ui_78eb5427bad0" formatted="false">आपकी रचना</string>
+    <string name="ui_04b9835b977e" formatted="false">टेम्पलेट खोजें</string>
+    <string name="ui_014ea2092111" formatted="false">लोड किए प्रोजेक्ट खोजें</string>
+    <string name="ui_be7e2f201293" formatted="false">तस्वीरें</string>
+    <string name="ui_c9a9639463c2" formatted="false">वीडियो</string>
+    <string name="ui_a52ace420f21" formatted="false">सभी</string>
+    <string name="ui_b5c120b316c2" formatted="false">सहेजा गया</string>
+    <string name="ui_d6eafe823591" formatted="false">डाउनलोड</string>
+    <string name="ui_29887a5ff984" formatted="false">साझा करें</string>
+    <string name="ui_e2d0a54968ea" formatted="false">हटाएँ</string>
+    <string name="ui_493a274349f6" formatted="false">प्रोजेक्ट हटाएँ?</string>
+    <string name="ui_7ee8a3e7d04d" formatted="false">प्रोजेक्ट रखें</string>
+    <string name="ui_6a6dd3ce6ae2" formatted="false">डिवाइस की कॉपी हटाएँ</string>
+    <string name="ui_a2e20a335700" formatted="false">खाता हटाएँ</string>
+    <string name="ui_170190e79abe" formatted="false">आवाज़ चुनें</string>
+    <string name="ui_2d4c58096492" formatted="false">उपलब्ध AI मॉडल</string>
+    <string name="ui_ce7653fa6446" formatted="false">टेम्पलेट देखें</string>
+    <string name="ui_43e3c3b1379b" formatted="false">वीडियो चलाएँ</string>
+    <string name="ui_58cd8bdc0230" formatted="false">वीडियो रोकें</string>
+    <string name="ui_76c13001e9ad" formatted="false">परिचय चलाएँ</string>
+    <string name="ui_4d1285eee2bc" formatted="false">परिचय रोकें</string>
+    <string name="ui_565339bc4d33" formatted="false">ठीक है</string>
+    <string name="ui_5ad3dbd1242a" formatted="false">समझ गया</string>
+    <string name="ui_73b6e48a1b55" formatted="false">बाद में</string>
+    <string name="ui_445a32465ddc" formatted="false">टेम्पलेट हटाएँ</string>
+    <string name="ui_6b3969124aa0" formatted="false">कहानी की अवधि</string>
+    <string name="ui_d0b50e064a4f" formatted="false">फ़्रेम</string>
+    <string name="ui_64fef90caebc" formatted="false">पात्र की तस्वीर जोड़ें</string>
+    <string name="ui_edb63f99a219" formatted="false">उपलब्धता रीफ़्रेश करें</string>
+    <string name="ui_1361c3acec17" formatted="false">यह लुक आज़माएँ</string>
+    <string name="ui_07548c2c6511" formatted="false">बड़ा करें</string>
+    <string name="ui_87bf5830b619" formatted="false">आपके विचार।</string>
+    <string name="ui_160ac7ef578c" formatted="false">जादुई अंदाज़ में।</string>
+    <string name="ui_30a4dfe14259" formatted="false">अब साकार।</string>
+    <string name="ui_8f37ffa5d7c2" formatted="false">ज़्यादा क्रेडिट।</string>
+    <string name="ui_834ae63cf573" formatted="false">ज़्यादा संभावनाएँ।</string>
+    <string name="ui_1870c3e09f4c" formatted="false">आपका अगला विचार।</string>
+    <string name="ui_ef814a92a0c5" formatted="false">आपकी अगली शानदार रचना।</string>
+    <string name="ui_9c149bb613af" formatted="false">क्रेडिट पैक लोड हो रहे हैं…</string>
+    <string name="ui_78a7ab5e314a" formatted="false">मॉडल चुनें</string>
+    <string name="ui_53b611371230" formatted="false">वीडियो सेटिंग</string>
+</resources>

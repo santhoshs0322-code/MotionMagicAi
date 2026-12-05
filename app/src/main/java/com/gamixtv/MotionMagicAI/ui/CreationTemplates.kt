@@ -30,7 +30,7 @@ fun TemplateMiniCard(template: Template, onClick: () -> Unit) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .8f)))))
         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
             Text(template.name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
-            Text("Try this look", color = Color(0xFFD9C4F0), fontSize = 9.sp)
+            Text(tr("Try this look"), color = Color(0xFFD9C4F0), fontSize = 9.sp)
         }
         Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(9.dp).size(14.dp))
     }

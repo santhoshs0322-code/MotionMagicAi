@@ -77,40 +77,39 @@ private fun packColors(sku: String, dark: Boolean): PackColors {
 internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit, onRetry: () -> Unit,
     onBack: () -> Unit, onAccount: () -> Unit = {}) {
     val colors = StudioColors
-    val config = LocalConfiguration.current
-    val columns = if(config.screenWidthDp < 360 || config.fontScale > 1.2f) 1 else 2
-    val products = remember(state.products) { state.products.filter { it.first in PlayBilling.creditPacks }.sortedBy { it.second } }
-    val rows = remember(products, columns) { products.chunked(columns) }
+    val products = remember(state.products) { state.products.filter { it.first in PlayBilling.mainCreditPacks }.sortedBy { it.second } }
     val models = remember(state.rates) { state.rates.groupBy { it.modelId }.values.toList() }
     var showCosts by rememberSaveable { mutableStateOf(false) }
-    val page = if(colors.dark) Color(0xFF03031B) else Color(0xFFF6F2FF)
-    LazyColumn(Modifier.fillMaxSize().background(page).drawBehind {
-        if(colors.dark) drawRect(Brush.radialGradient(listOf(Color(0xFF34105C).copy(alpha = .3f), Color.Transparent),
-            center = Offset(size.width, size.height*.45f), radius = size.width))
-    }.testTag("credit-packs-page"),
+    var showMini by rememberSaveable { mutableStateOf(false) }
+    val packColumns = if(LocalConfiguration.current.fontScale > 1.3f) 1 else 2
+    val page = colors.background
+    LazyColumn(Modifier.fillMaxSize().background(page).testTag("credit-packs-page"),
         contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { CreditShopHeader(onBack, onAccount) }
         item { CreditVideoHero() }
         item { CreditBalanceBanner(state.balance, Modifier.padding(horizontal = 14.dp)) }
         item {
             Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Choose a Credit Pack", color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-                Text("More credits. More possibilities.", color = colors.muted, fontSize = 13.sp)
+                Text(tr("Choose a Credit Pack"), color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
+                Text(tr("More credits. More possibilities."), color = colors.muted, fontSize = 13.sp)
             }
         }
-        items(rows, key = { it.first().first }) { row ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { (sku, amount) ->
-                    CreditPackCard(sku, amount, state.prices[sku], state.ready && !state.busy, state.openingSku == sku,
-                        Modifier.weight(1f).fillMaxHeight()) { onBuy(sku) }
-                }
-                if(row.size < columns) Spacer(Modifier.weight(1f))
+        item {
+            OutlinedButton(onClick = { showMini = true }, enabled = !state.busy,
+                modifier = Modifier.padding(horizontal = 18.dp).testTag("explore-mini-packs"), shape = RoundedCornerShape(24.dp)) {
+                Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(7.dp)); Text(tr("Explore Mini Packs"))
+            }
+        }
+        items(products.chunked(packColumns), key = { it.first().first }) { row ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { (sku, amount) -> CreditPackTile(sku, amount, state, Modifier.weight(1f)) { onBuy(sku) } }
+                if(row.size == 1 && packColumns == 2) Spacer(Modifier.weight(1f))
             }
         }
         if(state.loading && products.isEmpty()) item {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.primary)
-                Text("Loading credit packs\u2026", color = colors.muted, fontSize = 12.sp)
+                Text(tr("Loading credit packs\u2026"), color = colors.muted, fontSize = 12.sp)
             }
         }
         state.error?.let { error -> item {
@@ -119,16 +118,23 @@ internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(error, color = colors.text, fontSize = 13.sp)
                     OutlinedButton(onRetry, enabled = !state.loading, modifier = Modifier.testTag("credit-packs-retry")) {
-                        Icon(Icons.Rounded.Refresh, null, Modifier.size(17.dp)); Spacer(Modifier.width(7.dp)); Text("Try again")
+                        Icon(Icons.Rounded.Refresh, null, Modifier.size(17.dp)); Spacer(Modifier.width(7.dp)); Text(tr("Try again"))
                     }
                 }
             }
         } }
         if(state.ready && products.isEmpty() && !state.loading) item {
-            Text("Credit packs are currently unavailable.", Modifier.padding(18.dp), color = colors.muted, fontSize = 13.sp)
+            Surface(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = colors.surface, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, colors.border)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Credit packs are currently unavailable.", color = colors.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text("We couldn't find any available packs. Refresh the list or try again later.", color = colors.muted, fontSize = 12.sp)
+                    OutlinedButton(onRetry, modifier = Modifier.testTag("credit-packs-empty-retry")) {
+                        Icon(Icons.Rounded.Refresh, null, Modifier.size(17.dp)); Spacer(Modifier.width(7.dp)); Text(tr("Refresh packs"))
+                    }
+                }
+            }
         }
         item { CreditTrustStrip() }
-        item { CreditShopFooter() }
         item {
             Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("One-time purchases. Credits never expire. Google Play confirms the final price before payment.",
@@ -140,12 +146,13 @@ internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit
             }
         }
         if(showCosts) {
-            item { Text("Available AI models", Modifier.padding(horizontal = 18.dp), color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
+            item { Text(tr("Available AI models"), Modifier.padding(horizontal = 18.dp), color = colors.text, fontSize = 20.sp, fontWeight = FontWeight.Bold) }
             if(models.isEmpty()) item { Text(state.catalogStatus, Modifier.padding(horizontal = 18.dp), color = colors.muted, fontSize = 12.sp) }
             items(models, key = { it.first().modelId }) { variants -> Box(Modifier.padding(horizontal = 16.dp)) { ModelCreditCard(variants) } }
             item { Text("Model, resolution, duration and sound determine the final quote. Review it before Create.", Modifier.padding(horizontal = 18.dp), color = colors.muted, fontSize = 12.sp) }
         }
     }
+    if(showMini) MiniPackDialog(state, { showMini = false }) { sku -> showMini = false; onBuy(sku) }
 }
 
 @Composable
@@ -164,7 +171,7 @@ private fun CreditShopHeader(back: () -> Unit, account: () -> Unit) {
             Row(Modifier.heightIn(min = 44.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Icon(Icons.Rounded.AccountCircle, null, Modifier.size(18.dp), tint = colors.primary)
-                Text("My Account", color = colors.text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                Text(tr("My Account"), color = colors.text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -259,7 +266,7 @@ private fun CreditPackCard(sku: String, amount: Long, price: String?, enabled: B
                         Text("Credits", color = text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                             Icon(Icons.Rounded.CheckCircle, null, Modifier.size(10.dp), tint = if(dark) palette.accent else palette.buttonEnd)
-                            Text("Never expires", color = muted, fontSize = 8.sp, lineHeight = 12.sp)
+                            Text(tr("Never expires"), color = muted, fontSize = 8.sp, lineHeight = 12.sp)
                         }
                     }
                 }
@@ -280,7 +287,7 @@ private fun CreditPackCard(sku: String, amount: Long, price: String?, enabled: B
             border = BorderStroke(1.dp, Color.White.copy(alpha = .8f)), shadowElevation = 5.dp) {
             Row(Modifier.padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(Icons.Rounded.Star, null, Modifier.size(13.dp), tint = Color(0xFF401455))
-                Text("Most popular", color = Color(0xFF321042), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Most popular"), color = Color(0xFF321042), fontSize = 10.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

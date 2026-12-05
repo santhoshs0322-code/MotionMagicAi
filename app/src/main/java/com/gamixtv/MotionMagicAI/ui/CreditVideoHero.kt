@@ -14,8 +14,8 @@ import com.gamixtv.MotionMagicAI.auth.LoginIntro
 internal fun CreditVideoHero() {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("credit-shop-hero"),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Fuel your creativity.", color = StudioColors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Text("Your next creation starts here.", color = StudioColors.muted, fontSize = 13.sp)
+        Text(tr("Fuel your creativity."), color = StudioColors.text, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        Text(tr("Your next creation starts here."), color = StudioColors.muted, fontSize = 13.sp)
         LoginIntro(Modifier.fillMaxWidth(), asset = "showcase-video.mp4", label = "AI VIDEO EXAMPLE",
             tag = "pricing-preview-video", controlName = "video")
     }

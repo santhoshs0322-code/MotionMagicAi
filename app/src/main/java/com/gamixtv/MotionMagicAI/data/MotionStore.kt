@@ -65,6 +65,7 @@ class MotionStore(context: Context) {
             notifications = json.optBoolean("notifications", fallback.notifications),
             autoSave = json.optBoolean("autoSave", fallback.autoSave),
             themeMode = runCatching { ThemeMode.valueOf(json.optString("themeMode", fallback.themeMode.name)) }.getOrDefault(fallback.themeMode),
+            language = UiLanguage.supported(json.optString("language", "auto")) ?: UiLanguage.AUTOMATIC,
         )
     }
 
@@ -78,6 +79,7 @@ class MotionStore(context: Context) {
             .put("notifications", value.notifications)
             .put("autoSave", value.autoSave)
             .put("themeMode", value.themeMode.name)
+            .put("language", value.language.code)
         commit(preferences.edit().putString(SETTINGS, json.toString()))
     }
 

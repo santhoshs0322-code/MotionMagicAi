@@ -42,7 +42,7 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
     val promptCharacters = if(characterCount == 0) "two friends" else (1..characterCount).joinToString(" and ") { "@Element$it" }
     Column(Modifier.fillMaxSize().imePadding().background(colors.background).testTag("long-story-screen")) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("One idea. A whole story.", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text(tr("One idea. A whole story."), fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text("1–5 minutes · prompt only, photos, video or both · spoken dialogue", color = colors.muted, fontSize = 13.sp)
             StoryPanel {
                 Text("Character photos · optional", fontWeight = FontWeight.Bold)
@@ -56,7 +56,7 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
                     }
                 }
                 if(photos.size < 2) OutlinedButton(onClick = { pickPhoto(null) }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Rounded.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text("Add character photo")
+                    Icon(Icons.Rounded.AddPhotoAlternate, null); Spacer(Modifier.width(8.dp)); Text(tr("Add character photo"))
                 }
                 if(photos.size > 2) Text("Remove extra photos before creating. Long Story uses up to two.", color = colors.error)
                 if(photos.size > 2) TextButton(onClick = { removePhoto(photos.lastIndex) }) { Text("Remove last extra photo") }
@@ -81,7 +81,7 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
                     supportingText = { Text("${draft.prompt.length}/1000 · include dialogue language and character voice descriptions") }, shape = RoundedCornerShape(16.dp))
             }
             StoryPanel {
-                Text("Story length", fontWeight = FontWeight.Bold)
+                Text(tr("Story length"), fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(StoryDurations.label(draft.duration), Modifier.weight(1f), fontSize = 30.sp, fontWeight = FontWeight.Bold, color = colors.primary)
                     Text("${draft.duration / 15} scenes", color = colors.muted)
@@ -99,7 +99,7 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
                     (1..5).forEach { minutes -> FilterChip(selected = draft.duration == minutes * 60,
                         onClick = { update(draft.copy(duration = minutes * 60)) }, label = { Text("${minutes}m", fontSize = 12.sp) }, modifier = Modifier.weight(1f).testTag("story-minutes-$minutes")) }
                 }
-                Text("Frame", fontWeight = FontWeight.Bold)
+                Text(tr("Frame"), fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("9:16", "16:9", "1:1").forEach { ratio -> FilterChip(selected = draft.aspect == ratio,
                         onClick = { update(draft.copy(aspect = ratio)) }, label = { Text(ratio) }) }
@@ -108,7 +108,7 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
                 Text("AI writes the scenes from your brief. Faces, voices and lip sync can vary between scenes. Generation runs in the cloud; you can leave this page. One finished film appears in My Projects.", color = colors.muted, fontSize = 12.sp)
                 if(rate == null) {
                     Text("Long Story is not enabled on this server yet.", color = colors.warning)
-                    TextButton(onClick = refresh) { Text("Refresh availability") }
+                    TextButton(onClick = refresh) { Text(tr("Refresh availability")) }
                 }
             }
         }
@@ -116,7 +116,7 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
             modifier = Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 56.dp).background(MagicGradient, RoundedCornerShape(16.dp)).testTag("create-long-story"),
             shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White)) {
             Icon(Icons.Rounded.AutoAwesome, null)
-            Text("Create Story", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold)
+            Text(tr("Create Story"), Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold)
             Icon(Icons.Rounded.Bolt, null)
             Text(price?.let { "$it credits" } ?: "Unavailable")
         }

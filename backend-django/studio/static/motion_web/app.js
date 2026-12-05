@@ -11,7 +11,7 @@
   const activeStates = new Set(['queued','submitting','running','uncertain']);
   const text = (tag,value,cls) => {const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;};
   const button = (value,action,cls='quiet') => {const node=text('button',value,cls);node.type='button';node.onclick=action;return node;};
-  const money = amount => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:2}).format(amount/100);
+  const money = (amount,currency="INR") => new Intl.NumberFormat(undefined,{style:'currency',currency,maximumFractionDigits:2}).format(amount/100);
   function toast(message){$('toast').textContent=message;$('toast').classList.remove('hidden');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').classList.add('hidden'),6500);}
   async function api(path,options={}) {
     const address=new URL(path,location.origin);
@@ -28,7 +28,7 @@
       return data;
     } finally {clearTimeout(timer);state.requests.delete(controller);}
   }
-  function forgetAccount(){
+  function forgetAccount(){window.MotionMiniPacks?.clear();
     clearJobNotices();
     state.sandboxPack=null;$('sandbox-checkout').classList.add('hidden');$('sandbox-pay').disabled=true;
     delete document.body.dataset.authenticated;
@@ -38,7 +38,7 @@
     uploadRequest?.abort();uploadRequest=null;clearTimeout(pollTimer);
     for(const url of state.urls)URL.revokeObjectURL(url);state.urls=[];
     state.user=null;state.photos=[];state.video=null;state.videoChoice++;state.videoChecking=false;state.jobs.clear();state.submission=null;state.quote=null;
-    setBusy(false);state.paymentBusy=false;state.packs=[];state.next=null;
+    setBusy(false);state.paymentBusy=false;state.packs=[];state.miniOpened=false;state.next=null;
     $('prompt').value='';$('photos').value='';$('video').value='';$('phone').value='';
     $('projects').replaceChildren();$('orders').replaceChildren();$('media-previews').replaceChildren();
     $('preview-media').replaceChildren();$('create-error').textContent='';$('payment-error').textContent='';
@@ -64,7 +64,7 @@
             catch(error){$('login-error').textContent=error.message;}
           }});
         $('google-button').replaceChildren();
-        google.accounts.id.renderButton($('google-button'),{theme:'outline',size:'large',shape:'pill',width:Math.max(200,Math.min(400,Math.floor($('google-button').clientWidth||320))),text:'continue_with'});
+        google.accounts.id.renderButton($('google-button'),{theme:'outline',size:'large',shape:'pill',width:Math.max(200,Math.min(400,Math.floor($('google-button').clientWidth||320))),text:'continue_with',locale:document.documentElement.lang||'en'});
       };show();
     } catch(error){$('startup').classList.add('hidden');$('login').classList.remove('hidden');$('login-error').textContent=error.message;}
   }
@@ -322,15 +322,22 @@
       api('/app/packs/').then(catalog=>{
         if(!current())return;
         state.packs=catalog.packs;$('packs').replaceChildren();
+        window.MotionMiniPacks?.render(catalog.packs,pack=>buyPack(pack));
+        if(new URLSearchParams(location.search).get('mini')==='1'&&!state.miniOpened){state.miniOpened=true;document.querySelector('[data-explore-mini]')?.click();}
         state.sandboxPack=catalog.enabled&&catalog.test?catalog.sandbox_pack||null:null;
         $('sandbox-checkout').classList.toggle('hidden',!state.sandboxPack);
         $('sandbox-pay').disabled=!state.sandboxPack||state.paymentBusy;
-        $('payment-mode').textContent=!catalog.enabled?'Web checkout is not enabled yet.':catalog.test?'PayU test mode: no real charges and no spendable credits are granted.':'One-time web purchases via PayU. No subscription.';
-        for(const pack of catalog.packs){
-          const card=text('article','','pack-card');
+        $('payment-mode').textContent=!catalog.enabled?'Credit pack prices are shown below. Web checkout is temporarily unavailable.':catalog.test?'PayU test mode: no real charges and no spendable credits are granted.':'One-time web purchases via PayU. No subscription.';
+        document.querySelector('.phone-panel').classList.toggle('hidden',!catalog.enabled);
+        document.querySelector('.payment-explanation').classList.toggle('hidden',!catalog.enabled);
+        $('phone').disabled=!catalog.enabled;
+        for(const pack of catalog.packs.filter(p=>p.credits>=2500)){
+          const card=text('article','','pack-card'+(pack.credits===10000?' featured-pack':''));
           card.append(text('span',pack.credits===10000?'Most popular':'ONE-TIME PACK','popular'),text('h3',pack.title),text('h2',new Intl.NumberFormat().format(pack.credits)),text('p','AI credits'),text('small','Purchased credits never expire'));
-          const buy=button((catalog.test?'Test checkout - ':'Buy for ')+money(pack.amount_paise),()=>buyPack(pack),'primary');
-          buy.disabled=!catalog.enabled||state.paymentBusy;card.append(buy);$('packs').append(card);
+          card.append(text('strong',pack.amount_paise>0?money(pack.amount_paise,pack.currency):'Coming soon','pack-price'));
+          const available=!!catalog.enabled&&pack.available!==false;
+          const buy=button(available?(catalog.test?'Test checkout':'Buy credits'):'Checkout unavailable',()=>buyPack(pack),'primary');
+          buy.dataset.packAvailable=String(available);buy.disabled=!available||state.paymentBusy;card.append(buy);$('packs').append(card);
         }
         if(!catalog.packs.length)$('packs').append(text('p','No web packs are available yet. Their separate prices must be configured and synchronized on the server.','notice'));
       }).catch(error=>{if(current()){$('packs').replaceChildren();$('payment-mode').textContent='Prices could not load.';$('payment-error').textContent=error.message+' Use Refresh prices to retry.';}}),
@@ -340,7 +347,7 @@
   async function buyPack(pack){if(!pack||state.paymentBusy)return;const phone=$('phone').value.trim();if(!/^\+?[0-9]{10,15}$/.test(phone)){$('payment-error').textContent='Enter your phone number for PayU checkout.';$('phone').focus();return;}state.paymentBusy=true;$('payment-error').textContent='';$('sandbox-pay').disabled=true;for(const node of $('packs').querySelectorAll('button'))node.disabled=true;
     try{let saved;try{saved=JSON.parse(savedStore.getItem('motion-web-purchase:'+state.user.id)||'null');}catch(_){}if(!saved||saved.pack!==pack.id||saved.phone!==phone)saved={pack:pack.id,phone,request_key:crypto.randomUUID()};savedStore.setItem('motion-web-purchase:'+state.user.id,JSON.stringify(saved));const data=await api('/app/payments/',{method:'POST',body:JSON.stringify(saved)});if(data.order.checkout_url)location.assign(data.order.checkout_url);else{savedStore.removeItem('motion-web-purchase:'+state.user.id);await checkOrder(data.order.id);}}
     catch(error){$('payment-error').textContent=error.message;}
-    finally{state.paymentBusy=false;$('sandbox-pay').disabled=!state.sandboxPack;for(const node of $('packs').querySelectorAll('button'))node.disabled=false;}
+    finally{state.paymentBusy=false;$('sandbox-pay').disabled=!state.sandboxPack;for(const node of $('packs').querySelectorAll('button'))node.disabled=node.dataset.packAvailable!=='true';}
   }
   function renderOrders(orders){$('orders').replaceChildren();for(const order of orders){const row=text('div','','order'),info=text('div','');info.append(text('strong',new Intl.NumberFormat().format(order.credits)+' credits'),text('p',money(order.amount_paise)+' · '+order.state+(order.test?' · test':'')));row.append(info,button('Check status',()=>checkOrder(order.id)));$('orders').append(row);}if(!orders.length)$('orders').append(text('p','Your verified web payments will appear here.','muted'));}
   async function checkOrder(id){try{const data=await api('/app/payments/'+encodeURIComponent(id)+'/verify/',{method:'POST',body:'{}'});if(data.order.state==='paid'){savedStore.removeItem('motion-web-purchase:'+state.user.id);toast(data.order.test?'Test payment verified. No live credits were added.':'Payment verified. Your shared credit balance is updated.');await refreshWallet();}else {if(data.order.expired||['failed','refunded'].includes(data.order.state))savedStore.removeItem('motion-web-purchase:'+state.user.id);toast(data.order.expired&&data.order.state==='pending'?'Checkout expired. Choose a pack again to start a new checkout.':'Payment status: '+data.order.state+'. Pending payments remain recoverable.');}if(state.page==='credits')await loadPacks();}catch(error){$('payment-error').textContent=error.message;}}
@@ -377,5 +384,11 @@
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.user){refreshWallet().catch(()=>{});pollActive();}});
   window.addEventListener('online',()=>{if(state.user)pollActive();});
   window.addEventListener('storage',event=>{if(event.key==='motion-web-account'&&state.user&&event.newValue!==state.user.id){forgetAccount();initialize();}});
+  window.addEventListener('motion-language-change',()=>{
+    if(!state.user&&window.google?.accounts?.id&&$('google-button').children.length){
+      $('google-button').replaceChildren();
+      google.accounts.id.renderButton($('google-button'),{theme:'outline',size:'large',shape:'pill',width:Math.max(200,Math.min(400,Math.floor($('google-button').clientWidth||320))),text:'continue_with',locale:document.documentElement.lang||'en'});
+    }
+  });
   initialize();
 })();
