@@ -68,6 +68,13 @@ def main():
             shutil.copy2(path, target)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(content)
+    for name in ("create-intro-sample.py", "create-intro-local.ps1", "publish-intro-sample.sh"):
+        path = root/"scripts"/name
+        if path.is_file():
+            target = backup/path.relative_to(root)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+            path.unlink()
     print("Login intro installed. Rebuild the api container. No environment changes or migrations.")
     if backup.exists():
         print("Backup:", backup)
