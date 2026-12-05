@@ -95,6 +95,11 @@ kotlin {
 }
 
 dependencies {
+    constraints {
+        implementation("com.google.guava:guava:33.7.2-android") {
+            because("CVE-2026-102554: bound collection deserialization allocations in the Media3 transitive dependency")
+        }
+    }
     // Modern Google Play Billing; its manifest metadata replaces the legacy
     // AIDL billing path detected by Play Console.
     implementation("com.android.billingclient:billing-ktx:8.0.0")

@@ -5,6 +5,8 @@ class ApiHeaders:
         from . import web_access
         blocked = web_access.gate(request)
         response = blocked if blocked is not None else self.get_response(request)
+        response["Permissions-Policy"] = "camera=(), geolocation=(), microphone=(self), payment=(self)"
+        response["Cross-Origin-Resource-Policy"] = "same-site"
         web_access.track(request, response)
         if blocked is not None:
             response["Cache-Control"] = "no-store, private"
@@ -14,7 +16,9 @@ class ApiHeaders:
         if request.path == "/" or request.path.startswith("/app/"):
             if not request.path.startswith(("/app/assets/", "/app/fonts/")):
                 response["Cache-Control"] = "no-store, private"
-            response["Referrer-Policy"] = "same-origin"
+            # GIS validates the button's origin from its cross-origin request.
+            # Send only our origin to Google; never send the page path or query.
+            response["Referrer-Policy"] = "strict-origin-when-cross-origin"
             response["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
             response["Content-Security-Policy"] = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://*.amazonaws.com https://lh3.googleusercontent.com https://*.googleusercontent.com; media-src 'self' blob: https://*.amazonaws.com; connect-src 'self' https://accounts.google.com https://*.amazonaws.com; frame-src https://accounts.google.com; form-action 'self' https://test.payu.in https://secure.payu.in https://api.payu.in; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
         if request.path.startswith("/owner/"):

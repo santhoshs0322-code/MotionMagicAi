@@ -44,12 +44,11 @@ def gate(request):
         request.META.pop("HTTP_AUTHORIZATION", None)
         request.__dict__.pop("headers", None)
         return None
-    peer = request.META.get("REMOTE_ADDR", "unknown")
-    if settings.PROXY_MODE in ("alb", "render"):
-        try:
-            peer = str(ipaddress.ip_address(request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()))
-        except ValueError:
-            return HttpResponse("Invalid proxy routing.", status=400, content_type="text/plain")
+    from .request_security import rate_identity
+    try:
+        peer = rate_identity(request)
+    except Problem:
+        return HttpResponse("Invalid proxy routing.", status=400, content_type="text/plain")
     try:
         rate_limit("web-test-gate:" + peer, 30, seconds=300)
     except Problem as error:

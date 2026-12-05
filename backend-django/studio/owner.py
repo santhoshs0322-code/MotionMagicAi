@@ -55,15 +55,18 @@ def sign_in(request):
         return redirect("owner-dashboard")
     form = AuthenticationForm(request, data=request.POST if request.method == "POST" else None)
     if request.method == "POST":
-        peer = request.META.get("REMOTE_ADDR", "unknown")
-        if settings.PROXY_MODE in ("render", "alb"):
-            candidate = request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
-            try: peer = str(ipaddress.ip_address(candidate))
-            except ValueError: return HttpResponse("Invalid proxy routing.", status=400)
+        from .request_security import rate_identity
+        try:
+            peer = rate_identity(request)
+        except Problem:
+            return HttpResponse("Invalid proxy routing.", status=400)
         try:
             rate_limit("owner-login:" + peer, 10, seconds=300)
         except Problem as error:
-            return HttpResponse("Login temporarily unavailable. Retry later.", status=error.status_code)
+            response = HttpResponse("Login temporarily unavailable. Retry later.", status=error.status_code)
+            if error.wait:
+                response["Retry-After"] = str(error.wait)
+            return response
         if form.is_valid():
             if allowed(form.get_user()):
                 login(request, form.get_user())

@@ -330,6 +330,8 @@ def published_template(identifier):
 
 @transaction.atomic
 def submit_job(account, quote_id, key, asset_id=None, reference_image_ids=None):
+    from .authentication import lock_active
+    account = lock_active(account)
     if not isinstance(key, str) or not 8 <= len(key) <= 128 or not all(c.isalnum() or c in "-_" for c in key):
         raise Problem("Send an Idempotency-Key of 8–128 letters, digits, hyphens or underscores.")
     wallet = wallet_for_update(account)

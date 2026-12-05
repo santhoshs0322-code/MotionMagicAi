@@ -1,8 +1,17 @@
 # Small-launch EC2 deployment. Keep PostgreSQL, Valkey and S3 outside this host.
 # Run from backend-django/ with a private .env and secrets/google-play.json.
 name: motionmagic-ai
+x-runtime-security: &runtime-security
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
 services:
   setup:
+    <<: *runtime-security
     build: .
     env_file: .env
     command: ["sh", "-c", "python manage.py migrate --noinput && python manage.py sync_provider_rates && python manage.py sync_web_packs && python manage.py bootstrap_owner"]
@@ -11,6 +20,7 @@ services:
     restart: "no"
 
   api:
+    <<: *runtime-security
     build: .
     env_file: .env
     command: ["gunicorn", "--config", "config/gunicorn.conf.py", "config.wsgi:application"]
@@ -24,6 +34,7 @@ services:
     restart: unless-stopped
 
   worker:
+    <<: *runtime-security
     build: .
     env_file: .env
     command: ["python", "manage.py", "run_generation_worker"]
@@ -35,6 +46,7 @@ services:
     restart: unless-stopped
 
   payments:
+    <<: *runtime-security
     profiles: ["web-payments"]
     build: .
     env_file: .env
@@ -45,6 +57,8 @@ services:
     restart: unless-stopped
 
   web:
+    <<: *runtime-security
+    cap_add: [NET_BIND_SERVICE]
     image: caddy:2.11.7-alpine
     environment:
       MOTION_AI_API_HOST: ${MOTION_AI_API_HOST:?Set MOTION_AI_API_HOST to the API DNS hostname, such as api.motionmagicai.in}

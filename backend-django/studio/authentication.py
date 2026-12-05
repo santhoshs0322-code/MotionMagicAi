@@ -38,6 +38,13 @@ def digest(value):
 def account_public(account):
     return {"id": str(account.pk), "email": account.email, "name": account.name, "picture": account.picture}
 
+def lock_active(account):
+    """Call inside a transaction before creating new work, never during settlement."""
+    current = Account.objects.select_for_update().get(pk=account.pk)
+    if not current.is_active or getattr(current, "deleted_at", None) or current.token_version != account.token_version:
+        raise Problem("Your account is no longer active. Sign in again.", 401)
+    return current
+
 def issue_token(account):
     now = int(time.time())
     return jwt.encode({"iss": "motionmagic-ai", "aud": "motionmagic", "appId": "motionmagic", "sub": str(account.pk), "iat": now, "exp": now + settings.SESSION_SECONDS, "jti": str(uuid.uuid4()), "ver": account.token_version}, settings.JWT_SECRET, algorithm="HS256")
@@ -52,13 +59,15 @@ def rotate_refresh(token):
     if not isinstance(token, str) or not 40 <= len(token) <= 256:
         raise Problem("Invalid saved session.", 401)
     with transaction.atomic():
-        saved = RefreshSession.objects.select_for_update().select_related("account").filter(token_hash=digest(token)).first()
-        if saved is None or saved.revoked_at is not None or saved.expires_at <= timezone.now() or not saved.account.is_active or saved.token_version != saved.account.token_version:
+        account_id = RefreshSession.objects.filter(token_hash=digest(token)).values_list("account_id", flat=True).first()
+        account = Account.objects.select_for_update().filter(pk=account_id).first() if account_id else None
+        saved = RefreshSession.objects.select_for_update().filter(token_hash=digest(token)).first()
+        if saved is None or account is None or saved.revoked_at is not None or saved.expires_at <= timezone.now() or not account.is_active or getattr(account, "deleted_at", None) or saved.token_version != account.token_version:
             raise Problem("Saved session expired. Sign in again.", 401)
         saved.revoked_at = timezone.now()
         saved.save(update_fields=["revoked_at"])
-        new_token = issue_refresh(saved.account, saved.expires_at)
-        return saved.account, new_token
+        new_token = issue_refresh(account, saved.expires_at)
+        return account, new_token
 
 def verify_google(token):
     # Cache Google's certificate responses with their HTTP cache policy; still verify each JWT.
@@ -89,14 +98,10 @@ class MotionAuthentication(BaseAuthentication):
                 cache.add(revocation_key, revoked, 30)
             if revoked:
                 raise ValueError()
-            account_key = "motion:account:" + digest(claims["sub"])
-            profile = cache.get(account_key)
-            if profile is None:
-                account = Account.objects.get(pk=claims["sub"], is_active=True, token_version=claims["ver"])
-                profile = {field: getattr(account, field) for field in ("id", "google_sub", "email", "name", "picture", "is_active", "token_version")}
-                cache.set(account_key, profile, 30)
-            account = Account(**profile)
-            if not account.is_active or account.token_version != claims["ver"]:
+            # One indexed lookup keeps deletion/disable decisions authoritative across
+            # workers. A cached profile must never authorize a deleted account.
+            account = Account.objects.get(pk=claims["sub"], is_active=True, token_version=claims["ver"])
+            if getattr(account, "deleted_at", None):
                 raise ValueError()
         except (jwt.PyJWTError, ValueError, KeyError, Account.DoesNotExist):
             raise AuthenticationFailed("Invalid or expired session. Sign in again.") from None
@@ -108,9 +113,9 @@ def rate_limit(key, limit, seconds=60):
         if cache.add(key, 1, timeout=seconds):
             return
         if cache.incr(key) > limit:
-            raise Problem("Too many requests. Retry shortly.", 429)
+            raise Problem("Too many requests. Retry shortly.", 429, wait=seconds)
     except Problem:
         raise
     except Exception:
         # No per-process fallback that would bypass limits across replicas.
-        raise Problem("Rate limiter temporarily unavailable.", 503) from None
+        raise Problem("Rate limiter temporarily unavailable.", 503, wait=30) from None

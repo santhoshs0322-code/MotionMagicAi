@@ -9,7 +9,6 @@ from .models import Asset
 from .errors import Problem
 
 MIMES = {"image/jpeg", "image/png", "image/webp", "video/mp4", "audio/mpeg", "audio/mp4", "audio/wav"}
-
 def require_owner_key(asset):
     if not asset.key.startswith(f"accounts/{asset.account_id}/") or ".." in asset.key:
         raise Problem("Media ownership is invalid.", 503)
@@ -29,7 +28,9 @@ def client():
     return boto3.client("s3", region_name=settings.AWS_REGION, config=Config(connect_timeout=3, read_timeout=20, retries={"max_attempts": 2}, signature_version="s3v4"), **credentials)
 
 def begin_upload(account, mime, size, kind="image"):
-    if mime not in MIMES or type(size) is not int or not 0 < size <= settings.MAX_UPLOAD_BYTES:
+    maximum = min(settings.MAX_UPLOAD_BYTES, 200*1024**2 if mime=='video/mp4' else
+                  settings.GEMINI_MAX_INPUT_BYTES if isinstance(mime, str) and mime.startswith('image/') else 32*1024**2)
+    if not isinstance(mime, str) or mime not in MIMES or type(size) is not int or not 0 < size <= maximum:
         raise Problem("Unsupported media type or file size.")
     if kind not in ("image", "video"):
         raise Problem("Choose image or video storage.")

@@ -1,5 +1,6 @@
 import os
 import re
+import ipaddress
 from pathlib import Path
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
@@ -23,8 +24,20 @@ if len(SECRET_KEY) < 32 or len(JWT_SECRET) < 32 or SECRET_KEY == JWT_SECRET:
     raise ImproperlyConfigured("Set separate MOTION_AI_DJANGO_SECRET and MOTION_AI_JWT_SECRET (32+ random characters)")
 BEHIND_ALB = flag("BEHIND_ALB")
 PROXY_MODE = env("PROXY_MODE", "alb" if BEHIND_ALB else "none").lower()
-if PROXY_MODE not in ("none", "alb", "render"):
-    raise ImproperlyConfigured("MOTION_AI_PROXY_MODE must be none, alb or render")
+if PROXY_MODE not in ("none", "alb", "render", "caddy"):
+    raise ImproperlyConfigured("MOTION_AI_PROXY_MODE must be none, alb, render or caddy")
+try:
+    TRUSTED_PROXY_NETWORKS = tuple(ipaddress.ip_network(v.strip(), strict=True) for v in env("TRUSTED_PROXY_CIDRS", "127.0.0.1/32,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7").split(",") if v.strip())
+    if not TRUSTED_PROXY_NETWORKS or any(v.prefixlen == 0 for v in TRUSTED_PROXY_NETWORKS):
+        raise ValueError()
+except ValueError:
+    raise ImproperlyConfigured("Set explicit trusted proxy CIDRs; /0 is not allowed") from None
+EDGE_RATE_LIMIT_ENABLED = flag("EDGE_RATE_LIMIT_ENABLED", not TESTING)
+EDGE_REQUEST_RATE = int(env("EDGE_REQUEST_RATE", "600"))
+EDGE_AUTH_RATE = int(env("EDGE_AUTH_RATE", "60"))
+EDGE_CALLBACK_RATE = int(env("EDGE_CALLBACK_RATE", "600"))
+if any(not 1 <= value <= 100000 for value in (EDGE_REQUEST_RATE, EDGE_AUTH_RATE, EDGE_CALLBACK_RATE)):
+    raise ImproperlyConfigured("Edge request limits must be between 1 and 100000 per minute")
 ALLOWED_HOSTS = [x.strip() for x in env("ALLOWED_HOSTS", "localhost,127.0.0.1,testserver" if TESTING else "").split(",") if x.strip()]
 render_hostname = ""
 if PROXY_MODE == "render":
@@ -37,9 +50,17 @@ if not ALLOWED_HOSTS or "*" in ALLOWED_HOSTS:
     raise ImproperlyConfigured("Set explicit MOTION_AI_ALLOWED_HOSTS")
 INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions", "rest_framework", "studio"]
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware", "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware", "django.middleware.clickjacking.XFrameOptionsMiddleware", "studio.middleware.ApiHeaders", "studio.localization.WebLocaleMiddleware"]
+MIDDLEWARE.insert(0, "studio.request_security.RequestSecurityMiddleware")
+MIDDLEWARE.insert(MIDDLEWARE.index("django.contrib.auth.middleware.AuthenticationMiddleware")+1, "studio.request_security.OwnerRequestMiddleware")
 ROOT_URLCONF = "config.urls"
 TEMPLATES = [{"BACKEND": "django.template.backends.django.DjangoTemplates", "APP_DIRS": True, "OPTIONS": {"context_processors": ["django.template.context_processors.request", "django.contrib.auth.context_processors.auth"]}}]
 OWNER_USERNAME = env("OWNER_USERNAME")
+try:
+    OWNER_ALLOWED_NETWORKS = tuple(ipaddress.ip_network(v.strip(), strict=True) for v in env("OWNER_ALLOWED_CIDRS").split(",") if v.strip())
+    if any(v.prefixlen == 0 for v in OWNER_ALLOWED_NETWORKS):
+        raise ValueError()
+except ValueError:
+    raise ImproperlyConfigured("Set explicit owner IP CIDRs; /0 is not allowed") from None
 SESSION_COOKIE_NAME = "motion_owner_session"
 SESSION_COOKIE_PATH = "/owner/"
 SESSION_COOKIE_HTTPONLY = True
@@ -81,7 +102,7 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 CSRF_COOKIE_SECURE = not TESTING
 SESSION_COOKIE_SECURE = not TESTING
 # Enable only behind the selected trusted platform proxy. AWS ingress must be restricted to its ALB.
-if PROXY_MODE in ("alb", "render"):
+if PROXY_MODE in ("alb", "render", "caddy"):
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 CSRF_TRUSTED_ORIGINS = [x.strip() for x in env("CSRF_TRUSTED_ORIGINS").split(",") if x.strip()]
 if render_hostname and "https://" + render_hostname not in CSRF_TRUSTED_ORIGINS:

@@ -96,12 +96,8 @@ class BrowserSignIn(BrowserPublic):
     def post(self, request):
         if not settings.AUTH_ENABLED:
             raise Problem("Google sign-in is not enabled.", 503)
-        peer = request.META.get("REMOTE_ADDR", "unknown")
-        if settings.PROXY_MODE in ("alb", "render"):
-            try:
-                peer = str(ipaddress.ip_address(request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()))
-            except ValueError:
-                raise Problem("Invalid proxy routing.", 400) from None
+        from .request_security import rate_identity
+        peer = rate_identity(request)
         authentication.rate_limit("web-login:" + peer, 30)
         token = request.data.get("credential") if isinstance(request.data, dict) else None
         if not isinstance(token, str) or not 20 <= len(token) <= 10000:

@@ -38,7 +38,7 @@ def billable_seconds(path):
 
 def prepare_video(job, asset):
     storage.require_owner_key(asset)
-    if asset.account_id != job.account_id or asset.mime != "video/mp4" or not 0 < asset.size <= 200 * 1024**2:
+    if str(asset.account_id) != str(job.account_id) or asset.mime != "video/mp4" or not 0 < asset.size <= 200 * 1024**2:
         raise ValueError("Invalid reference video")
     s3 = storage.client()
     with tempfile.TemporaryDirectory(prefix="motion-reference-") as folder:

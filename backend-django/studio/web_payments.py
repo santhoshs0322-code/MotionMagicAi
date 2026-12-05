@@ -103,6 +103,8 @@ def create_order(account, data):
         raise Problem("Contact information is not valid for PayU.")
     try:
         with transaction.atomic():
+            from .authentication import lock_active
+            account = lock_active(account)
             return WebPayment.objects.create(account=account, pack=pack, request_key=key, amount_paise=pack.amount_paise,
                 credits=pack.credits, mode=settings.PAYU_MODE, firstname=name, email=account.email, phone=phone,
                 expires_at=timezone.now()+timedelta(minutes=30))
@@ -119,7 +121,7 @@ def checkout_fields(order):
         raise Problem("Checkout expired or already completed. Return to your credit packs.", 409)
     fields = dict(key=settings.PAYU_KEY, txnid=order.pk.hex, amount=money(order.amount_paise),
         productinfo=productinfo(order), firstname=order.firstname, email=order.email,
-        phone=order.phone, udf1=str(order.account_id), udf2=order.pack_id, udf3=order.mode, udf4="", udf5="",
+        phone=order.phone, transactionCurrency="INR", udf1=str(order.account_id), udf2=order.pack_id, udf3=order.mode, udf4="", udf5="",
         surl=origin()+"/app/payments/payu/return/", furl=origin()+"/app/payments/payu/return/")
     fields["hash"] = request_hash(fields)
     return fields
@@ -192,7 +194,8 @@ def reconcile(order):
         raise Problem("Verified payment does not match this order.", 409)
     expected = dict(udf1=str(order.account_id), udf2=order.pack_id, udf3=order.mode,
                     productinfo=productinfo(order), email=order.email)
-    if any(result.get(k) != value for k, value in expected.items()) or result.get("currency", "INR") != "INR":
+    wrong_currency = any(result[key] != "INR" for key in ("currency", "transactionCurrency", "transaction_currency") if key in result)
+    if any(result.get(k) != value for k, value in expected.items()) or wrong_currency:
         raise Problem("Verified payment account or product does not match.", 409)
     refunded = verified_refunds(order, payment_id)
     with transaction.atomic():

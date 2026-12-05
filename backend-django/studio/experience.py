@@ -20,7 +20,7 @@ def country(request):
         peer = ipaddress.ip_address(request.META.get('REMOTE_ADDR', ''))
     except ValueError:
         return ''
-    if not (peer.is_private or peer.is_loopback):
+    if not any(peer in network for network in settings.TRUSTED_PROXY_NETWORKS):
         return ''
     value = request.headers.get('X-Motion-Country', '').upper()
     return value if re.fullmatch('[A-Z]{2}', value) and value not in ('XX', 'ZZ') else ''

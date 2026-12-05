@@ -72,14 +72,8 @@ class SignIn(Public):
     def post(self, request):
         if not settings.AUTH_ENABLED:
             raise Problem("Sign-in is not enabled.", 503)
-        # Use the rightmost address supplied by the trusted platform edge, never a client-supplied prefix.
-        peer = request.META.get("REMOTE_ADDR", "unknown")
-        if settings.PROXY_MODE in ("alb", "render"):
-            candidate = request.headers.get("X-Forwarded-For", "").split(",")[-1].strip()
-            try:
-                peer = str(ipaddress.ip_address(candidate))
-            except ValueError:
-                raise Problem("Invalid proxy routing.", 400) from None
+        from .request_security import rate_identity
+        peer = rate_identity(request)
         authentication.rate_limit("login:" + peer, 30)
         data = body(request, ("app", "idToken"))
         token = data.get("idToken")
@@ -351,35 +345,7 @@ class VerifySubscription(Private):
         return ok(subscription=subscription_public(billing.verify_subscription(request.user, data.get("product_id"), data.get("purchase_token"))))
 
 class PlayNotifications(Public):
-    """Google Cloud Pub/Sub push receiver for post-purchase subscription events."""
+    """Authenticated, retryable subscription and one-time purchase notifications."""
     def post(self, request):
-        if not settings.PLAY_PUBSUB_AUDIENCE:
-            raise Problem("Play notifications are not configured.", 404)
-        bearer = request.headers.get("Authorization", "")
-        if not bearer.startswith("Bearer "):
-            raise Problem("Missing Google Pub/Sub identity.", 401)
-        try:
-            claims = google_id_token.verify_oauth2_token(bearer[7:], google_requests.Request(), settings.PLAY_PUBSUB_AUDIENCE)
-            if not settings.PLAY_PUBSUB_SERVICE_ACCOUNT or claims.get("email") != settings.PLAY_PUBSUB_SERVICE_ACCOUNT or not claims.get("email_verified"):
-                raise ValueError()
-            message = request.data.get("message")
-            if not isinstance(message, dict) or not isinstance(message.get("messageId"), str) or not isinstance(message.get("data"), str):
-                raise ValueError()
-            message_id = message["messageId"]
-            if not cache.add("motion:play-rtdn:" + message_id, True, 7 * 86400):
-                return Response(status=204)
-            decoded = base64.b64decode(message["data"], validate=True)
-            event = json.loads(decoded.decode("utf-8"))
-            notice = event.get("subscriptionNotification") or {}
-            token = notice.get("purchaseToken")
-            if not isinstance(token, str) or not 10 <= len(token) <= 4096:
-                return Response(status=204)  # Test and non-subscription messages.
-            subscription = Subscription.objects.filter(token_hash=authentication.digest(token)).first()
-            if subscription:
-                billing.reconcile_subscription(subscription)
-        except Problem:
-            raise
-        except Exception as exc:
-            logger.warning("play_rtdn_rejected error_type=%s", type(exc).__name__)
-            raise Problem("Invalid Google Play notification.", 401) from None
-        return Response(status=204)
+        from .play_notifications import receive
+        return receive(request)
