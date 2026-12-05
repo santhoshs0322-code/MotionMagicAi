@@ -36,15 +36,14 @@ async def main():
             assert before["height"]==after["height"]==48
             assert not any(url.endswith(".ttf") for url in fonts),fonts
             assert len(set(url for url in fonts if url.endswith(".woff2")))==2,fonts
-            await page.locator(".login-art img").evaluate("(img)=>img.decode()")
-            hero = await page.locator(".login-art img").evaluate("(img)=>img.currentSrc")
-            if width==390:
-                assert hero.endswith("brand-v3-hero-small.webp"),hero
+            await page.wait_for_function("() => document.querySelector('#login-intro').readyState >= 2")
+            assert await page.locator('#login-intro').evaluate('(video)=>video.muted && video.loop')
+            assert await page.locator('#login-intro').evaluate('(video)=>Math.abs(video.getBoundingClientRect().width/video.getBoundingClientRect().height-16/9)<.02')
             output = ROOT/"artifacts/web-review"
             output.mkdir(parents=True,exist_ok=True)
             await page.screenshot(path=str(output/f"performance-login-{width}.png"),full_page=True)
             assert not errors,errors
-            print("PASS",width,"visible main, responsive hero, WOFF2 only, stable Google slot, saved theme + CSP")
+            print("PASS",width,"visible main, responsive intro video, WOFF2 only, stable Google slot, saved theme + CSP")
             await context.close()
         await browser.close()
 

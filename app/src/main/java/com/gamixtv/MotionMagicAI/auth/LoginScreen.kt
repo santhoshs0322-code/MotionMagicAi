@@ -72,26 +72,21 @@ internal fun LoginScreen(state: AuthUiState, signIn: (Activity) -> Unit, retry: 
         .semantics { testTag = "login-screen" }) {
         MagicLoginBackdrop(Modifier.fillMaxSize())
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
-        val compact = maxHeight < 720.dp
         Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
             .heightIn(min = maxHeight).padding(horizontal = 24.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Row(Modifier.semantics { testTag = "login-brand" }, verticalAlignment = Alignment.CenterVertically) {
-                    Surface(color = colors.selected, shape = CircleShape, border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)) {
-                        Icon(Icons.Rounded.AutoAwesome, null, Modifier.padding(9.dp).size(17.dp), tint = colors.primary)
-                    }
+                    MagicLogo(Modifier.size(32.dp))
                     Spacer(Modifier.width(10.dp))
                     Text(buildAnnotatedString { append("MotionMagic "); withStyle(SpanStyle(color = colors.primary)) { append("AI") } }, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Spacer(Modifier.height(if(compact) 24.dp else 40.dp))
-            Box(Modifier.size(if(compact) 104.dp else 124.dp).background(Brush.radialGradient(listOf(colors.primary.copy(alpha = .22f), Color.Transparent)), CircleShape), contentAlignment = Alignment.Center) {
-                MagicLogo(Modifier.size(if(compact) 80.dp else 92.dp))
-            }
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(22.dp))
+            LoginIntro(Modifier.fillMaxWidth())
+            Spacer(Modifier.height(20.dp))
             Text("Your ideas,\nmade magical.", Modifier.fillMaxWidth().semantics { testTag = "login-heading" },
-                color = colors.text, style = MaterialTheme.typography.displaySmall, fontSize = 32.sp, lineHeight = 40.sp, textAlign = TextAlign.Center)
+                color = colors.text, style = MaterialTheme.typography.displaySmall, fontSize = 29.sp, lineHeight = 35.sp, textAlign = TextAlign.Center)
             Spacer(Modifier.height(10.dp))
             Text("Sign in to create, save and share your next AI masterpiece.", Modifier.fillMaxWidth(), color = colors.muted,
                 fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)

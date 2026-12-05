@@ -14,8 +14,9 @@ class WebPerformanceTests(TestCase):
         response = self.client.get("/")
         self.assertContains(response,'<main id="login" class="login">')
         self.assertContains(response,'id="startup" class="startup hidden"')
-        self.assertContains(response,'fetchpriority="high"')
-        self.assertContains(response,'sizes="(max-width:960px) calc(100vw - 48px), 50vw"')
+        self.assertContains(response,'<video id="login-intro"')
+        self.assertContains(response,'preload="none"')
+        self.assertContains(response,'muted loop playsinline')
 
     def test_saved_session_keeps_initial_loading_screen(self):
         self.client.cookies[settings.WEB_SESSION_COOKIE] = "saved-session-for-test"
