@@ -1,0 +1,50 @@
+/* Keep the existing studio design inside the viewport, including translated text. */
+.studio,.workspace,.studio-shell-header,main,.page{min-width:0;max-width:100%;box-sizing:border-box}
+.workspace>main{width:100%;max-width:var(--studio-width,1560px)}
+.creation-grid>*,.create-layout>*,.pack-grid>*,.settings-layout>*,.login>*,.public-pricing-hero>*{min-width:0}
+.home-creation-label strong,.home-creation-label small,.pack-card h3,.project-card h3{overflow-wrap:anywhere}
+.home-motion-banner video{max-width:100%}
+#page-home .home-motion-banner{height:clamp(300px,30vw,420px);min-height:0;aspect-ratio:auto}
+#page-home .home-motion-copy{height:100%;min-height:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding-bottom:80px}
+#page-home .home-motion-copy button{position:absolute;left:38px;bottom:28px;max-width:calc(100% - 56px);white-space:normal;text-align:left}
+.studio-shell-header .sidebar nav{min-width:0}
+.studio-shell-header .topbar{min-width:0;max-width:100%}
+.section-heading{gap:12px;flex-wrap:wrap}
+.create-layout select,.generation-settings select{min-width:0;max-width:100%}
+.public-header{box-sizing:border-box;gap:16px;flex-wrap:wrap}
+.public-header nav{min-width:0;flex-wrap:wrap}
+@media(min-width:961px) and (max-width:1250px){
+ .studio-shell-header{gap:12px;padding-inline:20px}
+ .studio-shell-header .sidebar{gap:14px}
+ .studio-shell-header .sidebar .brand{font-size:15px;gap:7px}
+ .studio-shell-header .sidebar nav button{padding:10px;font-size:13px;gap:7px}
+ .studio-shell-header .mobile-account summary span{display:none}
+}
+@media(max-width:960px){
+ .studio-shell-header .topbar{margin:0;box-sizing:border-box}
+ .studio-shell-header .mobile-brand{flex-shrink:0}
+ .studio-shell-header .top-actions{min-width:0;flex-wrap:wrap;justify-content:flex-end}
+ .create-layout{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:720px){
+ #page-home .home-motion-banner{height:clamp(250px,65vw,330px)}
+ #page-home .home-motion-copy{max-width:78%;padding:22px 20px 78px}
+ #page-home .home-motion-copy button{left:20px;bottom:20px}
+ #page-home .home-creation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #page-home .home-story-callout{min-width:0;flex-wrap:wrap}
+ #page-home .home-library-actions{width:100%}
+ .login,.public-pricing-main{min-width:0;box-sizing:border-box}
+ .mobile-nav{box-sizing:border-box;max-width:100%}
+ .mobile-nav button,.mobile-nav a{min-width:0;flex:1;white-space:normal}
+ .phone-panel{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:380px){
+ .studio-shell-header .topbar{padding-inline:10px}
+ .studio-shell-header .top-actions{gap:5px}
+ .studio-shell-header .balance{max-width:150px;min-width:0}
+ #page-home .home-motion-copy{max-width:90%;padding-inline:16px}
+ #page-home .home-motion-copy h1{font-size:25px}
+ #page-home .home-motion-copy button{left:16px}
+ #page-home .home-creation-label{padding:12px 10px}
+ .public-header nav{gap:8px}
+}

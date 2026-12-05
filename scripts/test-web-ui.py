@@ -169,4 +169,5 @@ async def run():
   assert not errors,errors
   print('PASS: desktop/mobile, themes, server-rate choices, half-minute stories, quote/upload/submit/recovery, cancel/retry, projects, separate PayU prices, account-switch isolation, Google callback, regular login, no trial cap or surveys, sandbox payment and live-mode isolation.')
   await browser.close()
-asyncio.run(run())
+if __name__ == '__main__':
+ asyncio.run(run())

@@ -23,23 +23,28 @@ internal fun AnimatedHomeHero(active: Boolean = true, open: () -> Unit) {
     Surface(color = Color(0xFF080B19), shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.dp, StudioColors.border),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("home-studio-hero")) {
-        Box(Modifier.fillMaxWidth().heightIn(min = minimumHeight).aspectRatio(16f/9f)) {
+        // Let translated or enlarged text grow the banner instead of overlapping
+        // the bottom action inside a fixed video aspect ratio.
+        Box(Modifier.fillMaxWidth().heightIn(min = minimumHeight)) {
             LoginIntro(Modifier.matchParentSize(), asset = "home-banner.mp4", poster = "home-banner-poster.webp",
                 label = null, tag = "home-banner-video", controlName = "video", active = active, controlAlignment = Alignment.TopEnd, showControls = false, forceAutoplay = true)
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(
                 Color(0xD9080B19), Color(0x55080B19), Color.Transparent))))
-            Column(Modifier.align(Alignment.TopStart).fillMaxWidth(.78f).padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.fillMaxWidth().heightIn(min = minimumHeight).padding(14.dp),
+                verticalArrangement = Arrangement.SpaceBetween) {
+              Column(Modifier.fillMaxWidth(.85f).padding(start = 4.dp, top = 4.dp, bottom = 20.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("IMAGINE. CREATE.", color = Color(0xFFD0AEFF), fontSize = 9.sp,
                     letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
-                Text(tr("Your ideas.\nMade magical."), color = Color.White, fontSize = 22.sp,
+                Text(tr("Your ideas.\nMade magical."), modifier = Modifier.testTag("home-hero-heading"), color = Color.White, fontSize = 22.sp,
                     lineHeight = 27.sp, fontWeight = FontWeight.Bold)
-            }
-            Button(onClick = open, modifier = Modifier.align(Alignment.BottomStart).padding(14.dp)
+              }
+              Button(onClick = open, modifier = Modifier.align(Alignment.Start)
                 .heightIn(min = 44.dp).testTag("home-hero-create"), shape = RoundedCornerShape(13.dp),
                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBC8AFF), contentColor = Color(0xFF19132E))) {
                 Text(tr("Start creating"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+              }
             }
         }
     }

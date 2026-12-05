@@ -226,6 +226,8 @@ class WebTests(TestCase):
         self.assertEqual(form_policy.split(), ["form-action", "'self'", 'https://test.payu.in', 'https://secure.payu.in', 'https://api.payu.in'])
         self.assertContains(result,'1499.00')
         self.assertNotContains(result,settings.PAYU_SALT)
+        self.assertContains(result,'name="enforce_paymethod" value="upi"')
+        self.assertContains(result,'Cards &amp; other methods')
 
     def test_live_payment_id_can_match_a_sandbox_id_without_mixing_wallets(self):
         with override_settings(PAYU_MODE='test'):

@@ -31,6 +31,8 @@ FILES = FILES | frozenset(("showcase-video.mp4", "creation-preview.css", "creati
 
 FILES = FILES | frozenset(("mini-packs.css", "mini-packs.js", "language.css", "language.js", "locales.json"))
 
+FILES = FILES | frozenset(("responsive.css",))
+
 @lru_cache(maxsize=64)
 def version(name):
     return hashlib.sha256((STATIC/name).read_bytes()).hexdigest()[:16]
