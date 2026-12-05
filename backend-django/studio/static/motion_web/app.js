@@ -64,7 +64,7 @@
             catch(error){$('login-error').textContent=error.message;}
           }});
         $('google-button').replaceChildren();
-        google.accounts.id.renderButton($('google-button'),{theme:document.documentElement.dataset.theme==='light'?'outline':'filled_black',size:'large',shape:'pill',width:Math.min(360,$('google-button').clientWidth||320),text:'continue_with'});
+        google.accounts.id.renderButton($('google-button'),{theme:'outline',size:'large',shape:'rectangular',width:Math.max(200,Math.min(400,Math.floor(($('google-button').clientWidth||320)-10))),text:'continue_with'});
       };show();
     } catch(error){$('startup').classList.add('hidden');$('login').classList.remove('hidden');$('login-error').textContent=error.message;}
   }

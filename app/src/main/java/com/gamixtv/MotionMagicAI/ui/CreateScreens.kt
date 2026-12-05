@@ -237,7 +237,7 @@ private fun ReferencePhotoInput(vm: MotionViewModel, still: Boolean, pickPhoto: 
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if(photo != null) Box(Modifier.weight(1f).height(112.dp).clip(RoundedCornerShape(14.dp)).background(colors.field)) {
-                Image(photo.asImageBitmap(), "Selected reference image", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Image(photo.asImageBitmap(), "Selected reference image", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 IconButton(onClick = vm::removePhoto, modifier = Modifier.align(Alignment.TopEnd).size(40.dp)) {
                     Box(Modifier.size(25.dp).background(Color.Black.copy(alpha = .65f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.Close, "Remove reference", Modifier.size(17.dp), tint = Color.White)

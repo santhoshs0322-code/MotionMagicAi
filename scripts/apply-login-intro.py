@@ -36,11 +36,15 @@ def patch_template(source):
 
 
 def patch_css(source):
-    return re.sub(r'@font-face\s*\{[^}]*font-family\s*:\s*Jakarta;[^}]*\.ttf[^}]*\}', '', source)
+    source = re.sub(r'@font-face\s*\{[^}]*font-family\s*:\s*Jakarta;[^}]*\.ttf[^}]*\}', '', source)
+    return source.replace(".media-preview img,.media-preview video{width:95px;height:108px;border-radius:12px;object-fit:cover}", ".media-preview img,.media-preview video{width:95px;height:108px;border-radius:12px;object-fit:contain;background:var(--field)}")
 
 
 def patch_js(source):
-    return source.replace("renderButton($('google-button'),{theme:'outline'", "renderButton($('google-button'),{theme:document.documentElement.dataset.theme==='light'?'outline':'filled_black'", 1)
+    old = "renderButton($('google-button'),{theme:document.documentElement.dataset.theme==='light'?'outline':'filled_black',size:'large',shape:'pill',width:Math.min(360,$('google-button').clientWidth||320)"
+    earlier = "renderButton($('google-button'),{theme:'outline',size:'large',shape:'pill',width:Math.min(360,$('google-button').clientWidth||320)"
+    new = "renderButton($('google-button'),{theme:'outline',size:'large',shape:'rectangular',width:Math.max(200,Math.min(400,Math.floor(($('google-button').clientWidth||320)-10)))"
+    return source.replace(old, new, 1).replace(earlier, new, 1)
 
 
 def main():
