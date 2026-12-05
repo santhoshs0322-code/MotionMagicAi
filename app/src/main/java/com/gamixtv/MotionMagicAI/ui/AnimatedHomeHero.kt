@@ -25,7 +25,7 @@ internal fun AnimatedHomeHero(active: Boolean = true, open: () -> Unit) {
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("home-studio-hero")) {
         Box(Modifier.fillMaxWidth().heightIn(min = minimumHeight).aspectRatio(16f/9f)) {
             LoginIntro(Modifier.matchParentSize(), asset = "home-banner.mp4", poster = "home-banner-poster.webp",
-                label = null, tag = "home-banner-video", controlName = "video", active = active, controlAlignment = Alignment.TopEnd)
+                label = null, tag = "home-banner-video", controlName = "video", active = active, controlAlignment = Alignment.TopEnd, showControls = false, forceAutoplay = true)
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(
                 Color(0xD9080B19), Color(0x55080B19), Color.Transparent))))
             Column(Modifier.align(Alignment.TopStart).fillMaxWidth(.78f).padding(18.dp),

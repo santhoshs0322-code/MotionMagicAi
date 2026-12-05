@@ -40,10 +40,10 @@ import com.gamixtv.MotionMagicAI.ui.StudioColors
 /** One local silent clip. No sign-in, network, provider job or per-frame Compose work. */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
-internal fun LoginIntro(modifier: Modifier = Modifier, asset: String = "studio-intro.mp4",
+internal fun LoginIntro(modifier: Modifier = Modifier, asset: String = "showcase-video.mp4",
     poster: String = "studio-intro-poster.webp", label: String? = "APP INTRO",
     tag: String = "login-intro", controlName: String = "intro", active: Boolean = true,
-    controlAlignment: Alignment = Alignment.BottomEnd) {
+    controlAlignment: Alignment = Alignment.BottomEnd, showControls: Boolean = true, forceAutoplay: Boolean = false) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -84,8 +84,8 @@ internal fun LoginIntro(modifier: Modifier = Modifier, asset: String = "studio-i
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); player.removeListener(listener); player.release() }
     }
-    LaunchedEffect(active, visible, foreground, paused, manual, automatic, failed) {
-        player.playWhenReady = active && visible && foreground && !paused && !failed && (automatic || manual)
+    LaunchedEffect(active, visible, foreground, paused, manual, automatic, failed, forceAutoplay) {
+        player.playWhenReady = active && visible && foreground && !paused && !failed && (automatic || manual || forceAutoplay)
     }
     Surface(modifier.fillMaxWidth().aspectRatio(16f/9f).testTag(tag)
         .onGloballyPositioned { coordinates ->
@@ -103,7 +103,7 @@ internal fun LoginIntro(modifier: Modifier = Modifier, asset: String = "studio-i
             if(!rendered || failed) StudioArtwork(poster, Modifier.fillMaxSize(), ContentScale.Fit)
             if(label != null) Text(label, Modifier.align(Alignment.TopStart).padding(10.dp).background(Color(0xCC080B19), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
                 color = Color.White, fontSize = 9.sp)
-            FilledTonalButton(onClick = { manual = true; paused = playing }, enabled = !failed,
+            if(showControls) FilledTonalButton(onClick = { manual = true; paused = playing }, enabled = !failed,
                 modifier = Modifier.align(controlAlignment).padding(8.dp).heightIn(min = 44.dp).testTag("$tag-toggle"),
                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xE611162A), contentColor = Color.White),
                 contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp), shape = RoundedCornerShape(12.dp)) {

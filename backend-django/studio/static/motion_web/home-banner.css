@@ -6,7 +6,6 @@
 #page-home .home-motion-copy h1 em{font-style:normal;color:#d0aeff}
 #page-home .home-motion-copy p{font-size:13px;line-height:1.8;color:#d6d1e4;max-width:290px;margin:0 0 22px}
 #page-home .home-motion-copy button{pointer-events:auto;min-height:44px;padding:12px 18px;border-radius:12px;font-size:12px}
-#page-home #home-banner-toggle{position:absolute;z-index:2;right:12px;top:12px;min-height:44px;padding:9px 13px;border:1px solid #ffffff40;border-radius:12px;background:#11162ae6;color:white;font-size:11px}
 #page-home .home-motion-banner button:focus-visible{outline:2px solid #d0aeff;outline-offset:3px}
 @media(max-width:720px){#page-home .home-motion-banner{aspect-ratio:16/9;min-height:235px;border-radius:20px}#page-home .home-motion-copy{padding:20px;max-width:70%}#page-home .home-motion-copy>span{font-size:8px;letter-spacing:.8px;margin-bottom:12px}#page-home .home-motion-copy h1{font-size:28px;letter-spacing:-.8px;margin-bottom:18px}#page-home .home-motion-copy p{display:none}#page-home .home-motion-copy button{padding:10px 13px;font-size:11px}}
-@media(max-width:380px){#page-home .home-motion-copy{padding:16px;max-width:76%}#page-home .home-motion-copy h1{font-size:25px}#page-home #home-banner-toggle{right:8px;top:8px;padding:8px;font-size:10px}}
+@media(max-width:380px){#page-home .home-motion-copy{padding:16px;max-width:76%}#page-home .home-motion-copy h1{font-size:25px}}

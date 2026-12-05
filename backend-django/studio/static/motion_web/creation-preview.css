@@ -1,0 +1,4 @@
+.creation-preview{width:100%;aspect-ratio:16/9;overflow:hidden;border:1px solid var(--line);border-radius:22px;background:#080b19}
+.creation-preview-video{display:block;width:100%;height:100%;object-fit:contain}
+#page-credits>.creation-preview{max-width:600px;margin:0 0 28px}
+.public-pricing-hero>.creation-preview{align-self:center;padding:0;min-height:0;border:0;border-radius:0}

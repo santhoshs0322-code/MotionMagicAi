@@ -27,6 +27,7 @@ FILES = FILES | frozenset(("font-regular.woff2", "font-bold.woff2", "brand-v3-he
 
 FILES = FILES | frozenset(("login-intro.css", "login-intro.js", "studio-intro.mp4", "studio-intro-poster.webp"))
 FILES = FILES | frozenset(("home-banner.css", "home-banner.js", "home-banner.mp4", "home-banner-poster.webp"))
+FILES = FILES | frozenset(("showcase-video.mp4", "creation-preview.css", "creation-preview.js"))
 
 @lru_cache(maxsize=10)
 def version(name):
@@ -49,7 +50,7 @@ def asset(request, fingerprint, name):
     if name not in FILES or fingerprint != version(name):
         raise Http404
     etag = '"'+fingerprint+'"'
-    if name in ("studio-intro.mp4", "home-banner.mp4"):
+    if name in ("studio-intro.mp4", "home-banner.mp4", "showcase-video.mp4"):
         from .intro_media import response as intro_response
         return intro_response(request, STATIC/name, etag)
     response = HttpResponseNotModified() if request.headers.get("If-None-Match")==etag else FileResponse((STATIC/name).open("rb"), content_type=mimetypes.guess_type(name)[0] or "application/octet-stream")
