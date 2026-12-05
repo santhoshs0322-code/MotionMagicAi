@@ -44,7 +44,9 @@ def patch_js(source):
     old = "renderButton($('google-button'),{theme:document.documentElement.dataset.theme==='light'?'outline':'filled_black',size:'large',shape:'pill',width:Math.min(360,$('google-button').clientWidth||320)"
     earlier = "renderButton($('google-button'),{theme:'outline',size:'large',shape:'pill',width:Math.min(360,$('google-button').clientWidth||320)"
     new = "renderButton($('google-button'),{theme:'outline',size:'large',shape:'rectangular',width:Math.max(200,Math.min(400,Math.floor(($('google-button').clientWidth||320)-10)))"
-    return source.replace(old, new, 1).replace(earlier, new, 1)
+    previous = new
+    new = "renderButton($('google-button'),{theme:'outline',size:'large',shape:'pill',width:Math.max(200,Math.min(400,Math.floor($('google-button').clientWidth||320)))"
+    return source.replace(old, new, 1).replace(earlier, new, 1).replace(previous, new, 1)
 
 
 def main():

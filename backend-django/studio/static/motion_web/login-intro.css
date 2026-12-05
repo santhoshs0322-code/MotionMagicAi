@@ -24,7 +24,7 @@ body:not([data-authenticated="true"]) .public-header{max-width:1160px;width:calc
 #login .login-card h2{font-size:32px;line-height:1.16;letter-spacing:-1.25px;margin:0 auto 14px;max-width:300px;text-wrap:balance}
 #login .login-card>p.login-card-description{font-size:13px;line-height:1.85;margin:0 0 26px;color:var(--muted)}
 #login .login-access{margin:0 0 25px}
-#login #google-button{height:48px;min-height:48px;margin:0;display:flex;align-items:center;justify-content:center;max-width:100%;padding:3px 4px;border:1px solid #e5e7ee;border-radius:14px;background:#fff;box-shadow:0 4px 18px #00000012;overflow:hidden;color-scheme:light}
+#login #google-button{height:48px;min-height:48px;margin:0;display:flex;align-items:center;justify-content:center;max-width:100%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;overflow:visible;color-scheme:light}
 #login #google-button>div{max-width:100%}
 #login .login-account-note{display:flex;align-items:center;justify-content:center;gap:6px;margin:12px 0 0;font-size:10px;line-height:1.6;color:var(--muted)}
 #login .login-account-note svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.5;flex:none}
