@@ -81,6 +81,7 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
                 Text("Templates are currently unavailable. Try again shortly.", color = Muted, modifier = Modifier.padding(16.dp))
             }
             if(!templatePage && query.isBlank()) {
+                item(key = "home-hero") { AnimatedHomeHero(bannersActive && !searching) { navigate(Screen.IMAGE) } }
                 item(key = "home-banners") { HomeBannerCarousel(bannerRows, bannersActive && bannerVisible && !searching, navigate) }
                 item(key = "home-long-story") { LongStoryHomeCard(Modifier.padding(horizontal = 16.dp)) { navigate(Screen.LONG_STORY) } }
                 item {

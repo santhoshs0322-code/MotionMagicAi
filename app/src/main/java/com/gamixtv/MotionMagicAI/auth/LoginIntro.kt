@@ -40,7 +40,10 @@ import com.gamixtv.MotionMagicAI.ui.StudioColors
 /** One local silent clip. No sign-in, network, provider job or per-frame Compose work. */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 @Composable
-internal fun LoginIntro(modifier: Modifier = Modifier) {
+internal fun LoginIntro(modifier: Modifier = Modifier, asset: String = "studio-intro.mp4",
+    poster: String = "studio-intro-poster.webp", label: String? = "APP INTRO",
+    tag: String = "login-intro", controlName: String = "intro", active: Boolean = true,
+    controlAlignment: Alignment = Alignment.BottomEnd) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -54,11 +57,11 @@ internal fun LoginIntro(modifier: Modifier = Modifier) {
         val reduce = runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
         !reduce && (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode != true
     }
-    val player = remember(context.applicationContext) {
+    val player = remember(context.applicationContext, asset) {
         ExoPlayer.Builder(context.applicationContext)
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(1500, 6000, 250, 750).build())
             .build().apply {
-                setMediaItem(MediaItem.fromUri("asset:///studio/studio-intro.mp4"))
+                setMediaItem(MediaItem.fromUri("asset:///studio/$asset"))
                 repeatMode = Player.REPEAT_MODE_ONE
                 volume = 0f
                 prepare()
@@ -81,10 +84,10 @@ internal fun LoginIntro(modifier: Modifier = Modifier) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer); player.removeListener(listener); player.release() }
     }
-    LaunchedEffect(visible, foreground, paused, manual, automatic, failed) {
-        player.playWhenReady = visible && foreground && !paused && !failed && (automatic || manual)
+    LaunchedEffect(active, visible, foreground, paused, manual, automatic, failed) {
+        player.playWhenReady = active && visible && foreground && !paused && !failed && (automatic || manual)
     }
-    Surface(modifier.fillMaxWidth().aspectRatio(16f/9f).testTag("login-intro")
+    Surface(modifier.fillMaxWidth().aspectRatio(16f/9f).testTag(tag)
         .onGloballyPositioned { coordinates ->
             val bounds = coordinates.boundsInWindow()
             val height = context.resources.displayMetrics.heightPixels.toFloat()
@@ -97,16 +100,16 @@ internal fun LoginIntro(modifier: Modifier = Modifier) {
                     setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 }
             }, update = { it.player = player }, modifier = Modifier.fillMaxSize())
-            if(!rendered || failed) StudioArtwork("studio-intro-poster.webp", Modifier.fillMaxSize(), ContentScale.Fit)
-            Text("APP INTRO", Modifier.align(Alignment.TopStart).padding(10.dp).background(Color(0xCC080B19), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
+            if(!rendered || failed) StudioArtwork(poster, Modifier.fillMaxSize(), ContentScale.Fit)
+            if(label != null) Text(label, Modifier.align(Alignment.TopStart).padding(10.dp).background(Color(0xCC080B19), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
                 color = Color.White, fontSize = 9.sp)
             FilledTonalButton(onClick = { manual = true; paused = playing }, enabled = !failed,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp).heightIn(min = 44.dp).testTag("login-intro-toggle"),
+                modifier = Modifier.align(controlAlignment).padding(8.dp).heightIn(min = 44.dp).testTag("$tag-toggle"),
                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xE611162A), contentColor = Color.White),
                 contentPadding = PaddingValues(horizontal = 11.dp, vertical = 7.dp), shape = RoundedCornerShape(12.dp)) {
                 Icon(if(playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, Modifier.size(17.dp))
                 Spacer(Modifier.width(5.dp))
-                Text(if(failed) "Preview unavailable" else if(playing) "Pause intro" else "Play intro", fontSize = 10.sp)
+                Text(if(failed) "Preview unavailable" else if(playing) "Pause $controlName" else "Play $controlName", fontSize = 10.sp)
             }
         }
     }
