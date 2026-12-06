@@ -15,6 +15,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -37,40 +39,37 @@ internal fun SquareCreditPack(sku: String, amount: Long, state: CreditPacksState
     val price = state.prices[sku]
     val opening = state.openingSku == sku
     val buyDescription = tr("Buy credits")+": "+count
-    BoxWithConstraints(modifier) {
+    Box(modifier) {
         Surface(Modifier.fillMaxWidth().testTag("credit-pack-$sku"), color = colors.surface,
-            shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, accent.copy(alpha = if(popular) .9f else .5f))) {
-            Column(Modifier.fillMaxWidth().heightIn(min = maxWidth)
-                .background(Brush.linearGradient(listOf(accent.copy(alpha = .22f), Color.Transparent)))
-                .padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, accent.copy(alpha = if(popular) .9f else .5f))) {
+            Column(Modifier.fillMaxWidth()
+                .background(Brush.linearGradient(listOf(accent.copy(alpha = .15f), Color.Transparent)))
+                .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(if(popular) "Most popular" else "One-time purchase"),
                         Modifier.weight(1f).then(if(popular) Modifier.testTag("popular-$sku") else Modifier),
-                        color = if(colors.dark) accent else colors.text, fontSize = 10.sp, lineHeight = 13.sp, fontWeight = FontWeight.Bold)
-                    MagicLogo(Modifier.size(25.dp))
+                        color = if(colors.dark) accent else colors.text, fontSize = 9.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold)
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(tr(title), Modifier.weight(1f), color = colors.text, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
-                    CreditCoinArtwork(accent, Modifier.size(108.dp, 52.dp))
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr(title), Modifier.weight(1f), color = colors.text, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
+                    CreditCoinArtwork(accent, Modifier.size(58.dp, 34.dp))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     BasicText(count, style = MaterialTheme.typography.headlineLarge.copy(color = colors.text, fontWeight = FontWeight.Bold),
-                        maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 26.sp, maxFontSize = 42.sp))
+                        maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = 32.sp))
                     Text(tr("AI credits"), color = colors.muted, fontSize = 11.sp, lineHeight = 14.sp)
                 }
-                Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    HorizontalDivider(color = accent.copy(alpha = .25f))
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(tr("Credits never expire"), color = colors.muted, fontSize = 11.sp, lineHeight = 14.sp)
-                    BasicText(price ?: tr(if(state.loading) "Loading price\u2026" else "Not available yet"),
-                        style = MaterialTheme.typography.titleLarge.copy(color = colors.text, fontWeight = FontWeight.Bold),
-                        maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 24.sp))
                     Button(buy, enabled = state.ready && !state.busy && price != null && state.products.any { it.first == sku },
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("buy-$sku")
                             .semantics { contentDescription = buyDescription },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF18182A))) {
                         if(opening) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
-                        Text(if(opening) tr("Opening Play\u2026") else tr("Buy credits"), fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                        BasicText(if(opening) tr("Opening Play\u2026") else price ?: tr(if(state.loading) "Loading price\u2026" else "Not available yet"),
+                            style = MaterialTheme.typography.labelLarge.copy(color = LocalContentColor.current, fontWeight = FontWeight.Bold),
+                            maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 11.sp, maxFontSize = 14.sp))
                     }
                 }
             }
@@ -80,7 +79,8 @@ internal fun SquareCreditPack(sku: String, amount: Long, state: CreditPacksState
 
 @Composable
 private fun CreditCoinArtwork(accent: Color, modifier: Modifier) {
-    Box(modifier, contentAlignment = Alignment.Center) {
+    val fontScale = LocalDensity.current.fontScale
+    Box(modifier.clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             for((x,y,r) in listOf(Triple(.32f,.58f,.30f), Triple(.65f,.40f,.36f))) {
                 val center = Offset(size.width*x,size.height*y)
@@ -92,7 +92,7 @@ private fun CreditCoinArtwork(accent: Color, modifier: Modifier) {
                 drawCircle(Color.White.copy(alpha = .15f),radius*.8f,center,style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
             }
         }
-        Text("M", Modifier.offset(x = 16.dp,y = (-7).dp), color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("M", Modifier.offset(x = (-19).dp,y = 7.dp), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("M", Modifier.offset(x = 8.dp,y = (-4).dp), color = Color.White, fontSize = (16 / fontScale).sp, fontWeight = FontWeight.Bold)
+        Text("M", Modifier.offset(x = (-10).dp,y = 4.dp), color = Color.White, fontSize = (12 / fontScale).sp, fontWeight = FontWeight.Bold)
     }
 }

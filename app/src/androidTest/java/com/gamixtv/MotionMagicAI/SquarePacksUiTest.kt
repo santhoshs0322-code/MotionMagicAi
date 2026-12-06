@@ -2,6 +2,7 @@ package com.gamixtv.MotionMagicAI
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
@@ -19,16 +20,23 @@ class SquarePacksUiTest {
     private val products = listOf(PlayBilling.PACK_2500 to 2500L, PlayBilling.PACK_5000 to 5000L,
         PlayBilling.PACK_10000 to 10000L, PlayBilling.PACK_20000 to 20000L)
 
-    @Test fun cardsAreSquareAndPurchaseKeepsItsProductIdentity() {
+    @Test fun compactCardsUseTwoColumnsAndKeepPurchaseIdentity() {
         var bought: String? = null
         ui.setContent { MotionTheme(ThemeMode.DARK) {
             CreditPacksContent(CreditPacksState(300,products,emptyList(),ready=true,
                 prices=products.associate { it.first to "US$19.99" }),{ bought=it },{},{})
         } }
         val card = ui.onNodeWithTag("credit-pack-${PlayBilling.PACK_2500}").performScrollTo().fetchSemanticsNode().boundsInRoot
-        assertTrue("Expected square card: $card", abs(card.width-card.height)<4f)
+        val next = ui.onNodeWithTag("credit-pack-${PlayBilling.PACK_5000}").fetchSemanticsNode().boundsInRoot
+        assertTrue("Two packs share the row", abs(card.top-next.top)<4f && next.left>card.left)
+        assertTrue("Compact row stays below 300dp",card.height<300f*androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density)
         ui.onNodeWithTag("buy-${PlayBilling.PACK_2500}").performScrollTo().assertIsEnabled().performClick()
         assertEquals(PlayBilling.PACK_2500,bought)
+        val instrumentation=androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        ui.waitForIdle()
+        val image=ui.onNodeWithTag("credit-packs-page").captureToImage().asAndroidBitmap()
+        java.io.File(instrumentation.targetContext.filesDir,"compact-pricing.png").outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
+        image.recycle()
         ui.onNodeWithTag("credit-packs-page").performScrollToNode(hasTestTag("popular-${PlayBilling.PACK_10000}"))
         ui.onNodeWithTag("popular-${PlayBilling.PACK_10000}").assertIsDisplayed()
     }
