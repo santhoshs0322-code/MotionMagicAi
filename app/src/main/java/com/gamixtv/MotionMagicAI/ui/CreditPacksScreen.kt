@@ -86,7 +86,6 @@ internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit
     LazyColumn(Modifier.fillMaxSize().background(page).testTag("credit-packs-page"),
         contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { CreditShopHeader(onBack, onAccount) }
-        item { CreditVideoHero() }
         item { CreditBalanceBanner(state.balance, Modifier.padding(horizontal = 14.dp)) }
         item {
             Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

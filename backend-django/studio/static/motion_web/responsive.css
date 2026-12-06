@@ -7,6 +7,10 @@
 #page-home .home-motion-banner{height:clamp(300px,30vw,420px);min-height:0;aspect-ratio:auto}
 #page-home .home-motion-copy{height:100%;min-height:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding-bottom:80px}
 #page-home .home-motion-copy button{position:absolute;left:38px;bottom:28px;max-width:calc(100% - 56px);white-space:normal;text-align:left}
+/* Fade the actual video edge, rather than a panel ending beside the video. */
+#page-home .home-motion-banner video{left:auto;right:0;width:auto;height:100%;aspect-ratio:16/9;max-width:none;object-fit:contain;mask-image:linear-gradient(90deg,transparent,#000 38%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 38%)}
+#page-home .home-motion-copy{background:none}
+#page-home .home-motion-banner::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(90deg,#080b1980,transparent 80%)}
 .studio-shell-header .sidebar nav{min-width:0}
 .studio-shell-header .topbar{min-width:0;max-width:100%}
 .section-heading{gap:12px;flex-wrap:wrap}
@@ -20,6 +24,21 @@
  .studio-shell-header .sidebar nav button{padding:10px;font-size:13px;gap:7px}
  .studio-shell-header .mobile-account summary span{display:none}
 }
+
+/* Pricing leads with the packs, without a promotional video or empty column. */
+#page-credits .credits-hero{margin:0 0 24px;padding:8px 0 0}
+#page-credits .credits-hero h1,.pricing-public .public-pricing-hero h1{font-size:clamp(28px,3vw,42px);line-height:1.16;letter-spacing:-1px;margin:10px 0 12px}
+#page-credits .credits-hero p{margin:0;font-size:14px}
+.pricing-public .public-pricing-hero{display:block;min-height:0;margin-bottom:28px;padding:8px 0;border:0;background:transparent}
+.pricing-public .public-pricing-hero>div:first-child{padding:0;max-width:800px}
+#page-credits .pack-card,.public-pack-grid .pack-card{position:relative;isolation:isolate;overflow:hidden;background:linear-gradient(145deg,#9f52e51a,transparent 70%),var(--panel);transition:transform 180ms ease,border-color 180ms ease}
+#page-credits .pack-card:nth-child(2),.public-pack-grid .pack-card:nth-child(2){background:linear-gradient(145deg,#469aff1a,transparent 70%),var(--panel)}
+#page-credits .pack-card:nth-child(4),.public-pack-grid .pack-card:nth-child(4){background:linear-gradient(145deg,#e6a64c1a,transparent 70%),var(--panel)}
+#page-credits .pack-card::before,.public-pack-grid .pack-card::before{content:"";position:absolute;z-index:-1;inset:0;pointer-events:none;background:radial-gradient(ellipse at 80% 0,#bd6bff30,transparent 65%);opacity:.4}
+@media(hover:hover){#page-credits .pack-card:hover,.public-pack-grid .pack-card:hover{transform:translateY(-4px);border-color:var(--accent)}}
+@media(prefers-reduced-motion:no-preference){#page-credits .featured-pack::before,.public-pack-grid .featured-pack::before{animation:pricing-glow 5s ease-in-out infinite alternate}}
+@keyframes pricing-glow{from{opacity:.25}to{opacity:.85}}
+@media(prefers-reduced-motion:reduce){#page-credits .pack-card,.public-pack-grid .pack-card{transition:none}}
 @media(max-width:960px){
  .studio-shell-header .topbar{margin:0;box-sizing:border-box}
  .studio-shell-header .mobile-brand{flex-shrink:0}

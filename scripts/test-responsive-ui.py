@@ -6,10 +6,10 @@ ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('fixtures',ROOT/'scripts/test-web-ui.py');fixtures=importlib.util.module_from_spec(spec);spec.loader.exec_module(fixtures)
 ORIGIN='http://127.0.0.1:8877'
 OUT=ROOT/'artifacts/responsive-review';OUT.mkdir(parents=True,exist_ok=True)
-async def main():
+async def main(widths=(320,390,768,1024,1366,1920,2560)):
  async with async_playwright() as p:
   browser=await p.chromium.launch(channel='chrome',headless=True)
-  for width in [320,390,768,1024,1366,1920,2560]:
+  for width in widths:
    page=await browser.new_page(viewport={'width':width,'height':960},reduced_motion='reduce')
    errors=[];identity=[fixtures.USER];page.on('pageerror',lambda e:errors.append(str(e)))
    async def route(r):
@@ -38,6 +38,15 @@ async def main():
       if overflow:
        details=await page.evaluate('()=>[...document.querySelectorAll("body *")].filter(n=>n.getBoundingClientRect().right>innerWidth+1&&getComputedStyle(n).position!=="fixed").map(n=>[n.tagName,n.id,n.className,n.getBoundingClientRect().right]).slice(0,12)')
        raise AssertionError((width,language,theme,destination,details))
+      if destination=='credits':
+       assert await page.locator('#page-credits video').count()==0
+       if width==1366 and language=='en' and theme=='dark':
+        await page.emulate_media(reduced_motion='no-preference')
+        assert await page.locator('#packs .featured-pack').evaluate('(n)=>getComputedStyle(n,"::before").animationName')=='pricing-glow'
+        await page.emulate_media(reduced_motion='reduce')
+        assert await page.locator('#packs .featured-pack').evaluate('(n)=>getComputedStyle(n,"::before").animationName')=='none'
+       assert await page.locator('#packs').evaluate('(n)=>!!(n.compareDocumentPosition(document.querySelector(".phone-panel"))&Node.DOCUMENT_POSITION_FOLLOWING)')
+       if language=='en' and theme=='dark':await page.screenshot(path=str(OUT/f'pricing-{width}.png'))
       if destination=='home':
        h=await page.locator('.home-motion-banner').bounding_box();button=await page.locator('.home-motion-copy button').bounding_box()
        assert h['height']<=422 and button['y']>h['y']+h['height']/2,(h,button)
@@ -46,6 +55,7 @@ async def main():
    for path in ['/', '/app/pricing/']:
     await page.goto(ORIGIN+path,wait_until='networkidle')
     assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(width,path)
+    if path=='/app/pricing/':assert await page.locator('.public-pricing-main video').count()==0
    assert not errors,errors
    print('PASS responsive pages',width,flush=True)
    await page.close()
