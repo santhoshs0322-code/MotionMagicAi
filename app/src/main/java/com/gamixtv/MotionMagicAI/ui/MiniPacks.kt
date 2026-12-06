@@ -33,6 +33,10 @@ internal fun CreditPackTile(sku: String, amount: Long, state: CreditPacksState, 
     buy: () -> Unit) {
     val colors = StudioColors
     val mini = sku in PlayBilling.miniCreditPacks
+    if(!mini) {
+        SquareCreditPack(sku, amount, state, modifier, buy)
+        return
+    }
     val popular = sku == PlayBilling.PACK_10000
     val accent = if(sku in setOf(PlayBilling.MINI_200, PlayBilling.PACK_5000, PlayBilling.PACK_20000)) Color(0xFF64C7FF) else colors.primary
     val title = when(sku) {

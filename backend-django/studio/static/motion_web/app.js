@@ -333,6 +333,8 @@
         $('phone').disabled=!catalog.enabled;
         for(const pack of catalog.packs.filter(p=>p.credits>=2500)){
           const card=text('article','','pack-card'+(pack.credits===10000?' featured-pack':''));
+          const art=text('span','','pack-coins');art.setAttribute('aria-hidden','true');art.append(document.createElement('i'),document.createElement('i'));card.append(art);
+          const logo=document.createElement('img');logo.className='pack-brand';logo.alt='';logo.src=document.querySelector('.public-brand img,.brand img').src;card.append(logo);
           card.append(text('span',pack.credits===10000?'Most popular':'ONE-TIME PACK','popular'),text('h3',pack.title),text('h2',new Intl.NumberFormat().format(pack.credits)),text('p','AI credits'),text('small','Purchased credits never expire'));
           card.append(text('strong',pack.amount_paise>0?money(pack.amount_paise,pack.currency):'Coming soon','pack-price'));
           const available=!!catalog.enabled&&pack.available!==false;

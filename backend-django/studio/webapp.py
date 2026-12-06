@@ -33,6 +33,8 @@ FILES = FILES | frozenset(("mini-packs.css", "mini-packs.js", "language.css", "l
 
 FILES = FILES | frozenset(("responsive.css",))
 
+FILES = FILES | frozenset(("square-packs.css",))
+
 @lru_cache(maxsize=64)
 def version(name):
     return hashlib.sha256((STATIC/name).read_bytes()).hexdigest()[:16]

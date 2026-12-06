@@ -81,7 +81,7 @@ internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit
     val models = remember(state.rates) { state.rates.groupBy { it.modelId }.values.toList() }
     var showCosts by rememberSaveable { mutableStateOf(false) }
     var showMini by rememberSaveable { mutableStateOf(false) }
-    val packColumns = if(LocalConfiguration.current.fontScale > 1.3f) 1 else 2
+    val packColumns = if(LocalConfiguration.current.screenWidthDp >= 600 && LocalConfiguration.current.fontScale <= 1.3f) 2 else 1
     val page = colors.background
     LazyColumn(Modifier.fillMaxSize().background(page).testTag("credit-packs-page"),
         contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

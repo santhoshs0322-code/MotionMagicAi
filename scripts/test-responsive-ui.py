@@ -40,6 +40,10 @@ async def main(widths=(320,390,768,1024,1366,1920,2560)):
        raise AssertionError((width,language,theme,destination,details))
       if destination=='credits':
        assert await page.locator('#page-credits video').count()==0
+       for card in await page.locator('#packs .pack-card').all():
+        bounds=await card.bounding_box();button=await card.locator('button').bounding_box()
+        assert button['y']+button['height']<=bounds['y']+bounds['height']+1,(width,language,'clipped purchase',bounds,button)
+        if language=='en' and width>=390:assert abs(bounds['width']-bounds['height'])<2,(width,bounds)
        if width==1366 and language=='en' and theme=='dark':
         await page.emulate_media(reduced_motion='no-preference')
         assert await page.locator('#packs .featured-pack').evaluate('(n)=>getComputedStyle(n,"::before").animationName')=='pricing-glow'
