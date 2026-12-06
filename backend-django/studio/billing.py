@@ -1,4 +1,5 @@
 from datetime import datetime
+import logging
 from urllib.parse import quote
 from cryptography.fernet import Fernet
 from django.conf import settings
@@ -13,6 +14,7 @@ from .services import wallet_for_update, entry, expire_monthly
 from .errors import Problem
 
 RETIRED_CREDIT_SKUS = frozenset(("motion_topup_500", "motion_credits_500_k7p4"))
+log = logging.getLogger(__name__)
 
 def cipher():
     return Fernet(settings.BILLING_ENCRYPTION_KEY.encode())
@@ -25,6 +27,7 @@ def play_request(sku, token, consume=False):
     with AuthorizedSession(credentials) as session:
         response = session.post(url + ":consume", timeout=15, allow_redirects=False) if consume else session.get(url, timeout=15, allow_redirects=False)
         if response.status_code != 200 and not (consume and response.status_code == 204):
+            log.warning("play_api_request_failed operation=%s http_status=%s", "consume" if consume else "verify", response.status_code)
             raise Problem("Google Play could not verify this purchase. Retry later.", 503)
         return {} if consume else response.json()
 
@@ -195,7 +198,7 @@ def verify_purchase(account, sku, token):
         Purchase.objects.filter(pk=purchase.pk).update(consumed=True)
         purchase.consumed = True
     except Problem:
-        pass
+        log.warning("play_consumption_pending purchase_id=%s", purchase.pk)
     return purchase
 
 def reconcile_purchase(purchase):
@@ -215,7 +218,17 @@ def reconcile_purchase(purchase):
     elif state == 0:
         consumed = receipt.get("consumptionState") == 1
         if not consumed:
-            play_request(purchase.product_id, token, consume=True)
-        Purchase.objects.filter(pk=purchase.pk).update(consumed=True, checked_at=timezone.now())
+            try:
+                play_request(purchase.product_id, token, consume=True)
+                consumed = True
+            except Problem:
+                # The receipt was verified and its credits were already granted.
+                # Keep consumption recoverable without reporting that grant as a
+                # failed payment or minting another credit entry.
+                log.warning("play_consumption_pending purchase_id=%s", purchase.pk)
+        updates = {"checked_at": timezone.now()}
+        if consumed:
+            updates["consumed"] = True
+        Purchase.objects.filter(pk=purchase.pk).update(**updates)
     else:
         raise Problem("Store purchase state is unresolved.", 503)

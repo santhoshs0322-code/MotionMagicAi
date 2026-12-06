@@ -84,3 +84,38 @@ class CreditPackCatalogTests(TestCase):
         Product.objects.create(sku="disabled-unrelated", title="Disabled", credit_paise=500, enabled=False)
         with self.assertRaises(Problem): billing.verify_purchase(self.account, "disabled-unrelated", "test-purchase-token")
         play.assert_not_called()
+
+    def test_consumption_retry_failure_does_not_fail_an_already_granted_purchase(self):
+        self.product.enabled=True
+        self.product.save()
+        receipt=self.receipt(self.product.pk)
+        def delayed_consume(sku,token,consume=False):
+            if consume:
+                raise Problem("Google Play consume temporarily unavailable",503)
+            return receipt
+        with patch('studio.billing.play_request',side_effect=delayed_consume):
+            first=billing.verify_purchase(self.account,self.product.pk,'consume-retry-token')
+            self.assertFalse(first.consumed)
+            recovered=billing.verify_purchase(self.account,self.product.pk,'consume-retry-token')
+            self.assertEqual(first.pk,recovered.pk)
+            self.assertFalse(recovered.consumed)
+            response=self.client.post('/api/v1/billing/verify',dict(sku=self.product.pk,purchase_token='consume-retry-token'),format='json')
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(response.json()['purchase']['state'],'granted')
+            self.assertFalse(response.json()['purchase']['consumed'])
+        with patch('studio.billing.play_request',side_effect=lambda sku,token,consume=False: {} if consume else receipt):
+            completed=billing.verify_purchase(self.account,self.product.pk,'consume-retry-token')
+        self.assertTrue(completed.consumed)
+        self.assertEqual(Wallet.objects.get(account=self.account).balance_paise,20000)
+        self.assertEqual(Ledger.objects.filter(account=self.account,kind='purchase').count(),1)
+
+    def test_recovery_still_fails_when_google_cannot_verify_purchase_state(self):
+        self.product.enabled=True
+        self.product.save()
+        receipt=self.receipt(self.product.pk)
+        with patch('studio.billing.play_request',side_effect=lambda sku,token,consume=False: {} if consume else receipt):
+            billing.verify_purchase(self.account,self.product.pk,'verify-unavailable-token')
+        with patch('studio.billing.play_request',side_effect=Problem('Store verification unavailable',503)):
+            with self.assertRaises(Problem):
+                billing.verify_purchase(self.account,self.product.pk,'verify-unavailable-token')
+        self.assertEqual(Ledger.objects.filter(account=self.account,kind='purchase').count(),1)

@@ -22,12 +22,15 @@ class HomeBannerTests(TestCase):
         self.assertEqual(b''.join(response.streaming_content), (STATIC/'home-banner.mp4').read_bytes()[:32])
         response.close()
 
-    def test_first_output_clip_is_used_on_signin_and_both_credit_pages(self):
+    def test_first_output_clip_stays_on_signin_and_is_removed_from_pricing(self):
         url = '/app/assets/'+version('showcase-video.mp4')+'/showcase-video.mp4'
-        for page in ('/', '/app/pricing/'):
-            response = self.client.get(page)
-            self.assertContains(response, url)
-            self.assertContains(response, 'class="creation-preview-video"')
+        response = self.client.get('/')
+        self.assertContains(response, url)
+        self.assertContains(response, 'id="login-intro"')
+        self.assertNotContains(response, 'class="creation-preview-video"')
+        response = self.client.get('/app/pricing/')
+        self.assertNotContains(response, url)
+        self.assertNotContains(response, 'class="creation-preview-video"')
         response = self.client.get(url, HTTP_RANGE='bytes=0-31')
         self.assertEqual(response.status_code, 206)
         self.assertEqual(len(b''.join(response.streaming_content)), 32)
