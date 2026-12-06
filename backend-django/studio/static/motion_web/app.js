@@ -17,6 +17,8 @@
     const address=new URL(path,location.origin);
     if(address.origin!==location.origin)throw Error('Invalid application address.');
     const controller=new AbortController(), epoch=state.epoch;
+    const abortFromCaller=()=>controller.abort();
+    if(options.signal){if(options.signal.aborted)controller.abort();else options.signal.addEventListener('abort',abortFromCaller,{once:true});}
     state.requests.add(controller);
     const timer=setTimeout(()=>controller.abort(),25000);
     try {
@@ -26,9 +28,9 @@
       if(epoch!==state.epoch)throw new DOMException('Account changed','AbortError');
       if(!response.ok||data.ok===false){if(response.status===401&&state.user){forgetAccount();queueMicrotask(initialize);throw new DOMException('Session changed','AbortError');}const error=Error(data.message||'Please try again.');error.status=response.status;throw error;}
       return data;
-    } finally {clearTimeout(timer);state.requests.delete(controller);}
+    } finally {clearTimeout(timer);state.requests.delete(controller);options.signal?.removeEventListener('abort',abortFromCaller);}
   }
-  function forgetAccount(){window.MotionMiniPacks?.clear();
+  function forgetAccount(){clearCheckoutPhone();window.MotionMiniPacks?.clear();
     clearJobNotices();
     state.sandboxPack=null;$('sandbox-checkout').classList.add('hidden');$('sandbox-pay').disabled=true;
     delete document.body.dataset.authenticated;
@@ -328,7 +330,7 @@
         $('sandbox-checkout').classList.toggle('hidden',!state.sandboxPack);
         $('sandbox-pay').disabled=!state.sandboxPack||state.paymentBusy;
         $('payment-mode').textContent=!catalog.enabled?'Credit pack prices are shown below. Web checkout is temporarily unavailable.':catalog.test?'PayU test mode: no real charges and no spendable credits are granted.':'One-time web purchases via PayU. No subscription.';
-        document.querySelector('.phone-panel').classList.toggle('hidden',!catalog.enabled);
+        document.querySelector('.phone-panel').classList.add('hidden');
         document.querySelector('.payment-explanation').classList.toggle('hidden',!catalog.enabled);
         $('phone').disabled=!catalog.enabled;
         for(const pack of catalog.packs.filter(p=>p.credits>=2500)){
@@ -346,9 +348,52 @@
       api('/app/payments/').then(orders=>{if(current())renderOrders(orders.orders);}).catch(error=>{if(current())$('orders-error').textContent='Purchase history could not load. '+error.message;})
     ]);
   }
-  async function buyPack(pack){if(!pack||state.paymentBusy)return;const phone=$('phone').value.trim();if(!/^\+?[0-9]{10,15}$/.test(phone)){$('payment-error').textContent='Enter your phone number for PayU checkout.';$('phone').focus();return;}state.paymentBusy=true;$('payment-error').textContent='';$('sandbox-pay').disabled=true;for(const node of $('packs').querySelectorAll('button'))node.disabled=true;
-    try{let saved;try{saved=JSON.parse(savedStore.getItem('motion-web-purchase:'+state.user.id)||'null');}catch(_){}if(!saved||saved.pack!==pack.id||saved.phone!==phone)saved={pack:pack.id,phone,request_key:crypto.randomUUID()};savedStore.setItem('motion-web-purchase:'+state.user.id,JSON.stringify(saved));const data=await api('/app/payments/',{method:'POST',body:JSON.stringify(saved)});if(data.order.checkout_url)location.assign(data.order.checkout_url);else{savedStore.removeItem('motion-web-purchase:'+state.user.id);await checkOrder(data.order.id);}}
-    catch(error){$('payment-error').textContent=error.message;}
+  let checkoutPhone=null;
+  function clearCheckoutPhone(){
+    if(!checkoutPhone)return;
+    checkoutPhone.run++;checkoutPhone.controller?.abort();checkoutPhone.controller=null;
+    checkoutPhone.input.value='';checkoutPhone.pack=null;
+    if(checkoutPhone.dialog.open)checkoutPhone.dialog.close();
+  }
+  function buyPack(pack){
+    if(!pack||state.paymentBusy||!state.user)return;
+    if(!checkoutPhone){
+      const dialog=document.createElement('dialog');dialog.id='checkout-phone-dialog';dialog.className='checkout-phone-dialog';dialog.setAttribute('aria-labelledby','checkout-phone-title');
+      const header=text('div','','checkout-phone-header'),intro=text('div','');
+      intro.append(text('span','SECURE CHECKOUT','eyebrow'));
+      const heading=text('h2','Continue to PayU');heading.id='checkout-phone-title';intro.append(heading);
+      const close=button(String.fromCharCode(215),()=>clearCheckoutPhone(),'checkout-phone-close');close.setAttribute('aria-label','Close checkout');close.id='checkout-phone-close';header.append(intro,close);
+      const summary=text('div','','checkout-phone-summary');summary.id='checkout-phone-summary';summary.setAttribute('data-user-content','');
+      const form=document.createElement('form');form.noValidate=true;
+      const label=text('label','Phone number');label.htmlFor='checkout-phone';
+      const input=document.createElement('input');input.id='checkout-phone';input.type='tel';input.inputMode='tel';input.autocomplete='tel';input.maxLength=16;input.required=true;input.setAttribute('aria-describedby','checkout-phone-help checkout-phone-error');
+      const help=text('p','Enter the phone number to use for this checkout.','muted');help.id='checkout-phone-help';
+      const error=text('p','','error');error.id='checkout-phone-error';error.setAttribute('role','alert');
+      const actions=text('div','','checkout-phone-actions'),proceed=button('Continue to PayU',null,'primary'),cancel=button('Cancel',()=>clearCheckoutPhone(),'quiet');proceed.type='submit';proceed.id='checkout-phone-continue';cancel.id='checkout-phone-cancel';actions.append(proceed,cancel);
+      form.append(label,input,help,error,actions);dialog.append(header,summary,form);document.body.append(dialog);
+      checkoutPhone={dialog,input,summary,error,proceed,pack:null,run:0,controller:null};
+      dialog.addEventListener('cancel',event=>{event.preventDefault();clearCheckoutPhone();});
+      dialog.addEventListener('close',()=>{checkoutPhone.controller?.abort();});
+      input.addEventListener('input',()=>{input.removeAttribute('aria-invalid');error.textContent='';});
+      form.onsubmit=async event=>{
+        event.preventDefault();const ui=checkoutPhone,phone=input.value.trim();
+        if(ui.controller||!ui.pack)return;
+        if(!/^\+?[0-9]{10,15}$/.test(phone)){error.textContent='Enter a valid phone number, including country code if needed.';input.setAttribute('aria-invalid','true');input.focus();return;}
+        const run=ui.run,epoch=state.epoch,pack=ui.pack,controller=new AbortController();ui.controller=controller;
+        $('phone').value=phone;error.textContent='';proceed.disabled=true;input.disabled=true;proceed.textContent='Opening checkout...';
+        try{const ok=await submitPack(pack,phone,controller.signal);if(run===ui.run&&epoch===state.epoch&&ok)dialog.close();}
+        catch(failure){if(run===ui.run&&epoch===state.epoch&&failure.name!=='AbortError')error.textContent=failure.message;}
+        finally{if(run===ui.run){ui.controller=null;proceed.disabled=false;input.disabled=false;proceed.textContent='Continue to PayU';}}
+      };
+    }
+    const ui=checkoutPhone;ui.run++;ui.pack=pack;ui.controller=null;ui.error.textContent='';ui.input.removeAttribute('aria-invalid');ui.input.disabled=false;ui.proceed.disabled=false;ui.proceed.textContent='Continue to PayU';ui.input.value=$('phone').value;
+    ui.summary.replaceChildren(text('strong',new Intl.NumberFormat().format(pack.credits)+' credits'),text('span',money(pack.amount_paise,pack.currency||'INR')));
+    if(!ui.dialog.open)ui.dialog.showModal();ui.input.focus();
+    window.MotionI18n?.refresh();
+  }
+  async function submitPack(pack,phone,signal){if(!pack||state.paymentBusy)return false;if(!/^\+?[0-9]{10,15}$/.test(phone)){$('payment-error').textContent='Enter your phone number for PayU checkout.';$('phone').focus();return;}state.paymentBusy=true;$('payment-error').textContent='';$('sandbox-pay').disabled=true;for(const node of $('packs').querySelectorAll('button'))node.disabled=true;
+    try{let saved;try{saved=JSON.parse(savedStore.getItem('motion-web-purchase:'+state.user.id)||'null');}catch(_){}if(!saved||saved.pack!==pack.id||saved.phone!==phone)saved={pack:pack.id,phone,request_key:crypto.randomUUID()};savedStore.setItem('motion-web-purchase:'+state.user.id,JSON.stringify(saved));const data=await api('/app/payments/',{method:'POST',body:JSON.stringify(saved),signal});if(data.order.checkout_url)location.assign(data.order.checkout_url);else{savedStore.removeItem('motion-web-purchase:'+state.user.id);await checkOrder(data.order.id);}return true;}
+    catch(error){if(error.name!=='AbortError')$('payment-error').textContent=error.message;throw error;}
     finally{state.paymentBusy=false;$('sandbox-pay').disabled=!state.sandboxPack;for(const node of $('packs').querySelectorAll('button'))node.disabled=node.dataset.packAvailable!=='true';}
   }
   function renderOrders(orders){$('orders').replaceChildren();for(const order of orders){const row=text('div','','order'),info=text('div','');info.append(text('strong',new Intl.NumberFormat().format(order.credits)+' credits'),text('p',money(order.amount_paise)+' · '+order.state+(order.test?' · test':'')));row.append(info,button('Check status',()=>checkOrder(order.id)));$('orders').append(row);}if(!orders.length)$('orders').append(text('p','Your verified web payments will appear here.','muted'));}

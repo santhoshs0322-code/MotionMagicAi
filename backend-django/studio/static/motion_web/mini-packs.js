@@ -7,10 +7,7 @@
   const price=p=>new Intl.NumberFormat(undefined,{style:'currency',currency:p.currency||'INR',minimumFractionDigits:0,maximumFractionDigits:2}).format(p.amount_paise/100);
   function select(pack){
     if(!buy){location.assign('/app/?page=credits&mini=1');return;}
-    const phone=document.getElementById('phone');
-    const value=input.value.trim()||phone?.value.trim()||'';
-    if(!/^\+?[0-9]{10,15}$/.test(value)){pending=pack;panel.classList.remove('hidden');error.textContent='Enter your phone number for PayU checkout.';input.focus();return;}
-    phone.value=value;dialog.close();buy(pack);
+    dialog.close();buy(pack);
   }
   function render(packs,callback=null){
     buy=callback;catalog=packs.filter(p=>[80,200].includes(p.credits));grid.replaceChildren();

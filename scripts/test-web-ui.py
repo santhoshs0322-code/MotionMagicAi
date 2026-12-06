@@ -137,7 +137,7 @@ async def run():
   await page.screenshot(path=str(OUT/'web-home-mobile-light.png'),full_page=True)
   await page.click('.mobile-nav [data-page="create"]');await page.click('[data-mode="long"]');await page.select_option('#duration','210');assert await page.locator('#estimate').inner_text()=='10500 credits'
   await page.screenshot(path=str(OUT/'web-create-mobile-light.png'),full_page=True)
-  await page.click('.mobile-nav [data-page="credits"]');await page.wait_for_selector('.pack-card');await page.fill('#phone','9876543210');await page.locator('.pack-card button').first.click();await page.wait_for_url('**/checkout/')
+  await page.click('.mobile-nav [data-page="credits"]');await page.wait_for_selector('.pack-card');await page.locator('.pack-card button').first.click();await page.fill('#checkout-phone','9876543210');await page.click('#checkout-phone-continue');await page.wait_for_url('**/checkout/')
   assert orders[-1]['pack']=='web-2500' and set(orders[-1])=={'pack','phone','request_key'}
   # A fresh browser gets the real Google-button integration, not an unlocked studio.
   current['user']=None;await page.goto(ORIGIN+'/app/pricing/')
@@ -161,8 +161,8 @@ async def run():
   # Normal login has no testing surveys; sandbox checkout is explicit and test-only.
   assert await page.locator('#feedback-dialog,#visitor-welcome,#trial-credit-info').count()==0
   await page.wait_for_selector('#sandbox-checkout:not(.hidden)')
-  await page.fill('#phone','9876543210');await page.screenshot(path=str(OUT/'web-sandbox-payment.png'),full_page=True)
-  await page.click('#sandbox-pay');await page.wait_for_url('**/checkout/')
+  await page.screenshot(path=str(OUT/'web-sandbox-payment.png'),full_page=True)
+  await page.click('#sandbox-pay');await page.fill('#checkout-phone','9876543210');await page.click('#checkout-phone-continue');await page.wait_for_url('**/checkout/')
   assert orders[-1]['pack']=='web-sandbox-test'
   current['payu_test']=False;await page.goto(ORIGIN+'/app/?page=credits');await page.wait_for_selector('#packs .pack-card')
   assert not await page.locator('#sandbox-checkout').is_visible(),'Sandbox actions must never be offered in live mode'

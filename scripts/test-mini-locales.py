@@ -72,8 +72,8 @@ async def main():
             await page.screenshot(path=str(ROOT/f'artifacts/login-intro-review/mini-packs-web-{width}.png'),full_page=True)
             assert await page.evaluate('document.documentElement.scrollWidth<=innerWidth'), await page.evaluate('()=>[...document.querySelectorAll("body *")].filter(n=>n.getBoundingClientRect().right>innerWidth+1).map(n=>({tag:n.tagName,id:n.id,cls:n.className,right:n.getBoundingClientRect().right})).slice(0,16)')
             await page.locator('#mini-pack-grid button').nth(1).click()
-            await page.locator('#mini-phone').fill('9876543210')
-            await page.locator('#mini-pack-grid button').nth(1).click()
+            await page.locator('#checkout-phone').fill('9876543210')
+            await page.locator('#checkout-phone-continue').click()
             await page.wait_for_url('**/offline-checkout/')
             assert len(orders)==1 and orders[0]['pack']=='web-200'
             assert not errors,errors
