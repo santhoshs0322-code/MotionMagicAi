@@ -229,6 +229,25 @@ class WebTests(TestCase):
         self.assertContains(result,'name="enforce_paymethod" value="upi"')
         self.assertContains(result,'Cards &amp; other methods')
 
+    def test_all_six_domestic_packs_use_standard_hosted_checkout_fields(self):
+        self.login()
+        for credits, amount in ((80,4900),(200,9900),(2500,149900),(5000,279900),(10000,549900),(20000,1099900)):
+            with self.subTest(credits=credits):
+                pack,_=WebCreditPack.objects.update_or_create(slug=f"web-{credits}", defaults=dict(
+                    title=f"{credits} credits",credits=credits,amount_paise=amount,enabled=True))
+                order=web_payments.create_order(self.account,dict(pack=pack.pk,phone='9876543210',request_key=f'domestic-checkout-{credits}'))
+                fields=web_payments.checkout_fields(order)
+                self.assertEqual(fields['amount'],web_payments.money(amount))
+                self.assertEqual(fields['udf2'],pack.pk)
+                self.assertNotIn('transactionCurrency',fields)
+                self.assertNotIn('api_version',fields)
+                self.assertEqual(fields['hash'],web_payments.request_hash(fields))
+                page=self.browser.get(f'/app/payments/{order.pk}/checkout/')
+                self.assertEqual(page.status_code,200)
+                self.assertNotContains(page,'name="transactionCurrency"')
+                self.assertContains(page,'name="enforce_paymethod" value="upi"')
+        self.assertFalse(Ledger.objects.filter(account=self.account,kind='purchase').exists())
+
     def test_live_payment_id_can_match_a_sandbox_id_without_mixing_wallets(self):
         with override_settings(PAYU_MODE='test'):
             sandbox=self.order('sandbox-request-1')

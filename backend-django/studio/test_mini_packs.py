@@ -54,3 +54,12 @@ class MiniPackTests(TestCase):
         self.assertEqual((second.amount_paise, second.credits), (9900, 200))
         with self.assertRaises(Problem): web_payments.create_order(self.account, {**data, 'amount_paise':1})
         self.assertFalse(Ledger.objects.filter(account=self.account, kind='purchase').exists())
+
+    @override_settings(PAYU_ENABLED=True, WEB_PACK_PRICES={80:4900,200:9900,2500:0})
+    def test_mini_only_sync_preserves_main_pack_prices(self):
+        main=WebCreditPack.objects.create(slug='web-2500',title='Existing Creator',credits=2500,amount_paise=159900,enabled=True)
+        call_command('sync_web_packs',mini_only=True,stdout=io.StringIO())
+        main.refresh_from_db()
+        self.assertEqual((main.amount_paise,main.enabled,main.title),(159900,True,'Existing Creator'))
+        self.assertEqual(WebCreditPack.objects.get(pk='web-80').amount_paise,4900)
+        self.assertEqual(WebCreditPack.objects.get(pk='web-200').amount_paise,9900)

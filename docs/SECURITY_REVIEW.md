@@ -15,7 +15,7 @@ This update keeps security checks in the existing request/payment flow. It adds 
 | Uploads | Image uploads respect the configured image-input limit (10 MiB by default); videos are limited to 200 MiB and audio to 32 MiB. Signed uploads bind exact size, MIME and the user's key. Generated-output limits are unchanged. |
 | Owner forms | Reject non-owner writes before parsing large admin forms. Owner login uses the small request-body limit. Normal authorized artwork uploads remain supported. |
 | Google notifications | Verify sender and package, handle one-time purchase/refund notifications, and mark a notification complete only after successful processing. Failed verification remains retryable. Credit changes remain transactionally idempotent. |
-| PayU | Explicit INR checkout currency and rejection of contradictory verified currency metadata. No USD checkout activation. |
+| PayU | Standard domestic checkout with INR amounts; rejects contradictory verified currency metadata. Multi-currency request fields are omitted for domestic merchant compatibility. No USD checkout activation. |
 | Deployment | Additional secret/backup exclusions, restricted container capabilities, no privilege escalation, and bounded log rotation. No new memory limits or monitoring services. |
 
 ## Rate limits

@@ -121,7 +121,9 @@ def checkout_fields(order):
         raise Problem("Checkout expired or already completed. Return to your credit packs.", 409)
     fields = dict(key=settings.PAYU_KEY, txnid=order.pk.hex, amount=money(order.amount_paise),
         productinfo=productinfo(order), firstname=order.firstname, email=order.email,
-        phone=order.phone, transactionCurrency="INR", udf1=str(order.account_id), udf2=order.pack_id, udf3=order.mode, udf4="", udf5="",
+        # Domestic hosted checkout uses the merchant's INR currency. Sending the
+        # multi-currency field here can reject an otherwise valid payment request.
+        phone=order.phone, udf1=str(order.account_id), udf2=order.pack_id, udf3=order.mode, udf4="", udf5="",
         surl=origin()+"/app/payments/payu/return/", furl=origin()+"/app/payments/payu/return/")
     fields["hash"] = request_hash(fields)
     return fields

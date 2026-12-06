@@ -44,9 +44,10 @@ class WebCurrencySecurityTests(TestCase):
         self.pack = WebCreditPack.objects.create(slug='web-200',title='Image Plus',credits=200,amount_paise=9900,enabled=True)
         self.order = web_payments.create_order(self.account,dict(pack='web-200',phone='9876543210',request_key='currency-security'))
 
-    def test_checkout_pins_inr_even_after_merchant_multicurrency_activation(self):
+    def test_domestic_checkout_does_not_request_multicurrency_api(self):
         fields = web_payments.checkout_fields(self.order)
-        self.assertEqual((fields['transactionCurrency'],fields['amount']),('INR','99.00'))
+        self.assertNotIn('transactionCurrency', fields)
+        self.assertEqual(fields['amount'], '99.00')
 
     def test_contradictory_currency_metadata_never_grants_credits(self):
         result = dict(txnid=self.order.pk.hex,status='success',unmappedstatus='captured',mihpayid='123456789',amt='99.00',
