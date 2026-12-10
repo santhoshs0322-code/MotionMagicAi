@@ -133,6 +133,14 @@ internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit
                 }
             }
         }
+        item {
+            TextButton(onRetry, enabled = !state.loading && !state.busy,
+                modifier = Modifier.padding(horizontal = 16.dp).testTag("restore-purchases")) {
+                Icon(Icons.Rounded.Restore, null, Modifier.size(17.dp))
+                Spacer(Modifier.width(7.dp))
+                Text(tr("Restore purchases"))
+            }
+        }
         item { CreditTrustStrip() }
         item {
             Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

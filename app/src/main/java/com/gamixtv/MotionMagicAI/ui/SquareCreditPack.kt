@@ -44,7 +44,7 @@ internal fun SquareCreditPack(sku: String, amount: Long, state: CreditPacksState
             shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, accent.copy(alpha = if(popular) .9f else .5f))) {
             Column(Modifier.fillMaxWidth()
                 .background(Brush.linearGradient(listOf(accent.copy(alpha = .15f), Color.Transparent)))
-                .padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                .padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(if(popular) "Most popular" else "One-time purchase"),
                         Modifier.weight(1f).then(if(popular) Modifier.testTag("popular-$sku") else Modifier),
@@ -52,17 +52,17 @@ internal fun SquareCreditPack(sku: String, amount: Long, state: CreditPacksState
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(tr(title), Modifier.weight(1f), color = colors.text, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold)
-                    CreditCoinArtwork(accent, Modifier.size(58.dp, 34.dp))
+                    CreditCoinArtwork(accent, Modifier.size(48.dp, 28.dp))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     BasicText(count, style = MaterialTheme.typography.headlineLarge.copy(color = colors.text, fontWeight = FontWeight.Bold),
-                        maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 22.sp, maxFontSize = 32.sp))
+                        maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 20.sp, maxFontSize = 28.sp))
                     Text(tr("AI credits"), color = colors.muted, fontSize = 11.sp, lineHeight = 14.sp)
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(tr("Credits never expire"), color = colors.muted, fontSize = 11.sp, lineHeight = 14.sp)
                     Button(buy, enabled = state.ready && !state.busy && price != null && state.products.any { it.first == sku },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("buy-$sku")
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("buy-$sku")
                             .semantics { contentDescription = buyDescription },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF18182A))) {

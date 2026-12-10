@@ -1,4 +1,4 @@
-"""Install the Google Play completion retry fix without changing UI or settings."""
+"""Install Play recovery diagnostics and compact credit cards, preserving custom UI and settings."""
 import argparse
 import ast
 from datetime import datetime, timezone
@@ -23,7 +23,9 @@ def patch(source, remote):
         source = source.replace('from datetime import datetime\n','from datetime import datetime\nimport logging\n',1)
     if 'log = logging.getLogger(__name__)' not in source:
         source = source.replace('\ndef cipher():','\nlog = logging.getLogger(__name__)\n\ndef cipher():',1)
-    for name in ('play_request','verify_purchase','reconcile_purchase'):
+    if 'from google.auth.exceptions import GoogleAuthError' not in source:
+        source = source.replace('from cryptography.fernet import Fernet', 'from cryptography.fernet import Fernet, InvalidToken\nfrom google.auth.exceptions import GoogleAuthError\nfrom requests.exceptions import RequestException', 1)
+    for name in ('cipher','play_request','verify_purchase','reconcile_purchase'):
         source = replace_function(source,remote,name)
     ast.parse(source)
     return source
@@ -43,9 +45,21 @@ def main():
         shutil.copy2(target,backup)
         target.write_bytes(data)
         print('Backup:',backup)
-    print('Play completion retry fix installed. Credits remain server-verified and idempotent.')
+    for path in ('backend-django/studio/management/commands/check_play_billing.py',
+                 'backend-django/studio/static/motion_web/square-packs.css'):
+        destination = root/path
+        contents = subprocess.check_output(['git','show','origin/dev:'+path],cwd=root)
+        if destination.exists() and destination.read_bytes()!=contents:
+            backup = Path.home()/'MotionMagicAi-deploy-backups'/('play-cards-'+datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S-%f'))/path
+            backup.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(destination,backup)
+            print('Backup:',backup)
+        destination.parent.mkdir(parents=True,exist_ok=True)
+        destination.write_bytes(contents)
+    print('Play recovery and compact cards installed. No environment values changed.')
     if args.deploy:
         subprocess.run(['docker','compose','-f','compose.aws.yaml','up','-d','--no-deps','--build','api'],cwd=root/'backend-django',check=True)
+        subprocess.run(['docker','compose','-f','compose.aws.yaml','exec','-T','api','python','manage.py','check_play_billing','--check-google'],cwd=root/'backend-django',check=True)
 
 
 if __name__=='__main__':

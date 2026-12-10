@@ -330,17 +330,35 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    private val verifyingPlayPurchases = mutableSetOf<Triple<String, String, String>>()
+
     private fun verifyPlayPurchase(productId: String, token: String) {
+        val account = activeAccountId ?: return
+        val attempt = Triple(account, productId, token)
+        if(!verifyingPlayPurchases.add(attempt)) return
         viewModelScope.launch {
             try {
-                val account = checkNotNull(activeAccountId) { "Sign in to verify this purchase." }
                 val session = cloud.session()
                 require(session.user.id == account && activeAccountId == account) { "Your account changed. Sign in again." }
                 require(productId in PlayBilling.recoverableCreditPacks) { "This credit pack is unavailable." }
-                cloud.request("POST", "/billing/verify", session, JSONObject().put("sku", productId).put("purchase_token", token))
-                if(activeAccountId == account) message("Credits added to your wallet.")
-                if(activeAccountId == account) refreshBilling(recoverPurchases = false, force = true)
-            } catch (e: Exception) { message(e.message ?: "Google Play payment completed. Tap Restore purchases after reconnecting.") }
+                val result = cloud.request("POST", "/billing/verify", session, JSONObject().put("sku", productId).put("purchase_token", token))
+                if(activeAccountId == account) {
+                    billingError = null
+                    message(if(result.optJSONObject("purchase")?.optString("state") == "granted")
+                        "Purchase verified. Your wallet is up to date." else "This purchase is not credited. Contact support for help.")
+                    refreshBilling(recoverPurchases = false, force = true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if(activeAccountId == account) {
+                    billingError = "Purchase verification could not finish. Tap Restore purchases to retry. If you were charged, do not buy again."
+                    message(billingError!!)
+                    refreshWallet(force = true)
+                }
+            } finally {
+                verifyingPlayPurchases.remove(attempt)
+            }
         }
     }
 

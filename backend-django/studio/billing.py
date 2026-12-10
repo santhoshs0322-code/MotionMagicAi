@@ -1,7 +1,9 @@
 from datetime import datetime
 import logging
 from urllib.parse import quote
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
+from google.auth.exceptions import GoogleAuthError
+from requests.exceptions import RequestException
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
@@ -17,19 +19,35 @@ RETIRED_CREDIT_SKUS = frozenset(("motion_topup_500", "motion_credits_500_k7p4"))
 log = logging.getLogger(__name__)
 
 def cipher():
-    return Fernet(settings.BILLING_ENCRYPTION_KEY.encode())
+    try:
+        return Fernet(settings.BILLING_ENCRYPTION_KEY.encode())
+    except (ValueError, TypeError, AttributeError):
+        log.error("play_configuration_error component=billing_encryption_key")
+        raise Problem("Purchase verification is unavailable. Please contact support; do not pay again.", 503) from None
 
 def play_request(sku, token, consume=False):
     if not settings.PLAY_ENABLED:
         raise Problem("Purchases are not enabled.", 503)
-    credentials = service_account.Credentials.from_service_account_file(settings.PLAY_CREDENTIALS_FILE, scopes=["https://www.googleapis.com/auth/androidpublisher"])
+    try:
+        credentials = service_account.Credentials.from_service_account_file(settings.PLAY_CREDENTIALS_FILE, scopes=["https://www.googleapis.com/auth/androidpublisher"])
+    except (OSError, ValueError, GoogleAuthError):
+        log.error("play_configuration_error component=service_account")
+        raise Problem("Purchase verification is unavailable. Please contact support; do not pay again.", 503) from None
     url = "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/" + quote(settings.PLAY_PACKAGE, safe="") + "/purchases/products/" + quote(sku, safe="") + "/tokens/" + quote(token, safe="")
-    with AuthorizedSession(credentials) as session:
-        response = session.post(url + ":consume", timeout=15, allow_redirects=False) if consume else session.get(url, timeout=15, allow_redirects=False)
-        if response.status_code != 200 and not (consume and response.status_code == 204):
-            log.warning("play_api_request_failed operation=%s http_status=%s", "consume" if consume else "verify", response.status_code)
-            raise Problem("Google Play could not verify this purchase. Retry later.", 503)
-        return {} if consume else response.json()
+    try:
+        with AuthorizedSession(credentials) as session:
+            response = session.post(url + ":consume", timeout=15, allow_redirects=False) if consume else session.get(url, timeout=15, allow_redirects=False)
+            if response.status_code != 200 and not (consume and response.status_code == 204):
+                log.warning("play_api_request_failed operation=%s http_status=%s", "consume" if consume else "verify", response.status_code)
+                raise Problem("Google Play could not verify this purchase. Restore purchases later; do not pay again.", 503)
+            receipt = {} if consume else response.json()
+            if not isinstance(receipt, dict):
+                raise ValueError("Invalid receipt")
+            return receipt
+    except (GoogleAuthError, RequestException, ValueError) as exc:
+        log.warning("play_transport_failed operation=%s error_type=%s", "consume" if consume else "verify", type(exc).__name__)
+        raise Problem("Google Play verification is pending. Restore purchases later; do not pay again.", 503) from None
+
 
 def play_subscription_request(token):
     """Read the current subscription state using Play's v2 endpoint."""
@@ -202,7 +220,11 @@ def verify_purchase(account, sku, token):
     return purchase
 
 def reconcile_purchase(purchase):
-    token = cipher().decrypt(purchase.token_encrypted.encode()).decode()
+    try:
+        token = cipher().decrypt(purchase.token_encrypted.encode()).decode()
+    except (InvalidToken, UnicodeError):
+        log.error("play_configuration_error component=saved_purchase_key purchase_id=%s", purchase.pk)
+        raise Problem("Purchase recovery is unavailable. Please contact support; do not pay again.", 503) from None
     receipt = play_request(purchase.product_id, token)
     state = receipt.get("purchaseState")
     if state == 1:

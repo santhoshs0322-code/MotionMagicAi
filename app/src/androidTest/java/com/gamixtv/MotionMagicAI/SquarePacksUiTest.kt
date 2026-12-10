@@ -41,6 +41,18 @@ class SquarePacksUiTest {
         ui.onNodeWithTag("popular-${PlayBilling.PACK_10000}").assertIsDisplayed()
     }
 
+    @Test fun restorePurchasesRetriesWithoutOpeningANewPurchase() {
+        var retries = 0
+        var purchases = 0
+        ui.setContent { MotionTheme(ThemeMode.DARK) {
+            CreditPacksContent(CreditPacksState(300,products,emptyList(),ready=true),
+                { purchases++ }, { retries++ }, {})
+        } }
+        ui.onNodeWithTag("restore-purchases").performScrollTo().performClick()
+        assertEquals(1,retries)
+        assertEquals(0,purchases)
+    }
+
     @Test fun enlargedTranslatedCardKeepsPriceAndPurchaseAccessible() {
         ui.setContent {
             val density = LocalDensity.current.density
