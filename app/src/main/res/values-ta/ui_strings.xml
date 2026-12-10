@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ui_30a4dfe14259" formatted="false">இயக்கத்தில்.</string>
+    <string name="ui_71267218489f" formatted="false">படங்கள், வீடியோக்கள், கதைகளை உருவாக்குங்கள்.</string>
+    <string name="ui_e3f3fa3233d1" formatted="false">முதல் முறை சேரும்போது 300 வரவேற்பு கிரெடிட்கள்</string>
+    <string name="ui_b5f64aac226f" formatted="false">தொடர்வதன் மூலம் இவற்றை ஏற்கிறீர்கள்:</string>
+    <string name="ui_6201111b83a0" formatted="false">மற்றும்</string>
     <string name="ui_3a78695388b3" formatted="false">முகப்பு</string>
     <string name="ui_4759498ac2a7" formatted="false">உருவாக்கு</string>
     <string name="ui_56b564b75c7f" formatted="false">வார்ப்புருக்கள்</string>
@@ -160,7 +165,6 @@
     <string name="ui_07548c2c6511" formatted="false">பெரிதாக்கு</string>
     <string name="ui_87bf5830b619" formatted="false">உங்கள் எண்ணங்கள்.</string>
     <string name="ui_160ac7ef578c" formatted="false">மாயமாக மாறும்.</string>
-    <string name="ui_30a4dfe14259" formatted="false">இயக்கத்தில்.</string>
     <string name="ui_8f37ffa5d7c2" formatted="false">மேலும் கிரெடிட்கள்.</string>
     <string name="ui_834ae63cf573" formatted="false">மேலும் வாய்ப்புகள்.</string>
     <string name="ui_1870c3e09f4c" formatted="false">உங்கள் அடுத்த எண்ணம்.</string>

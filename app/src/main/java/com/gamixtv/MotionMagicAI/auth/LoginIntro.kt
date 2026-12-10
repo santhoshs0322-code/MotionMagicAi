@@ -43,7 +43,7 @@ import com.gamixtv.MotionMagicAI.ui.StudioColors
 internal fun LoginIntro(modifier: Modifier = Modifier, asset: String = "showcase-video.mp4",
     poster: String = "studio-intro-poster.webp", label: String? = "APP INTRO",
     tag: String = "login-intro", controlName: String = "intro", active: Boolean = true,
-    controlAlignment: Alignment = Alignment.BottomEnd, showControls: Boolean = true, forceAutoplay: Boolean = false) {
+    controlAlignment: Alignment = Alignment.BottomEnd, showControls: Boolean = true, forceAutoplay: Boolean = false, cinematic: Boolean = false) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var foreground by remember { mutableStateOf(lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
@@ -87,20 +87,22 @@ internal fun LoginIntro(modifier: Modifier = Modifier, asset: String = "showcase
     LaunchedEffect(active, visible, foreground, paused, manual, automatic, failed, forceAutoplay) {
         player.playWhenReady = active && visible && foreground && !paused && !failed && (automatic || manual || forceAutoplay)
     }
-    Surface(modifier.fillMaxWidth().aspectRatio(16f/9f).testTag(tag)
+    Surface(modifier.fillMaxWidth().then(if(cinematic) Modifier else Modifier.aspectRatio(16f/9f)).testTag(tag)
         .onGloballyPositioned { coordinates ->
             val bounds = coordinates.boundsInWindow()
             val height = context.resources.displayMetrics.heightPixels.toFloat()
             visible = bounds.height > 0 && (minOf(bounds.bottom,height)-maxOf(bounds.top,0f)) > bounds.height*.2f
-        }, shape = RoundedCornerShape(20.dp), color = Color(0xFF080B19), border = BorderStroke(1.dp, StudioColors.border)) {
+        }, shape = if(cinematic) androidx.compose.ui.graphics.RectangleShape else RoundedCornerShape(20.dp),
+        color = Color(0xFF080B19), border = if(cinematic) null else BorderStroke(1.dp, StudioColors.border)) {
         Box {
             AndroidView(factory = { viewContext ->
                 (LayoutInflater.from(viewContext).inflate(R.layout.login_intro_player, null, false) as PlayerView).apply {
+                    resizeMode = if(cinematic) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                     this.player = player
                     setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                 }
             }, update = { it.player = player }, modifier = Modifier.fillMaxSize())
-            if(!rendered || failed) StudioArtwork(poster, Modifier.fillMaxSize(), ContentScale.Fit)
+            if(!rendered || failed) StudioArtwork(poster, Modifier.fillMaxSize(), if(cinematic) ContentScale.Crop else ContentScale.Fit)
             if(label != null) Text(label, Modifier.align(Alignment.TopStart).padding(10.dp).background(Color(0xCC080B19), RoundedCornerShape(7.dp)).padding(horizontal = 8.dp, vertical = 5.dp),
                 color = Color.White, fontSize = 9.sp)
             if(showControls) FilledTonalButton(onClick = { manual = true; paused = playing }, enabled = !failed,

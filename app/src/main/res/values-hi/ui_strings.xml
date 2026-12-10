@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ui_30a4dfe14259" formatted="false">अब साकार।</string>
+    <string name="ui_71267218489f" formatted="false">तस्वीरें, वीडियो और कहानियाँ बनाएँ।</string>
+    <string name="ui_e3f3fa3233d1" formatted="false">पहली बार जुड़ने पर 300 वेलकम क्रेडिट</string>
+    <string name="ui_b5f64aac226f" formatted="false">जारी रखकर, आप हमारी इन नीतियों से सहमत हैं:</string>
+    <string name="ui_6201111b83a0" formatted="false">और</string>
     <string name="ui_3a78695388b3" formatted="false">होम</string>
     <string name="ui_4759498ac2a7" formatted="false">बनाएँ</string>
     <string name="ui_56b564b75c7f" formatted="false">टेम्पलेट</string>
@@ -160,7 +165,6 @@
     <string name="ui_07548c2c6511" formatted="false">बड़ा करें</string>
     <string name="ui_87bf5830b619" formatted="false">आपके विचार।</string>
     <string name="ui_160ac7ef578c" formatted="false">जादुई अंदाज़ में।</string>
-    <string name="ui_30a4dfe14259" formatted="false">अब साकार।</string>
     <string name="ui_8f37ffa5d7c2" formatted="false">ज़्यादा क्रेडिट।</string>
     <string name="ui_834ae63cf573" formatted="false">ज़्यादा संभावनाएँ।</string>
     <string name="ui_1870c3e09f4c" formatted="false">आपका अगला विचार।</string>

@@ -1,6 +1,7 @@
 package com.gamixtv.MotionMagicAI
 
 import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -31,7 +32,7 @@ class LoginLayoutUiTest {
         ui.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.waitForIdleSync()
-        val bitmap = checkNotNull(instrumentation.uiAutomation.takeScreenshot())
+        val bitmap = ui.onNodeWithTag("login-screen").captureToImage().asAndroidBitmap()
         File(instrumentation.targetContext.filesDir, name).outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }
@@ -53,12 +54,15 @@ class LoginLayoutUiTest {
         for(mode in listOf(ThemeMode.DARK, ThemeMode.LIGHT)) {
             ui.runOnIdle { theme.value = mode }
             ui.onNodeWithTag("login-brand").performScrollTo().assertIsDisplayed()
-            assertCentered("login-brand")
+            val brand = ui.onNodeWithTag("login-brand").fetchSemanticsNode().boundsInRoot
+            val language = ui.onNodeWithTag("login-language").fetchSemanticsNode().boundsInRoot
+            org.junit.Assert.assertTrue("Language stays beside the brand", brand.right <= language.left + 2f)
             assertCentered("login-heading")
             ui.onNodeWithTag("google-sign-in").performScrollTo().assertIsDisplayed().assertIsEnabled()
             assertCentered("google-sign-in")
-            ui.onNodeWithText("Welcome to your studio").assertIsDisplayed()
-            screenshot("login-${mode.name.lowercase()}.png")
+            ui.onNodeWithTag("login-welcome-credits").performScrollTo().assertIsDisplayed()
+            ui.onNodeWithTag("login-intro-toggle").assertDoesNotExist()
+            screenshot("cinematic-login-${mode.name.lowercase()}.png")
         }
         ui.onNodeWithTag("google-sign-in").performClick()
         assertEquals(1, clicks)

@@ -70,79 +70,10 @@ internal fun LoginScreen(state: AuthUiState, signIn: (Activity) -> Unit, retry: 
         state.messageIsError -> colors.error
         else -> colors.primary
     }
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(colors.background, colors.background, colors.field)))
-        .semantics { testTag = "login-screen" }) {
-        MagicLoginBackdrop(Modifier.fillMaxSize())
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-            .heightIn(min = maxHeight).padding(horizontal = 24.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Row(Modifier.semantics { testTag = "login-brand" }, verticalAlignment = Alignment.CenterVertically) {
-                    MagicLogo(Modifier.size(32.dp))
-                    Spacer(Modifier.width(10.dp))
-                    Text(buildAnnotatedString { append("MotionMagic "); withStyle(SpanStyle(color = colors.primary)) { append("AI") } }, color = colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-            LanguageButton()
-            Spacer(Modifier.height(22.dp))
-            LoginIntro(Modifier.fillMaxWidth())
-            Spacer(Modifier.height(20.dp))
-            Text(tr("Your ideas,\nmade magical."), Modifier.fillMaxWidth().semantics { testTag = "login-heading" },
-                color = colors.text, style = MaterialTheme.typography.displaySmall, fontSize = 29.sp, lineHeight = 35.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(10.dp))
-            Text(tr("Sign in to create, save and share your next AI masterpiece."), Modifier.fillMaxWidth(), color = colors.muted,
-                fontSize = 14.sp, lineHeight = 22.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(24.dp))
-            Card(Modifier.fillMaxWidth().semantics { testTag = "login-card" }, shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = colors.surface),
-                border = androidx.compose.foundation.BorderStroke(1.dp, colors.border)) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                        Surface(color = colors.selected, shape = RoundedCornerShape(12.dp)) {
-                            Icon(Icons.Rounded.Lock, null, Modifier.padding(10.dp).size(20.dp), tint = colors.primary)
-                        }
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(tr("Welcome to your studio"), Modifier.fillMaxWidth(), color = colors.text, fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp, lineHeight = 24.sp, textAlign = TextAlign.Center)
-                            Text(tr("Sign in securely with Google"), Modifier.fillMaxWidth(), color = colors.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-                        }
-                    if (state.busy) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.primary, trackColor = colors.border)
-                        Text(when(state.status) {
-                            AuthStatus.SIGNING_IN -> "Opening Google sign-in…"
-                            AuthStatus.VERIFYING -> "Signing you in…"
-                            else -> "Please wait…"
-                        }, Modifier.fillMaxWidth(), color = colors.muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-                    }
-                    Surface(onClick = { context.activity()?.let(signIn) }, enabled = !state.busy && state.configured,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).semantics { testTag = "google-sign-in" }, shape = RoundedCornerShape(16.dp), color = Color(0xFFF9F8FC),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE7E2EF))) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                            Surface(shape = CircleShape, color = Color(0xFFF0EAFF)) { Text("G", Modifier.padding(horizontal = 8.dp, vertical = 4.dp), color = Color(0xFF5D26CD), fontWeight = FontWeight.ExtraBold, fontSize = 18.sp) }
-                            Spacer(Modifier.width(11.dp)); Text(tr("Continue with Google"), Modifier.weight(1f, fill = false), color = Color(0xFF201B29), fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center)
-                        }
-                    }
-                    if(notice != null) Surface(Modifier.fillMaxWidth().semantics { testTag = "login-notice"; liveRegion = LiveRegionMode.Polite },
-                        shape = RoundedCornerShape(14.dp), color = noticeColor.copy(alpha = .08f)) {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(notice, Modifier.fillMaxWidth().semantics { testTag = "login-message" }, color = noticeColor,
-                                fontSize = 12.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
-                            if(message != null) TextButton(onClick = dismiss) { Text(tr("Dismiss"), color = noticeColor) }
-                        }
-                    }
-                    if (!state.busy && state.status != AuthStatus.GUEST) TextButton(onClick = retry) { Text(tr("Try again"), color = colors.primary) }
-                }
-            }
-            Spacer(Modifier.height(18.dp))
-            Text("Private by design. Your account keeps creations and credits secure.", Modifier.fillMaxWidth(),
-                color = colors.muted, fontSize = 10.sp, lineHeight = 16.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(6.dp))
-            Text("By continuing, you agree to use media you have permission to upload.", Modifier.fillMaxWidth().semantics { testTag = "login-footer" },
-                color = colors.muted, fontSize = 10.sp, lineHeight = 16.sp, textAlign = TextAlign.Center)
-        }
-        }
-    }
+    CinematicLoginContent(state, notice, noticeColor,
+        signIn = { context.activity()?.let(signIn) }, dismiss = dismiss, retry = retry,
+        support = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://gamixtv.in/contact.html"))) } })
 }
 
 @Composable

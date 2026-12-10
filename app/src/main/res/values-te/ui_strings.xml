@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ui_30a4dfe14259" formatted="false">చలనంలో.</string>
+    <string name="ui_71267218489f" formatted="false">చిత్రాలు, వీడియోలు, కథలు సృష్టించండి.</string>
+    <string name="ui_e3f3fa3233d1" formatted="false">మొదటిసారి చేరినప్పుడు 300 స్వాగత క్రెడిట్‌లు</string>
+    <string name="ui_b5f64aac226f" formatted="false">కొనసాగించడం ద్వారా మీరు వీటిని అంగీకరిస్తున్నారు:</string>
+    <string name="ui_6201111b83a0" formatted="false">మరియు</string>
     <string name="ui_3a78695388b3" formatted="false">హోమ్</string>
     <string name="ui_4759498ac2a7" formatted="false">సృష్టించండి</string>
     <string name="ui_56b564b75c7f" formatted="false">టెంప్లేట్‌లు</string>
@@ -160,7 +165,6 @@
     <string name="ui_07548c2c6511" formatted="false">విస్తరించండి</string>
     <string name="ui_87bf5830b619" formatted="false">మీ ఆలోచనలు.</string>
     <string name="ui_160ac7ef578c" formatted="false">మాయగా మారతాయి.</string>
-    <string name="ui_30a4dfe14259" formatted="false">చలనంలో.</string>
     <string name="ui_8f37ffa5d7c2" formatted="false">మరిన్ని క్రెడిట్‌లు.</string>
     <string name="ui_834ae63cf573" formatted="false">మరిన్ని అవకాశాలు.</string>
     <string name="ui_1870c3e09f4c" formatted="false">మీ తదుపరి ఆలోచన.</string>

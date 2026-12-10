@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="ui_30a4dfe14259" formatted="false">In motion.</string>
+    <string name="ui_71267218489f" formatted="false">Create images, videos and stories.</string>
+    <string name="ui_e3f3fa3233d1" formatted="false">300 one-time welcome credits</string>
+    <string name="ui_b5f64aac226f" formatted="false">By continuing, you agree to our</string>
+    <string name="ui_6201111b83a0" formatted="false">and</string>
     <string name="ui_3a78695388b3" formatted="false">Home</string>
     <string name="ui_4759498ac2a7" formatted="false">Create</string>
     <string name="ui_56b564b75c7f" formatted="false">Templates</string>
@@ -160,7 +165,6 @@
     <string name="ui_07548c2c6511" formatted="false">Expand</string>
     <string name="ui_87bf5830b619" formatted="false">Your ideas.</string>
     <string name="ui_160ac7ef578c" formatted="false">Made magical.</string>
-    <string name="ui_30a4dfe14259" formatted="false">In motion.</string>
     <string name="ui_8f37ffa5d7c2" formatted="false">More credits.</string>
     <string name="ui_834ae63cf573" formatted="false">More possibilities.</string>
     <string name="ui_1870c3e09f4c" formatted="false">Your next idea.</string>
