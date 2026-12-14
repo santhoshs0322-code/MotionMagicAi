@@ -326,10 +326,7 @@
         state.packs=catalog.packs;$('packs').replaceChildren();
         window.MotionMiniPacks?.render(catalog.packs,pack=>buyPack(pack));
         if(new URLSearchParams(location.search).get('mini')==='1'&&!state.miniOpened){state.miniOpened=true;document.querySelector('[data-explore-mini]')?.click();}
-        state.sandboxPack=catalog.enabled&&catalog.test?catalog.sandbox_pack||null:null;
-        $('sandbox-checkout').classList.toggle('hidden',!state.sandboxPack);
-        $('sandbox-pay').disabled=!state.sandboxPack||state.paymentBusy;
-        $('payment-mode').textContent=!catalog.enabled?'Credit pack prices are shown below. Web checkout is temporarily unavailable.':catalog.test?'PayU test mode: no real charges and no spendable credits are granted.':'One-time web purchases via PayU. No subscription.';
+        $('payment-mode').textContent=!catalog.enabled?'Credit pack prices are shown below. Web checkout is temporarily unavailable.':catalog.test?'Razorpay test mode. No live credits are added.':'One-time web purchases via Razorpay. No subscription.';
         document.querySelector('.phone-panel').classList.add('hidden');
         document.querySelector('.payment-explanation').classList.toggle('hidden',!catalog.enabled);
         $('phone').disabled=!catalog.enabled;
@@ -361,7 +358,7 @@
       const dialog=document.createElement('dialog');dialog.id='checkout-phone-dialog';dialog.className='checkout-phone-dialog';dialog.setAttribute('aria-labelledby','checkout-phone-title');
       const header=text('div','','checkout-phone-header'),intro=text('div','');
       intro.append(text('span','SECURE CHECKOUT','eyebrow'));
-      const heading=text('h2','Continue to PayU');heading.id='checkout-phone-title';intro.append(heading);
+      const heading=text('h2','Continue to Razorpay');heading.id='checkout-phone-title';intro.append(heading);
       const close=button(String.fromCharCode(215),()=>clearCheckoutPhone(),'checkout-phone-close');close.setAttribute('aria-label','Close checkout');close.id='checkout-phone-close';header.append(intro,close);
       const summary=text('div','','checkout-phone-summary');summary.id='checkout-phone-summary';summary.setAttribute('data-user-content','');
       const form=document.createElement('form');form.noValidate=true;
@@ -369,7 +366,7 @@
       const input=document.createElement('input');input.id='checkout-phone';input.type='tel';input.inputMode='tel';input.autocomplete='tel';input.maxLength=16;input.required=true;input.setAttribute('aria-describedby','checkout-phone-help checkout-phone-error');
       const help=text('p','Enter the phone number to use for this checkout.','muted');help.id='checkout-phone-help';
       const error=text('p','','error');error.id='checkout-phone-error';error.setAttribute('role','alert');
-      const actions=text('div','','checkout-phone-actions'),proceed=button('Continue to PayU',null,'primary'),cancel=button('Cancel',()=>clearCheckoutPhone(),'quiet');proceed.type='submit';proceed.id='checkout-phone-continue';cancel.id='checkout-phone-cancel';actions.append(proceed,cancel);
+      const actions=text('div','','checkout-phone-actions'),proceed=button('Continue to Razorpay',null,'primary'),cancel=button('Cancel',()=>clearCheckoutPhone(),'quiet');proceed.type='submit';proceed.id='checkout-phone-continue';cancel.id='checkout-phone-cancel';actions.append(proceed,cancel);
       form.append(label,input,help,error,actions);dialog.append(header,summary,form);document.body.append(dialog);
       checkoutPhone={dialog,input,summary,error,proceed,pack:null,run:0,controller:null};
       dialog.addEventListener('cancel',event=>{event.preventDefault();clearCheckoutPhone();});
@@ -383,20 +380,22 @@
         $('phone').value=phone;error.textContent='';proceed.disabled=true;input.disabled=true;proceed.textContent='Opening checkout...';
         try{const ok=await submitPack(pack,phone,controller.signal);if(run===ui.run&&epoch===state.epoch&&ok)dialog.close();}
         catch(failure){if(run===ui.run&&epoch===state.epoch&&failure.name!=='AbortError')error.textContent=failure.message;}
-        finally{if(run===ui.run){ui.controller=null;proceed.disabled=false;input.disabled=false;proceed.textContent='Continue to PayU';}}
+        finally{if(run===ui.run){ui.controller=null;proceed.disabled=false;input.disabled=false;proceed.textContent='Continue to Razorpay';}}
       };
     }
-    const ui=checkoutPhone;ui.run++;ui.pack=pack;ui.controller=null;ui.error.textContent='';ui.input.removeAttribute('aria-invalid');ui.input.disabled=false;ui.proceed.disabled=false;ui.proceed.textContent='Continue to PayU';ui.input.value=$('phone').value;
+    const ui=checkoutPhone;ui.run++;ui.pack=pack;ui.controller=null;ui.error.textContent='';ui.input.removeAttribute('aria-invalid');ui.input.disabled=false;ui.proceed.disabled=false;ui.proceed.textContent='Continue to Razorpay';ui.input.value=$('phone').value;
     ui.summary.replaceChildren(text('strong',new Intl.NumberFormat().format(pack.credits)+' credits'),text('span',money(pack.amount_paise,pack.currency||'INR')));
     if(!ui.dialog.open)ui.dialog.showModal();ui.input.focus();
     window.MotionI18n?.refresh();
   }
-  async function submitPack(pack,phone,signal){if(!pack||state.paymentBusy)return false;if(!/^\+?[0-9]{10,15}$/.test(phone)){$('payment-error').textContent='Enter your phone number for PayU checkout.';$('phone').focus();return;}state.paymentBusy=true;$('payment-error').textContent='';$('sandbox-pay').disabled=true;for(const node of $('packs').querySelectorAll('button'))node.disabled=true;
-    try{let saved;try{saved=JSON.parse(savedStore.getItem('motion-web-purchase:'+state.user.id)||'null');}catch(_){}if(!saved||saved.pack!==pack.id||saved.phone!==phone)saved={pack:pack.id,phone,request_key:crypto.randomUUID()};savedStore.setItem('motion-web-purchase:'+state.user.id,JSON.stringify(saved));const data=await api('/app/payments/',{method:'POST',body:JSON.stringify(saved),signal});if(data.order.checkout_url)location.assign(data.order.checkout_url);else{savedStore.removeItem('motion-web-purchase:'+state.user.id);await checkOrder(data.order.id);}return true;}
+  let razorpayScriptPromise=null;
+  function loadRazorpay(){if(window.Razorpay)return Promise.resolve();if(!razorpayScriptPromise)razorpayScriptPromise=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://checkout.razorpay.com/v1/checkout.js';script.async=true;script.onload=()=>resolve();script.onerror=()=>{razorpayScriptPromise=null;reject(Error('Razorpay checkout could not load. Check your connection and retry.'));};document.head.append(script);});return razorpayScriptPromise;}
+  async function submitPack(pack,phone,signal){if(!pack||state.paymentBusy)return false;if(!/^\+?[0-9]{10,15}$/.test(phone)){$('payment-error').textContent='Enter your phone number for Razorpay checkout.';$('phone').focus();return;}state.paymentBusy=true;$('payment-error').textContent='';let opened=false;for(const node of $('packs').querySelectorAll('button'))node.disabled=true;
+    try{let saved;try{saved=JSON.parse(savedStore.getItem('motion-web-purchase:'+state.user.id)||'null');}catch(_){}if(!saved||saved.pack!==pack.id||saved.phone!==phone)saved={pack:pack.id,phone,request_key:crypto.randomUUID()};savedStore.setItem('motion-web-purchase:'+state.user.id,JSON.stringify(saved));const data=await api('/app/payments/',{method:'POST',body:JSON.stringify(saved),signal});await loadRazorpay();const checkout=new window.Razorpay({...data.checkout,handler:async response=>{try{const verified=await api('/app/payments/'+encodeURIComponent(data.order.id)+'/confirm/',{method:'POST',body:JSON.stringify(response)});if(verified.order.state==='paid'){savedStore.removeItem('motion-web-purchase:'+state.user.id);toast(verified.order.test?'Razorpay test payment verified. No live credits were added.':'Payment verified. Your shared credit balance is updated.');await refreshWallet();if(state.page==='credits')await loadPacks();}}catch(error){$('payment-error').textContent=error.message+' You can use Check status under Your web purchases.';}} ,modal:{ondismiss:()=>{state.paymentBusy=false;for(const node of $('packs').querySelectorAll('button'))node.disabled=node.dataset.packAvailable!=='true';checkOrder(data.order.id);}}});checkout.open();opened=true;return true;}
     catch(error){if(error.name!=='AbortError')$('payment-error').textContent=error.message;throw error;}
     finally{state.paymentBusy=false;$('sandbox-pay').disabled=!state.sandboxPack;for(const node of $('packs').querySelectorAll('button'))node.disabled=node.dataset.packAvailable!=='true';}
   }
-  function renderOrders(orders){$('orders').replaceChildren();for(const order of orders){const row=text('div','','order'),info=text('div','');info.append(text('strong',new Intl.NumberFormat().format(order.credits)+' credits'),text('p',money(order.amount_paise)+' · '+order.state+(order.test?' · test':'')));row.append(info,button('Check status',()=>checkOrder(order.id)));$('orders').append(row);}if(!orders.length)$('orders').append(text('p','Your verified web payments will appear here.','muted'));}
+  function renderOrders(orders){$('orders').replaceChildren();for(const order of orders){const row=text('div','','order'),info=text('div','');info.append(text('strong',new Intl.NumberFormat().format(order.credits)+' credits'),text('p',money(order.amount_paise)+' · '+order.state+(order.provider==='razorpay'&&order.test?' · test':'')));row.append(info);if(order.provider==='razorpay'&&order.state==='pending')row.append(button('Check status',()=>checkOrder(order.id)));$('orders').append(row);}if(!orders.length)$('orders').append(text('p','Your verified web payments will appear here.','muted'));}
   async function checkOrder(id){try{const data=await api('/app/payments/'+encodeURIComponent(id)+'/verify/',{method:'POST',body:'{}'});if(data.order.state==='paid'){savedStore.removeItem('motion-web-purchase:'+state.user.id);toast(data.order.test?'Test payment verified. No live credits were added.':'Payment verified. Your shared credit balance is updated.');await refreshWallet();}else {if(data.order.expired||['failed','refunded'].includes(data.order.state))savedStore.removeItem('motion-web-purchase:'+state.user.id);toast(data.order.expired&&data.order.state==='pending'?'Checkout expired. Choose a pack again to start a new checkout.':'Payment status: '+data.order.state+'. Pending payments remain recoverable.');}if(state.page==='credits')await loadPacks();}catch(error){$('payment-error').textContent=error.message;}}
   document.querySelectorAll('[data-page]').forEach(node=>node.onclick=()=>showPage(node.dataset.page));
   document.querySelectorAll('[data-mode]').forEach(node=>node.onclick=()=>setMode(node.dataset.mode));

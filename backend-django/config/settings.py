@@ -132,10 +132,12 @@ if WEB_PUBLIC_URL:
     if WEB_PUBLIC_URL not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(WEB_PUBLIC_URL)
 WEB_SESSION_COOKIE = "motion_web_session"
-PAYU_ENABLED = flag("PAYU_ENABLED")
-PAYU_MODE = env("PAYU_MODE", "test")
-PAYU_KEY, PAYU_SALT = env("PAYU_KEY"), env("PAYU_SALT")
-PAYU_ALLOW_LIVE = flag("PAYU_ALLOW_LIVE")
+RAZORPAY_ENABLED = flag("RAZORPAY_ENABLED")
+RAZORPAY_MODE = env("RAZORPAY_MODE", "test")
+RAZORPAY_KEY_ID = env("RAZORPAY_KEY_ID")
+RAZORPAY_KEY_SECRET = env("RAZORPAY_KEY_SECRET")
+RAZORPAY_WEBHOOK_SECRET = env("RAZORPAY_WEBHOOK_SECRET")
+RAZORPAY_ALLOW_LIVE = flag("RAZORPAY_ALLOW_LIVE")
 WEB_PACK_PRICES = {credits: int(env(f"WEB_PACK_{credits}_PRICE_PAISE", "0")) for credits in (2500, 5000, 10000, 20000)}
 WEB_PACK_PRICES.update({80: int(env("WEB_PACK_80_PRICE_PAISE", "4900")), 200: int(env("WEB_PACK_200_PRICE_PAISE", "9900"))})
 ENABLE_MINI_PACKS = flag("ENABLE_MINI_PACKS", True)
@@ -143,12 +145,12 @@ TRUST_EDGE_COUNTRY = flag("TRUST_EDGE_COUNTRY")
 WEB_USD_PACK_PRICES = {n: int(env(f"WEB_PACK_{n}_PRICE_USD_CENTS", "0")) for n in (80, 200, 2500, 5000, 10000, 20000)}
 if any(v < 0 or v > 100_000_000 for v in WEB_USD_PACK_PRICES.values()):
     raise ImproperlyConfigured("Invalid USD credit-pack display price")
-if PAYU_MODE not in ("test", "live") or any(v < 0 or v > 100_000_000 for v in WEB_PACK_PRICES.values()):
+if RAZORPAY_MODE not in ("test", "live") or any(v < 0 or v > 100_000_000 for v in WEB_PACK_PRICES.values()):
     raise ImproperlyConfigured("Invalid MotionMagic web payment configuration")
-if any(c in PAYU_KEY + PAYU_SALT for c in "|\r\n\x00"):
-    raise ImproperlyConfigured("Invalid PayU credentials")
-if PAYU_ENABLED and (not PAYU_KEY or not PAYU_SALT or (PAYU_MODE == "live" and not PAYU_ALLOW_LIVE)):
-    raise ImproperlyConfigured("PayU needs its key/salt and explicit MOTION_AI_PAYU_ALLOW_LIVE=true for live payments")
+if any(c in RAZORPAY_KEY_ID + RAZORPAY_KEY_SECRET + RAZORPAY_WEBHOOK_SECRET for c in "\r\n\x00"):
+    raise ImproperlyConfigured("Invalid Razorpay credentials")
+if RAZORPAY_ENABLED and (not RAZORPAY_KEY_ID or not RAZORPAY_KEY_SECRET or not RAZORPAY_WEBHOOK_SECRET or (RAZORPAY_MODE == "live" and not RAZORPAY_ALLOW_LIVE)):
+    raise ImproperlyConfigured("Razorpay needs key ID, key secret, webhook secret and explicit live-payment enablement")
 AWS_REGION = env("AWS_REGION", "ap-south-1")
 S3_BUCKET = env("S3_BUCKET")
 AWS_ACCESS_KEY_ID = env("AWS_ACCESS_KEY_ID")

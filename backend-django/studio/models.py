@@ -410,6 +410,9 @@ class WebPayment(models.Model):
     account = models.ForeignKey(Account, on_delete=models.PROTECT)
     pack = models.ForeignKey(WebCreditPack, on_delete=models.PROTECT)
     request_key = models.CharField(max_length=80)
+    # Preserve the provider for old purchase history. Android billing is separate.
+    provider = models.CharField(max_length=12, default="legacy", choices=[("legacy", "Legacy gateway"), ("razorpay", "Razorpay")])
+    razorpay_order_id = models.CharField(max_length=64, null=True, blank=True)
     mode = models.CharField(max_length=4, choices=[("test", "Test"), ("live", "Live")])
     # Snapshot prices and credits; editing a pack never edits an existing order.
     amount_paise = models.PositiveIntegerField()
@@ -429,5 +432,6 @@ class WebPayment(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["account", "request_key"], name="web_payment_request_unique"),
                        models.UniqueConstraint(fields=["mode", "payment_id"], name="web_payment_identity_unique"),
+                       models.UniqueConstraint(fields=["razorpay_order_id"], condition=Q(razorpay_order_id__isnull=False), name="web_razorpay_order_unique"),
                        models.CheckConstraint(condition=Q(state__in=("pending", "failed", "paid", "refunded")), name="web_payment_valid_state")]
         indexes = [models.Index(fields=["account", "-created_at", "-id"], name="web_payment_user_idx")]

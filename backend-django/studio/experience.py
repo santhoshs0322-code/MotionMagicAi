@@ -73,5 +73,5 @@ def web_catalog(request):
         packs.append({'id': f'web-{credits}', 'title': title, 'credits': credits,
                       'amount_paise': amount, 'currency': info['currency'],
                       'mini': credits in dict(MINI_PACKS),
-                      'available': bool(not foreign and row and row.enabled and amount > 0 and settings.PAYU_ENABLED)})
+                      'available': bool(not foreign and row and row.enabled and amount > 0 and settings.RAZORPAY_ENABLED)})
     return info, packs

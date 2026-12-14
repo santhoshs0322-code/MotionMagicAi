@@ -45,17 +45,6 @@ services:
       - ./secrets/google-play.json:/run/secrets/google-play.json:ro
     restart: unless-stopped
 
-  payments:
-    <<: *runtime-security
-    profiles: ["web-payments"]
-    build: .
-    env_file: .env
-    command: ["python", "manage.py", "run_web_payments"]
-    depends_on:
-      setup:
-        condition: service_completed_successfully
-    restart: unless-stopped
-
   web:
     <<: *runtime-security
     cap_add: [NET_BIND_SERVICE]

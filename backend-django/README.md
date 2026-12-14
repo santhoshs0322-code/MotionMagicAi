@@ -60,4 +60,4 @@ See [API.md](API.md) for endpoints and [AWS_ARCHITECTURE.md](AWS_ARCHITECTURE.md
 
 ## Companion browser studio
 
-See [WEB_SETUP.md](WEB_SETUP.md) for Google web sign-in, shared Android/web accounts, separate PayU prices, S3 browser uploads and deployment. Native Google Play Billing and its callback remain unchanged.
+See [WEB_SETUP.md](WEB_SETUP.md) for Google web sign-in, shared Android/web accounts, separate Razorpay prices, S3 browser uploads and deployment. Native Google Play Billing and its callback remain unchanged.

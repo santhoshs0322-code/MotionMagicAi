@@ -28,7 +28,7 @@ def gate(request):
     browser_api = request.path.startswith(("/api/", "/auth/")) and settings.WEB_SESSION_COOKIE in request.COOKIES and not request.headers.get("Authorization", "").startswith("Bearer ")
     protected = request.path == "/" or request.path.startswith("/app/") or browser_api
     # Third-party payment callbacks must remain reachable without tester credentials.
-    if not settings.WEB_TEST_GATE_ENABLED or not protected or request.path.startswith("/app/payments/payu/"):
+    if not settings.WEB_TEST_GATE_ENABLED or not protected or request.path == "/app/payments/razorpay/webhook/":
         return None
     valid = False
     auth = request.headers.get("Authorization", "")

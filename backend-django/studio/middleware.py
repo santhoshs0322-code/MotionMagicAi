@@ -20,7 +20,7 @@ class ApiHeaders:
             # Send only our origin to Google; never send the page path or query.
             response["Referrer-Policy"] = "strict-origin-when-cross-origin"
             response["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
-            response["Content-Security-Policy"] = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://*.amazonaws.com https://lh3.googleusercontent.com https://*.googleusercontent.com; media-src 'self' blob: https://*.amazonaws.com; connect-src 'self' https://accounts.google.com https://*.amazonaws.com; frame-src https://accounts.google.com; form-action 'self' https://test.payu.in https://secure.payu.in https://api.payu.in; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+            response["Content-Security-Policy"] = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://*.amazonaws.com https://lh3.googleusercontent.com https://*.googleusercontent.com https://*.razorpay.com; media-src 'self' blob: https://*.amazonaws.com; connect-src 'self' https://accounts.google.com https://*.amazonaws.com https://api.razorpay.com; frame-src https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
         if request.path.startswith("/owner/"):
             response["Cache-Control"] = "no-store, private"
             response["X-Robots-Tag"] = "noindex, nofollow"

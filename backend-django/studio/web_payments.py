@@ -1,11 +1,8 @@
-"""PayU hosted checkout adapted from the existing backend-auth/payu.js contract.
-
-Only independently verified payments can change MotionMagic's shared credit wallet.
-"""
+"""Razorpay-only web checkout. Android billing is implemented separately."""
 import hashlib
+import hmac
+import json
 import re
-import secrets
-import time
 from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlsplit
@@ -19,66 +16,59 @@ from . import services
 from .errors import Problem
 from .models import CashEntry, WebCreditPack, WebPayment
 
-
-def origin():
-    value = settings.WEB_PUBLIC_URL or settings.CURRENT_SITE_URL
-    parsed = urlsplit(value)
-    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
-        raise Problem("Configure the HTTPS web payment origin.", 503)
-    return value.rstrip("/")
-
-
-def require_config(mode=None, sales=False):
-    if not settings.PAYU_KEY or not settings.PAYU_SALT:
-        raise Problem("Web payments are not enabled yet.", 503)
-    if sales and (not settings.WEB_ENABLED or not settings.PAYU_ENABLED):
-        raise Problem("Web payments are not enabled yet.", 503)
-    if sales and settings.PAYU_MODE == "live" and not settings.PAYU_ALLOW_LIVE:
-        raise Problem("Live PayU payments are not enabled.", 503)
-    if mode and mode != settings.PAYU_MODE:
-        raise Problem("This order belongs to a different payment environment.", 409)
-    if sales:
-        origin()
+API = "https://api.razorpay.com/v1"
 
 
 def money(paise):
-    return f"{Decimal(paise)/100:.2f}"
+    return f"{Decimal(paise) / 100:.2f}"
 
 
-def productinfo(order):
-    return "MotionMagic AI sandbox test" if order.pack_id=="web-sandbox-test" else f"MotionMagic AI {order.credits} credits"
+def require_config(sales=False):
+    if not (settings.RAZORPAY_KEY_ID and settings.RAZORPAY_KEY_SECRET):
+        raise Problem("Razorpay web checkout is not configured yet.", 503)
+    if sales and (not settings.WEB_ENABLED or not settings.RAZORPAY_ENABLED):
+        raise Problem("Web payments are not enabled yet.", 503)
+    if sales and settings.RAZORPAY_MODE == "live" and not settings.RAZORPAY_ALLOW_LIVE:
+        raise Problem("Live Razorpay payments are not enabled.", 503)
+    if sales:
+        value = settings.WEB_PUBLIC_URL or settings.CURRENT_SITE_URL
+        parsed = urlsplit(value)
+        if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+            raise Problem("Configure the HTTPS web payment origin.", 503)
 
 
-def paise(value):
-    if not re.fullmatch(r"[0-9]{1,10}(?:\.[0-9]{1,2})?", str(value)):
-        raise Problem("PayU returned an invalid amount.", 409)
-    return int(Decimal(str(value))*100)
-
-
-def sha512(parts):
-    return hashlib.sha512("|".join(str(value) for value in parts).encode()).hexdigest()
-
-
-def request_hash(fields):
-    return sha512([fields.get(k, "") for k in ("key", "txnid", "amount", "productinfo", "firstname", "email", "udf1", "udf2", "udf3", "udf4", "udf5")] + [""]*5 + [settings.PAYU_SALT])
-
-
-def response_hash(fields):
-    parts = [settings.PAYU_SALT, fields.get("status", "")] + [""]*5 + [fields.get(k, "") for k in ("udf5", "udf4", "udf3", "udf2", "udf1", "email", "firstname", "productinfo", "amount", "txnid", "key")]
-    extra = fields.get("additionalCharges", fields.get("additional_charges"))
-    return sha512(([extra] if extra is not None else []) + parts)
-
-
-def valid_callback(fields):
-    provided = fields.get("hash", "")
-    return fields.get("key") == settings.PAYU_KEY and not fields.get("splitInfo") and bool(re.fullmatch(r"[0-9a-fA-F]{128}", provided)) and secrets.compare_digest(provided.lower(), response_hash(fields))
+def _request(method, path, payload=None):
+    require_config()
+    try:
+        response = requests.request(method, API + path, json=payload, auth=(settings.RAZORPAY_KEY_ID, settings.RAZORPAY_KEY_SECRET), timeout=(3, 12), allow_redirects=False)
+        if response.status_code >= 400:
+            raise ValueError("gateway rejected request")
+        data = response.json()
+        if not isinstance(data, dict):
+            raise ValueError("invalid response")
+        return data
+    except Exception:
+        raise Problem("Razorpay is temporarily unavailable. No credits were added.", 503) from None
 
 
 def public(order):
-    return dict(id=str(order.pk), pack=order.pack_id, credits=order.credits, amount_paise=order.amount_paise,
-                currency="INR", state=order.state, test=order.mode=="test", refunded_paise=order.refunded_paise, created_at=order.created_at,
-                expired=order.expires_at<=timezone.now(),
-                checkout_url=f"/app/payments/{order.pk}/checkout/" if order.state=="pending" and order.expires_at>timezone.now() else None)
+    return dict(id=str(order.pk), provider=order.provider, pack=order.pack_id, credits=order.credits,
+        amount_paise=order.amount_paise, currency="INR", state=order.state,
+        test=order.mode == "test", refunded_paise=order.refunded_paise,
+        created_at=order.created_at, expired=order.expires_at <= timezone.now(),
+        checkout_url=None, razorpay_order_id=order.razorpay_order_id)
+
+
+def _create_gateway_order(row):
+    result = _request("POST", "/orders", {
+        "amount": row.amount_paise, "currency": "INR", "receipt": row.pk.hex,
+        "notes": {"motionmagic_payment_id": row.pk.hex, "account_id": row.account_id, "pack_id": row.pack_id},
+    })
+    gateway_id = result.get("id")
+    if not isinstance(gateway_id, str) or not re.fullmatch(r"order_[A-Za-z0-9]+", gateway_id) or result.get("amount") != row.amount_paise or result.get("currency") != "INR":
+        raise Problem("Razorpay returned an invalid order. Retry in a moment.", 503)
+    row.razorpay_order_id = gateway_id
+    row.save(update_fields=["razorpay_order_id"])
 
 
 def create_order(account, data):
@@ -88,155 +78,160 @@ def create_order(account, data):
     key, phone = data["request_key"], data["phone"]
     if not isinstance(key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{8,80}", key) or not isinstance(phone, str) or not re.fullmatch(r"\+?[0-9]{10,15}", phone):
         raise Problem("Enter a valid purchase request and phone number.")
-    previous = WebPayment.objects.filter(account=account, request_key=key).first()
-    if previous:
-        if previous.pack_id != data["pack"]:
-            raise Problem("Retry with the original pack and purchase request.", 409)
-        return previous
     pack = WebCreditPack.objects.filter(pk=data["pack"], enabled=True, amount_paise__gt=0).first()
-    if not pack:
+    if not pack or pack.pk == "web-sandbox-test":
         raise Problem("This web credit pack is not available.", 409)
-    if pack.pk=="web-sandbox-test" and settings.PAYU_MODE!="test":
-        raise Problem("The sandbox test product cannot be purchased in live mode.", 403)
-    name = (account.name.split()[0] if account.name.strip() else "Creator")[:60]
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", str(account.pk)) or any(c in name+account.email for c in "|\r\n\x00"):
-        raise Problem("Contact information is not valid for PayU.")
     try:
         with transaction.atomic():
             from .authentication import lock_active
             account = lock_active(account)
-            return WebPayment.objects.create(account=account, pack=pack, request_key=key, amount_paise=pack.amount_paise,
-                credits=pack.credits, mode=settings.PAYU_MODE, firstname=name, email=account.email, phone=phone,
-                expires_at=timezone.now()+timedelta(minutes=30))
+            row, created = WebPayment.objects.get_or_create(account=account, request_key=key, defaults={
+                "pack": pack, "provider": "razorpay", "amount_paise": pack.amount_paise,
+                "credits": pack.credits, "mode": settings.RAZORPAY_MODE,
+                "firstname": (account.name.split()[0] if account.name.strip() else "Creator")[:60],
+                "email": account.email, "phone": phone,
+                "expires_at": timezone.now() + timedelta(minutes=30),
+            })
+            row = WebPayment.objects.select_for_update().select_related("account", "pack").get(pk=row.pk)
+            if row.provider != "razorpay" or row.pack_id != pack.pk or row.phone != phone:
+                raise Problem("This purchase request is already linked to different checkout details. Start again.", 409)
+            if row.state != "pending" or row.expires_at <= timezone.now():
+                raise Problem("This checkout expired or is already complete. Start a new purchase.", 409)
+            if not row.razorpay_order_id:
+                _create_gateway_order(row)
+            return row
     except IntegrityError:
-        previous = WebPayment.objects.filter(account=account, request_key=key, pack=pack).first()
-        if previous:
-            return previous
-        raise Problem("Purchase request conflict. Retry the original request.", 409) from None
+        row = WebPayment.objects.filter(account=account, request_key=key).first()
+        if row and row.provider == "razorpay" and row.razorpay_order_id:
+            return row
+        raise Problem("Purchase request conflict. Retry with a new checkout.", 409) from None
 
 
-def checkout_fields(order):
-    require_config(order.mode, sales=True)
-    if order.state != "pending" or order.expires_at <= timezone.now():
+def checkout_options(order):
+    require_config(sales=True)
+    if order.provider != "razorpay" or not order.razorpay_order_id or order.state != "pending" or order.expires_at <= timezone.now():
         raise Problem("Checkout expired or already completed. Return to your credit packs.", 409)
-    fields = dict(key=settings.PAYU_KEY, txnid=order.pk.hex, amount=money(order.amount_paise),
-        productinfo=productinfo(order), firstname=order.firstname, email=order.email,
-        # Domestic hosted checkout uses the merchant's INR currency. Sending the
-        # multi-currency field here can reject an otherwise valid payment request.
-        phone=order.phone, udf1=str(order.account_id), udf2=order.pack_id, udf3=order.mode, udf4="", udf5="",
-        surl=origin()+"/app/payments/payu/return/", furl=origin()+"/app/payments/payu/return/")
-    fields["hash"] = request_hash(fields)
-    return fields
+    return {"key": settings.RAZORPAY_KEY_ID, "order_id": order.razorpay_order_id,
+        "amount": order.amount_paise, "currency": "INR", "name": "MotionMagic AI",
+        "description": f"{order.credits:,} AI credits", "prefill": {"name": order.firstname, "email": order.email, "contact": order.phone},
+        "theme": {"color": "#8428ef"}}
 
 
-def api(command, txnid):
-    url = "https://info.payu.in/merchant/postservice.php?form=2" if settings.PAYU_MODE=="live" else "https://test.payu.in/merchant/postservice.php?form=2"
-    data = dict(key=settings.PAYU_KEY, command=command, var1=txnid,
-                hash=sha512([settings.PAYU_KEY, command, txnid, settings.PAYU_SALT]))
-    try:
-        with requests.post(url, data=data, timeout=(3, 10), allow_redirects=False, stream=True) as response:
-            response.raise_for_status()
-            content = bytearray()
-            deadline = time.monotonic()+20
-            for chunk in response.iter_content(16384):
-                content.extend(chunk)
-                if len(content) > 512*1024 or time.monotonic()>deadline:
-                    raise ValueError("large")
-            import json
-            value = json.loads(content)
-            if not isinstance(value, dict):
-                raise ValueError("shape")
-            return value
-    except Exception:
-        raise Problem("PayU verification is temporarily unavailable. Your payment remains recoverable.", 503) from None
+def _captured_payment(order, payment_id):
+    if not isinstance(payment_id, str) or not re.fullmatch(r"pay_[A-Za-z0-9]+", payment_id):
+        raise Problem("Razorpay payment reference is invalid.", 400)
+    payment = _request("GET", "/payments/" + payment_id)
+    if (payment.get("id") != payment_id or payment.get("order_id") != order.razorpay_order_id
+        or payment.get("status") != "captured" or payment.get("amount") != order.amount_paise
+        or payment.get("currency") != "INR"):
+        raise Problem("Payment is not captured or does not match this order yet.", 409)
+    return payment
 
 
-def verified_refunds(order, payment_id):
-    result = api("getAllRefundsFromTxnIds", order.pk.hex)
-    if str(result.get("status")) != "1":
-        raise Problem("PayU refund verification is unavailable.", 503)
-    details = result.get("Refund Details")
-    if details is None:
-        if str(result.get("msg", "")).lower().startswith("no refunds found"):
-            return 0
-        raise Problem("PayU refund response is incomplete.", 503)
-    if not isinstance(details, dict) or set(details)-{payment_id} or not isinstance(details.get(payment_id), list):
-        raise Problem("PayU refund response does not match the order.", 409)
-    total, identifiers = 0, set()
-    for row in details[payment_id]:
-        if not isinstance(row, dict) or str(row.get("PayuID")) != payment_id:
-            raise Problem("PayU refund response is invalid.", 409)
-        identifier = str(row.get("RequestID", ""))
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", identifier) or identifier in identifiers:
-            raise Problem("PayU refund identifiers are invalid.", 409)
-        identifiers.add(identifier)
-        if str(row.get("Status", "")).lower() == "success":
-            total += paise(row.get("Amount"))
-    if total > order.amount_paise:
-        raise Problem("PayU refund exceeds the original payment.", 409)
-    return total
-
-
-def reconcile(order):
-    require_config(order.mode)
+def _grant_captured(order, payment):
+    payment_id = payment["id"]
     now = timezone.now()
-    if not WebPayment.objects.filter(pk=order.pk, check_after__lte=now).update(check_after=now+timedelta(seconds=30)):
-        return WebPayment.objects.get(pk=order.pk)
-    details = api("verify_payment", order.pk.hex).get("transaction_details")
-    result = details.get(order.pk.hex) if isinstance(details, dict) else None
-    if not isinstance(result, dict):
-        raise Problem("PayU verification did not return this transaction.", 503)
-    captured = result.get("status")=="success" and result.get("unmappedstatus")=="captured"
-    if not captured and not order.paid_at:
-        state = "failed" if result.get("status") in ("failure", "failed") else "pending"
-        WebPayment.objects.filter(pk=order.pk, paid_at__isnull=True).update(state=state, check_after=now+timedelta(minutes=5))
-        return WebPayment.objects.get(pk=order.pk)
-    payment_id = str(result.get("mihpayid", ""))
-    if not re.fullmatch(r"[0-9]{1,64}", payment_id) or result.get("txnid") != order.pk.hex or paise(result.get("amt", result.get("amount"))) != order.amount_paise:
-        raise Problem("Verified payment does not match this order.", 409)
-    expected = dict(udf1=str(order.account_id), udf2=order.pack_id, udf3=order.mode,
-                    productinfo=productinfo(order), email=order.email)
-    wrong_currency = any(result[key] != "INR" for key in ("currency", "transactionCurrency", "transaction_currency") if key in result)
-    if any(result.get(k) != value for k, value in expected.items()) or wrong_currency:
-        raise Problem("Verified payment account or product does not match.", 409)
-    refunded = verified_refunds(order, payment_id)
     with transaction.atomic():
-        wallet = services.wallet_for_update(order.account)
-        saved = WebPayment.objects.select_for_update().get(pk=order.pk)
+        saved = WebPayment.objects.select_for_update().select_related("account").get(pk=order.pk)
+        if saved.provider != "razorpay" or saved.razorpay_order_id != payment.get("order_id"):
+            raise Problem("Payment order does not match.", 409)
         if saved.payment_id and saved.payment_id != payment_id:
-            raise Problem("Payment identity changed.", 409)
-        if WebPayment.objects.filter(mode=saved.mode, payment_id=payment_id).exclude(pk=order.pk).exists():
+            raise Problem("A different payment is already attached to this order.", 409)
+        if WebPayment.objects.filter(mode=saved.mode, payment_id=payment_id).exclude(pk=saved.pk).exists():
             raise Problem("This payment has already been used.", 409)
-        if saved.paid_at is None and saved.mode=="live":
-            services.entry(wallet, "purchase", f"payu:{saved.pk}", balance_delta=saved.credits, topup_balance_delta=saved.credits)
-            CashEntry.objects.get_or_create(reference=f"payu:receipt:{saved.pk}", defaults=dict(account=saved.account,
-                occurred_at=now, kind="receipt", amount_paise=saved.amount_paise, note="PayU verified web credit purchase. Fees/taxes need statement reconciliation."))
-        if refunded > saved.refunded_paise:
-            revoked = (saved.credits*refunded+saved.amount_paise-1)//saved.amount_paise
-            if saved.mode=="live":
-                services.entry(wallet, "refund", f"payu-refund:{saved.pk}:{refunded}",
-                    balance_delta=-(revoked-saved.revoked_credits), topup_balance_delta=-(revoked-saved.revoked_credits))
-                CashEntry.objects.get_or_create(reference=f"payu:refund:{saved.pk}:{refunded}", defaults=dict(account=saved.account,
-                    occurred_at=now, kind="refund", amount_paise=refunded-saved.refunded_paise, note="PayU server-verified cumulative refund."))
-            saved.refunded_paise, saved.revoked_credits = refunded, revoked
+        wallet = services.wallet_for_update(saved.account)
+        if not saved.paid_at and saved.mode == "live":
+            services.entry(wallet, "purchase", f"razorpay:{saved.pk}", balance_delta=saved.credits, topup_balance_delta=saved.credits)
+            CashEntry.objects.get_or_create(reference=f"razorpay:receipt:{saved.pk}", defaults=dict(account=saved.account,
+                occurred_at=now, kind="receipt", amount_paise=saved.amount_paise, note="Razorpay verified web credit purchase; fees/taxes require statement reconciliation."))
         saved.payment_id = payment_id
         saved.paid_at = saved.paid_at or now
-        saved.state = "refunded" if saved.refunded_paise==saved.amount_paise else "paid"
-        saved.check_after = now+timedelta(hours=12)
-        saved.save()
+        saved.state = "paid"
+        saved.check_after = now + timedelta(days=3650)
+        saved.save(update_fields=["payment_id", "paid_at", "state", "check_after"])
         return saved
 
 
-def reconcile_recent(limit=5):
-    if not settings.PAYU_KEY or not settings.PAYU_SALT:
-        return
-    from django.db.models import Q
-    now = timezone.now()
-    rows = WebPayment.objects.filter(mode=settings.PAYU_MODE, check_after__lte=now).filter(
-        Q(paid_at__isnull=False, created_at__gte=now-timedelta(days=180)) |
-        Q(paid_at__isnull=True, created_at__gte=now-timedelta(days=7))).order_by("check_after", "id")[:limit]
-    for row in rows:
-        try:
-            reconcile(row)
-        except Problem:
-            continue
+def verify_checkout(account, identifier, data):
+    order = WebPayment.objects.filter(pk=identifier, account=account, provider="razorpay").first()
+    if not order:
+        raise Problem("Order not found.", 404)
+    if order.state == "paid":
+        return order
+    payment_id, returned_order_id, signature = (data.get("razorpay_payment_id"), data.get("razorpay_order_id"), data.get("razorpay_signature")) if isinstance(data, dict) else (None, None, None)
+    if returned_order_id != order.razorpay_order_id or not isinstance(signature, str):
+        raise Problem("Razorpay checkout response does not match this order.", 400)
+    expected = hmac.new(settings.RAZORPAY_KEY_SECRET.encode(), f"{order.razorpay_order_id}|{payment_id}".encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(signature, expected):
+        raise Problem("Razorpay payment signature could not be verified.", 400)
+    return _grant_captured(order, _captured_payment(order, payment_id))
+
+
+def reconcile(order):
+    if order.provider != "razorpay" or not order.razorpay_order_id:
+        return order
+    if order.state == "paid":
+        return order
+    result = _request("GET", "/orders/" + order.razorpay_order_id + "/payments")
+    payments = result.get("items", [])
+    if isinstance(payments, list):
+        for item in payments:
+            if isinstance(item, dict) and item.get("status") == "captured":
+                return _grant_captured(order, _captured_payment(order, item.get("id")))
+    WebPayment.objects.filter(pk=order.pk, state="pending").update(check_after=timezone.now() + timedelta(minutes=2))
+    return WebPayment.objects.get(pk=order.pk)
+
+
+def process_webhook(raw_body, signature):
+    secret = settings.RAZORPAY_WEBHOOK_SECRET
+    if not secret:
+        raise Problem("Razorpay webhook is not configured.", 503)
+    expected = hmac.new(secret.encode(), raw_body, hashlib.sha256).hexdigest()
+    if not signature or not hmac.compare_digest(signature, expected):
+        raise Problem("Invalid Razorpay webhook signature.", 400)
+    try:
+        event = json.loads(raw_body)
+    except (ValueError, TypeError):
+        raise Problem("Invalid Razorpay webhook payload.", 400) from None
+    kind = event.get("event")
+    if kind == "payment.captured":
+        payment = event.get("payload", {}).get("payment", {}).get("entity", {})
+        gateway_order_id = payment.get("order_id")
+        order = WebPayment.objects.filter(provider="razorpay", razorpay_order_id=gateway_order_id).first()
+        if not order:
+            return False
+        _grant_captured(order, _captured_payment(order, payment.get("id")))
+    elif kind == "payment.failed":
+        payment = event.get("payload", {}).get("payment", {}).get("entity", {})
+        WebPayment.objects.filter(provider="razorpay", razorpay_order_id=payment.get("order_id"), state="pending", paid_at__isnull=True).update(check_after=timezone.now() + timedelta(minutes=2))
+    elif kind == "refund.processed":
+        refund = event.get("payload", {}).get("refund", {}).get("entity", {})
+        refund_id = refund.get("id")
+        payment_id = refund.get("payment_id")
+        if not isinstance(refund_id, str) or not re.fullmatch(r"rfnd_[A-Za-z0-9]+", refund_id):
+            raise Problem("Razorpay refund reference is invalid.", 400)
+        verified = _request("GET", "/refunds/" + refund_id)
+        if verified.get("id") != refund_id or verified.get("payment_id") != payment_id or verified.get("status") not in ("processed", "speed_processed") or verified.get("currency") != "INR" or not isinstance(verified.get("amount"), int) or verified["amount"] <= 0:
+            raise Problem("Razorpay refund is not verified yet.", 503)
+        with transaction.atomic():
+            saved = WebPayment.objects.select_for_update().filter(provider="razorpay", payment_id=payment_id).first()
+            if not saved:
+                return True
+            if saved.mode != "live":
+                return True
+            reference = f"razorpay:refund:{refund_id}"
+            if CashEntry.objects.filter(reference=reference).exists():
+                return True
+            total = saved.refunded_paise + verified["amount"]
+            if total > saved.amount_paise:
+                raise Problem("Verified refunds exceed the original payment.", 409)
+            revoked = (saved.credits * total + saved.amount_paise - 1) // saved.amount_paise
+            if saved.mode == "live":
+                wallet = services.wallet_for_update(saved.account)
+                services.entry(wallet, "refund", reference, balance_delta=-(revoked - saved.revoked_credits), topup_balance_delta=-(revoked - saved.revoked_credits))
+                CashEntry.objects.create(reference=reference, account=saved.account, occurred_at=timezone.now(), kind="refund", amount_paise=verified["amount"], note="Razorpay verified refund.")
+            saved.refunded_paise = total
+            saved.revoked_credits = revoked
+            saved.state = "refunded" if total == saved.amount_paise else "paid"
+            saved.save(update_fields=["refunded_paise", "revoked_credits", "state"])
+    return True

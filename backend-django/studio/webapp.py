@@ -77,8 +77,8 @@ def pricing(request):
         amount = pack['amount_paise']
         offers.append(dict(credits=pack['credits'], display_credits=f"{pack['credits']:,}", title=pack['title'],
             amount=web_payments.money(amount) if amount else None, available=pack['available']))
-    return render(request, "web/pricing.html", dict(offers=offers, mini_offers=[p for p in catalog if p["mini"]], pricing_context=regional, currency_symbol="$" if regional["currency"]=="USD" else "\u20b9", test=settings.PAYU_MODE=="test", csrf=get_token(request),
-        enabled=settings.PAYU_ENABLED and regional["currency"]=="INR", welcome=settings.WELCOME_CREDITS,
+    return render(request, "web/pricing.html", dict(offers=offers, mini_offers=[p for p in catalog if p["mini"]], pricing_context=regional, currency_symbol="$" if regional["currency"]=="USD" else "\u20b9", test=settings.RAZORPAY_MODE=="test", csrf=get_token(request),
+        enabled=settings.RAZORPAY_ENABLED and regional["currency"]=="INR", welcome=settings.WELCOME_CREDITS,
         files={name.replace(".", "_").replace("-", "_"):
         f"/app/assets/{version(name)}/{name}" for name in FILES}))
 
@@ -102,12 +102,9 @@ class Packs(BrowserPrivate):
     def get(self, request):
         from .experience import web_catalog
         regional, packs = web_catalog(request._request)
-        enabled = settings.PAYU_ENABLED and regional['currency'] == 'INR'
-        sandbox = WebCreditPack.objects.filter(pk="web-sandbox-test", enabled=True).first() if enabled and settings.PAYU_MODE=="test" else None
-        return Response({"ok": True, "enabled": enabled, "trial": False, "test": settings.PAYU_MODE=="test",
-            "region": regional, "currency": regional['currency'],
-            "sandbox_pack": dict(id=sandbox.pk, title=sandbox.title, credits=sandbox.credits,
-                amount_paise=sandbox.amount_paise, currency="INR") if sandbox else None, "packs": packs})
+        enabled = settings.RAZORPAY_ENABLED and regional['currency'] == 'INR'
+        return Response({"ok": True, "enabled": enabled, "trial": False, "test": settings.RAZORPAY_MODE=="test",
+            "region": regional, "currency": regional['currency'], "packs": packs})
 
 
 class Orders(BrowserPrivate):
@@ -120,26 +117,16 @@ class Orders(BrowserPrivate):
         from .experience import context
         if context(request._request)['currency'] != 'INR':
             raise Problem("International checkout is awaiting merchant approval. No payment has been created.", 503)
-        return Response({"ok": True, "order": web_payments.public(web_payments.create_order(request.user, request.data))}, status=201)
+        order = web_payments.create_order(request.user, request.data)
+        return Response({"ok": True, "order": web_payments.public(order), "checkout": web_payments.checkout_options(order)}, status=201)
 
 
 class OrderStatus(BrowserPrivate):
     def post(self, request, identifier):
-        row = WebPayment.objects.filter(pk=identifier, account=request.user).first()
+        row = WebPayment.objects.filter(pk=identifier, account=request.user, provider="razorpay").first()
         if not row:
             raise Problem("Order not found.", 404)
         return Response({"ok": True, "order": web_payments.public(web_payments.reconcile(row))})
-
-
-class Checkout(BrowserPrivate):
-    def get(self, request, identifier):
-        row = WebPayment.objects.filter(pk=identifier, account=request.user).first()
-        if not row:
-            raise Problem("Order not found.", 404)
-        return render(request._request, "web/checkout.html", dict(fields=web_payments.checkout_fields(row),
-            order=row, amount=web_payments.money(row.amount_paise), test=row.mode=="test",
-            theme_js=f"/app/assets/{version('theme.js')}/theme.js",
-            target="https://secure.payu.in/_payment" if row.mode=="live" else "https://test.payu.in/_payment"))
 
 
 from rest_framework.views import APIView
@@ -147,61 +134,24 @@ from rest_framework.permissions import AllowAny
 from rest_framework.parsers import FormParser, JSONParser
 
 
-class GatewayReturn(APIView):
+class CheckoutConfirm(BrowserPrivate):
+    def post(self, request, identifier):
+        authentication.rate_limit("razorpay-confirm:" + str(request.user.pk), 20)
+        order = web_payments.verify_checkout(request.user, identifier, request.data)
+        return Response({"ok": True, "order": web_payments.public(order)})
+
+
+class RazorpayWebhook(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
     parser_classes = [FormParser, JSONParser]
 
     def post(self, request):
-        web_payments.require_config()
-        fields = request.data.dict() if hasattr(request.data, "dict") else request.data
-        if not isinstance(fields, dict) or any(not isinstance(v, str) for v in fields.values()) or not web_payments.valid_callback(fields):
-            raise Problem("PayU response could not be verified.", 400)
-        try:
-            identifier = uuid.UUID(fields.get("txnid", ""))
-        except ValueError:
-            raise Problem("Invalid payment reference.", 400) from None
-        row = WebPayment.objects.filter(pk=identifier).first()
-        if not row:
-            raise Problem("Order not found.", 404)
-        authentication.rate_limit("payu-callback:"+str(row.pk), 30)
-        webhook = request.path.endswith("/webhook/")
-        try:
-            row = web_payments.reconcile(row)
-        except Problem as exc:
-            # A browser return is navigation; the payment worker can finish
-            # verification later. Webhooks must retain retryable failures.
-            if webhook or exc.status_code != 503:
-                raise
-        if webhook:
-            if row.state=="pending":
-                raise Problem("Payment verification is pending. PayU may retry this notification.", 503)
-            return HttpResponse("OK", content_type="text/plain")
-        response = redirect("/app/?payment="+str(row.pk))
-        response.status_code = 303
-        return response
-
-
-class RefundNotice(GatewayReturn):
-    def post(self, request):
-        # Refund callbacks are hints, not proof. Fetch all refunds from PayU.
-        web_payments.require_config()
-        data = request.data
-        if data.get("key") != settings.PAYU_KEY:
-            raise Problem("Invalid refund notification.", 400)
-        try:
-            identifier = uuid.UUID(data.get("merchantTxnId", ""))
-        except (ValueError, TypeError, AttributeError):
-            raise Problem("Invalid payment reference.", 400) from None
-        row = WebPayment.objects.filter(pk=identifier).first()
-        if not row:
-            raise Problem("Order not found.", 404)
-        authentication.rate_limit("payu-refund:"+str(row.pk), 30)
-        # Use a short lease to coalesce retries, without waiting 12 hours for a refund.
-        from django.utils import timezone
-        from datetime import timedelta
-        WebPayment.objects.filter(pk=row.pk, check_after__gt=timezone.now()+timedelta(minutes=1)).update(check_after=timezone.now())
-        web_payments.reconcile(row)
+        if not settings.RAZORPAY_WEBHOOK_SECRET:
+            raise Problem("Razorpay webhook is not configured.", 503)
+        if len(request.body) > 256 * 1024:
+            raise Problem("Webhook payload is too large.", 413)
+        web_payments.process_webhook(request.body, request.headers.get("X-Razorpay-Signature", ""))
         return HttpResponse("OK", content_type="text/plain")
 
 

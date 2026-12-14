@@ -25,7 +25,7 @@ from .models import Account, Wallet, WebSession, WebUserProfile, WebUserDay
 
 def testing_config():
     return {"enabled": False, "welcome_credits": settings.WELCOME_CREDITS,
-            "purchases_enabled": settings.PAYU_ENABLED}
+            "purchases_enabled": settings.RAZORPAY_ENABLED}
 
 
 def record_activity(account, created=False, login=False):

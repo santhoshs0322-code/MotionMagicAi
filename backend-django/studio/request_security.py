@@ -126,7 +126,7 @@ class RequestSecurityMiddleware:
         if not settings.EDGE_RATE_LIMIT_ENABLED:
             return
         peer = rate_identity(request, require_forwarded=False)
-        callback = path == '/api/v1/billing/play-notifications' or path.startswith('/app/payments/payu/')
+        callback = path == '/api/v1/billing/play-notifications' or path == '/app/payments/razorpay/webhook/'
         authentication = path.startswith('/auth/') or path in ('/app/login/', '/app/account/restore/', '/owner/login/')
         scope = 'callback' if callback else 'auth' if authentication else 'request'
         limit = {'callback': settings.EDGE_CALLBACK_RATE, 'auth': settings.EDGE_AUTH_RATE, 'request': settings.EDGE_REQUEST_RATE}[scope]
