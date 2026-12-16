@@ -20,18 +20,18 @@ from .web_auth import BrowserAuthentication, BrowserPublic
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static" / "motion_web"
-FILES = frozenset(("app.js", "app.css", "logo.webp", "hero.webp", "long-story.webp", "font-regular.ttf", "font-bold.ttf",
-    "card-image.jpg", "card-photo.jpg", "card-text.jpg", "card-story.jpg", "theme.js"))
+FILES = frozenset(("app.js", "app.css", "website-studio.css", "logo.webp", "hero.webp", "long-story.webp", "font-regular.ttf", "font-bold.ttf",
+    "card-image.jpg", "card-photo.jpg", "card-text.jpg", "card-story.jpg", "theme.js",
+    *[f"brand-v3-{name}{suffix}.webp" for name in ("hero", "image", "photo", "text", "story", "long") for suffix in ("", "-small")],
+    *[f"home-v2-{name}{suffix}.webp" for name in ("hero", "image", "photo", "text", "story", "long") for suffix in ("", "-small")]))
 
 FILES = FILES | frozenset(("font-regular.woff2", "font-bold.woff2", "brand-v3-hero.webp", "brand-v3-hero-small.webp"))
 
 FILES = FILES | frozenset(("login-intro.css", "login-intro.js", "studio-intro.mp4", "studio-intro-poster.webp"))
+
 FILES = FILES | frozenset(("home-banner.css", "home-banner.js", "home-banner.mp4", "home-banner-poster.webp"))
 FILES = FILES | frozenset(("showcase-video.mp4", "creation-preview.css", "creation-preview.js"))
-
-FILES = FILES | frozenset(("mini-packs.css", "mini-packs.js", "language.css", "language.js", "locales.json"))
-
-FILES = FILES | frozenset(("responsive.css",))
+FILES = FILES | frozenset(("mini-packs.css", "mini-packs.js", "language.css", "language.js", "locales.json", "responsive.css"))
 
 FILES = FILES | frozenset(("square-packs.css",))
 
@@ -104,7 +104,8 @@ class Packs(BrowserPrivate):
         regional, packs = web_catalog(request._request)
         enabled = settings.RAZORPAY_ENABLED and regional['currency'] == 'INR'
         return Response({"ok": True, "enabled": enabled, "trial": False, "test": settings.RAZORPAY_MODE=="test",
-            "region": regional, "currency": regional['currency'], "packs": packs})
+            "region": regional, "currency": regional['currency'],
+            "packs": packs})
 
 
 class Orders(BrowserPrivate):
@@ -131,7 +132,7 @@ class OrderStatus(BrowserPrivate):
 
 from rest_framework.views import APIView
 from rest_framework.permissions import AllowAny
-from rest_framework.parsers import FormParser, JSONParser
+from rest_framework.parsers import JSONParser
 
 
 class CheckoutConfirm(BrowserPrivate):
@@ -144,7 +145,7 @@ class CheckoutConfirm(BrowserPrivate):
 class RazorpayWebhook(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
-    parser_classes = [FormParser, JSONParser]
+    parser_classes = [JSONParser]
 
     def post(self, request):
         if not settings.RAZORPAY_WEBHOOK_SECRET:

@@ -9,6 +9,8 @@ internal object UiStringKeys {
         "Create images, videos and stories." to R.string.ui_71267218489f,
         "300 one-time welcome credits" to R.string.ui_e3f3fa3233d1,
         "By continuing, you agree to our" to R.string.ui_b5f64aac226f,
+        "Welcome credits \u00b7 {count}" to R.string.ui_19ac243a6c98,
+        "Welcome credits for new accounts" to R.string.ui_7ae398690ec6,
         "and" to R.string.ui_6201111b83a0,
         "Home" to R.string.ui_3a78695388b3,
         "Create" to R.string.ui_4759498ac2a7,

@@ -1,10 +1,12 @@
 package com.gamixtv.MotionMagicAI.auth
 
-import android.app.Activity
 import com.gamixtv.MotionMagicAI.ui.tr
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -17,6 +19,8 @@ fun AuthAccountCard(auth: AuthViewModel = viewModel()) {
     val state by auth.state.collectAsState()
     val context = LocalContext.current
     var confirmSignOut by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var deletionText by remember { mutableStateOf("") }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(state.user?.name ?: "Your MotionMagic account", style = MaterialTheme.typography.titleMedium)
@@ -37,8 +41,11 @@ fun AuthAccountCard(auth: AuthViewModel = viewModel()) {
                 if (state.status == AuthStatus.OFFLINE)
                     OutlinedButton(onClick = auth::retryRestore) { Text("Retry verification") }
                 TextButton(onClick = { confirmSignOut = true }) { Text(tr("Sign out")) }
+                if(state.isSignedIn) TextButton(onClick = { deletionText = ""; confirmDelete = true }) {
+                    Text(tr("Delete account"), color = MaterialTheme.colorScheme.error)
+                }
             }
-            Text("Projects stay on this device. Your signed-in account is required to use MotionMagic.",
+            Text("Cloud creations and credits belong to your Google account. Device-only files stay on this device.",
                 style = MaterialTheme.typography.bodySmall)
             state.message?.let { message ->
                 Text(message, style = MaterialTheme.typography.bodyMedium)
@@ -47,9 +54,24 @@ fun AuthAccountCard(auth: AuthViewModel = viewModel()) {
         }
     }
     if (confirmSignOut) AlertDialog(onDismissRequest = { confirmSignOut = false }, title = { Text("Sign out?") },
-        text = { Text("Your local projects stay on this device. Other users of this workspace can still open them.") },
+        text = { Text("Your local projects stay on this device. Your account's projects are hidden when you sign out.") },
         confirmButton = { TextButton(onClick = { confirmSignOut = false; auth.signOut() }) { Text(tr("Sign out")) } },
         dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(tr("Cancel")) } })
+    if(confirmDelete) DeleteAccountDialog(deletionText, { deletionText = it },
+        { confirmDelete = false }, { confirmDelete = false; auth.deleteAccount() })
+}
+
+@Composable
+internal fun DeleteAccountDialog(value: String, change: (String) -> Unit, dismiss: () -> Unit, confirm: () -> Unit) {
+    AlertDialog(onDismissRequest = dismiss, title = { Text("Delete your account?") },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("You will be signed out on all devices. Your account is marked for deletion and access is blocked immediately.")
+            Text("Sign in with the same Google account within 30 days and choose Restore to recover your credits and projects. After 30 days, recovery needs support approval.")
+            Text("Queued creations are cancelled. Work already sent to an AI provider may still finish. Files already downloaded to your device remain there.")
+            OutlinedTextField(value, { change(it.take(6)) }, singleLine = true, label = { Text("Type DELETE to confirm") }, modifier = Modifier.fillMaxWidth())
+        } },
+        confirmButton = { TextButton(onClick = confirm, enabled = value == "DELETE") { Text(tr("Delete account")) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text("Keep account") } })
 }
 
 private fun Context.activity(): Activity? = when (this) {

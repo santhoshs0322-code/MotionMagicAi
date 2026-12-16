@@ -15,7 +15,7 @@ from rest_framework.response import Response
 from rest_framework.pagination import CursorPagination
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
-from . import authentication, services, storage, billing
+from . import authentication, services, storage, billing, account_lifecycle
 from .models import Account, Wallet, Ledger, Revocation, RefreshSession, Job, Asset, Product, Purchase, Subscription
 from .errors import Problem
 from .job_pagination import job_page
@@ -89,8 +89,10 @@ class SignIn(Public):
         try:
             with transaction.atomic():
                 account, created = Account.objects.get_or_create(google_sub=profile["sub"], defaults={"email": profile["email"], "name": str(profile.get("name", profile["email"]))[:200]})
-                if not account.is_active:
-                    raise Problem("Account is disabled.", 403)
+                account = Account.objects.select_for_update().get(pk=account.pk)
+                blocked = account_lifecycle.blocked_response(account, "android")
+                if blocked is not None:
+                    return blocked
                 account.email = profile["email"]
                 account.name = str(profile.get("name", profile["email"]))[:200]
                 picture = profile.get("picture", "")
@@ -117,6 +119,33 @@ class Refresh(Public):
         authentication.rate_limit("refresh:" + authentication.digest(presented), 5)
         account, refresh_token = authentication.rotate_refresh(presented)
         return ok(token=authentication.issue_token(account), refreshToken=refresh_token, user=authentication.account_public(account))
+
+
+class RestoreAccount(Public):
+    def post(self, request):
+        if not settings.AUTH_ENABLED:
+            raise Problem("Sign-in is not enabled.", 503)
+        data = body(request, ("restoreToken", "confirm"))
+        if data.get("confirm") is not True:
+            raise Problem("Confirm that you want to restore your account.")
+        token = data.get("restoreToken")
+        if not isinstance(token, str):
+            raise Problem("Sign in with Google again.", 401)
+        with transaction.atomic():
+            account = account_lifecycle.restore(token, "android")
+            refresh_token = authentication.issue_refresh(account)
+        return ok(token=authentication.issue_token(account), refreshToken=refresh_token, user=authentication.account_public(account))
+
+
+class DeleteAccount(Private):
+    def post(self, request):
+        if body(request, ("confirm",)).get("confirm") != "DELETE":
+            raise Problem("Confirm account deletion by sending DELETE.")
+        channel = "web" if isinstance(request.auth, dict) and "web_session" in request.auth else "android"
+        saved = account_lifecycle.request_deletion(request.user, channel)
+        response = ok(deleted_at=saved.deleted_at.isoformat(), recovery_deadline=account_lifecycle.deadline(saved).isoformat())
+        response.delete_cookie(settings.WEB_SESSION_COOKIE, path="/", samesite="Lax")
+        return response
 
 class RevokeRefresh(Public):
     def post(self, request):

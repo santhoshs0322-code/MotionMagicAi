@@ -81,7 +81,68 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
                     runCatching { backend.revoke(it.refreshToken) }
                     runCatching { backend.logout(it.token) }
                 }
-                mutable.value = AuthUiState(message = safeMessage(e), configured = config.isConfigured)
+                mutable.value = AuthUiState(message = safeMessage(e), configured = config.isConfigured,
+                    recovery = (e as? AuthException)?.recovery, accountDeleted = (e as? AuthException)?.failure == AuthFailure.ACCOUNT_DELETED)
+            }
+        }
+    }
+
+    fun cancelAccountRecovery() {
+        if(operation?.isActive == true) return
+        mutable.value = AuthUiState(configured = config.isConfigured,
+            message = "Your account remains marked for deletion.", messageIsError = false)
+        viewModelScope.launch { runCatching { credentials.clearCredentialState(ClearCredentialStateRequest()) } }
+    }
+
+    fun restoreDeletedAccount() {
+        val recovery = mutable.value.recovery ?: return
+        if(operation?.isActive == true) return
+        operation = viewModelScope.launch {
+            mutable.value = mutable.value.copy(busy = true, message = null)
+            var created: AuthSession? = null
+            try {
+                created = backend.restoreAccount(recovery.token)
+                ensureActive()
+                withContext(Dispatchers.IO) { store.write(created) }
+                ensureActive()
+                session = created
+                mutable.value = AuthUiState(AuthStatus.SIGNED_IN, created.user, configured = true)
+            } catch(e: CancellationException) { throw e }
+            catch(e: Exception) {
+                created?.let { runCatching { backend.revoke(it.refreshToken) }; runCatching { backend.logout(it.token) } }
+                val failure = (e as? AuthException)?.failure
+                mutable.value = AuthUiState(configured = config.isConfigured, message = safeMessage(e),
+                    accountDeleted = failure == AuthFailure.ACCOUNT_DELETED,
+                    recovery = recovery.takeIf { created == null && failure in setOf(AuthFailure.NETWORK, AuthFailure.SERVER, AuthFailure.RATE_LIMIT) })
+            }
+        }
+    }
+
+    fun deleteAccount() {
+        val previous = session ?: return
+        if(operation?.isActive == true) return
+        operation = viewModelScope.launch {
+            mutable.value = mutable.value.copy(busy = true, message = null)
+            var deleted = false
+            try {
+                val current = restorer.restore(previous)
+                session = current
+                backend.deleteAccount(current.token)
+                deleted = true
+                session = null
+                withContext(Dispatchers.IO) { store.clear() }
+                runCatching { credentials.clearCredentialState(ClearCredentialStateRequest()) }
+                mutable.value = AuthUiState(configured = config.isConfigured,
+                    message = "Account marked for deletion. Sign in within 30 days and choose Restore to recover it.", messageIsError = false)
+            } catch(e: CancellationException) { throw e }
+            catch(e: Exception) {
+                if(deleted || (e as? AuthException)?.failure == AuthFailure.UNAUTHORIZED) {
+                    session = null
+                    withContext(Dispatchers.IO) { runCatching { store.clear() } }
+                    mutable.value = AuthUiState(configured = config.isConfigured,
+                        message = if(deleted) "Your account is marked for deletion. Its saved sessions have been revoked."
+                            else "Your session ended. Sign in again to check your account status.", messageIsError = !deleted)
+                } else mutable.value = mutable.value.copy(busy = false, message = "Could not confirm deletion. Check your connection and try again.")
             }
         }
     }

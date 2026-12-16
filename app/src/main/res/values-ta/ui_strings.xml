@@ -4,6 +4,8 @@
     <string name="ui_71267218489f" formatted="false">படங்கள், வீடியோக்கள், கதைகளை உருவாக்குங்கள்.</string>
     <string name="ui_e3f3fa3233d1" formatted="false">முதல் முறை சேரும்போது 300 வரவேற்பு கிரெடிட்கள்</string>
     <string name="ui_b5f64aac226f" formatted="false">தொடர்வதன் மூலம் இவற்றை ஏற்கிறீர்கள்:</string>
+    <string name="ui_19ac243a6c98" formatted="false">{count} வரவேற்பு கிரெடிட்கள்</string>
+    <string name="ui_7ae398690ec6" formatted="false">புதிய கணக்குகளுக்கான வரவேற்பு கிரெடிட்கள்</string>
     <string name="ui_6201111b83a0" formatted="false">மற்றும்</string>
     <string name="ui_3a78695388b3" formatted="false">முகப்பு</string>
     <string name="ui_4759498ac2a7" formatted="false">உருவாக்கு</string>

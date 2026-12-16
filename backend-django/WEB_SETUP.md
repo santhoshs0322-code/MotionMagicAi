@@ -40,7 +40,7 @@ In Razorpay Dashboard → Account & Settings → Webhooks, add the HTTPS endpoin
 
 Checkout creates a Razorpay order on the server using the synchronized web pack price. The browser only receives the public key, order ID and amount. The server verifies the checkout HMAC and independently fetches the payment from Razorpay, checks its order, amount, INR currency and captured status, then credits the wallet once. The signed webhook provides recovery if the browser closes after paying. Test-mode checkouts never add spendable credits or live cash receipts. International checkout remains unavailable until separately approved and configured.
 
-Zero means unavailable, not free. Use your chosen integer INR paise amounts (INR 1499.00 would be 149900). Do not infer fal cost or profit from the retail price. `/app/pricing/` displays synchronized real prices before Google login. The INR 1 sandbox panel works independently of these four prices, so they may remain zero during payment testing.
+Web prices remain separate from Play prices and are configured in INR paise:
 
 MOTION_AI_WEB_PACK_2500_PRICE_PAISE=149900
 MOTION_AI_WEB_PACK_5000_PRICE_PAISE=279900
@@ -51,23 +51,19 @@ Zero means unavailable, not free. Mini pack prices use MOTION_AI_WEB_PACK_80_PRI
 
 ## Deploy on AWS
 
-```bash
 cd ~/MotionMagicAi
 git pull origin dev
 cd backend-django
 nano .env
-docker compose -f compose.aws.yaml --profile web-payments up -d --build
+docker compose -f compose.aws.yaml up -d --build
 docker compose -f compose.aws.yaml exec -T api python manage.py sync_web_packs
-```
-
-Compose setup applies existing migrations and synchronizes rates/packs. This change needs no new schema migration. The separate payments worker reconciles web orders without holding up the AI worker. Do not change Android Play products, package ID or subscription callback settings. The optional Android UI text correction to 300 welcome credits appears in the next Android build; web changes do not require rebuilding Android.
 
 Compose setup applies migration 0030_razorpay_web_checkout. The old gateway reconciliation worker is removed; Razorpay signed webhooks and the authenticated status-check endpoint reconcile purchases. Do not change Android Play products, package ID or subscription callback settings. No Android rebuild is needed for this web checkout change.
 
 Existing legacy payment rows are retained as historical records in the owner report. Resolve any pending legacy payment with its original provider before removing those old credentials. Never add Razorpay credentials to the Android app.
 ## Owner reports and verification
 
-This merges an exact-origin S3 CORS rule without making the bucket public. The server identity needs GetBucketCors/PutBucketCors permission. Files upload directly to S3 and downloads stream from owned signed URLs. Public static assets have fingerprinted URLs; private API/session responses are not cached.
+`/owner/visitors/` is owner-only and includes anonymous daily browser/page-view estimates, source/device/landing categories, active web accounts, new accounts, sign-ins, restored-session visits, web job outcomes and historical feedback. Signed cookies deduplicate browser/day counts, not people across devices. No raw IP, full referrer URL or raw user agent is stored. Set `MOTION_AI_WEB_VISITOR_TRACKING_ENABLED=false` to stop anonymous page counters. Keep the privacy notice consistent with analytics and account activity records.
 
 Run Django tests with `MOTION_AI_TESTING=true`. `scripts/test-web-ui.py` uses mocked Google, quotes, jobs, S3 and payment endpoints against a local TESTING server at port 8877; it does not perform purchases or AI generations. It checks normal login, account isolation, creation/recovery/cancellation, mobile/desktop themes, pricing and Razorpay checkout visibility.
 
@@ -79,9 +75,9 @@ Official references:
 
 Android and web share one soft-deletion lifecycle. Account → Delete account requires typing `DELETE`. The server sets `deleted_at`, blocks access, advances the token version, revokes Android refresh sessions and removes browser sessions. Queued generations are cancelled with their holds released; work already sent to a provider is reconciled normally. Purchased credits and saved projects stay attached to the same account.
 
-## Owner reports and verification
+A verified Google sign-in during the next 30 days returns a Restore confirmation instead of a session. Confirmation uses a signed, channel-bound, 10-minute challenge; web challenges are also bound to the browser's login nonce and require CSRF. At exactly 30 days recovery closes. The same Google subject is not silently registered again or given another welcome grant. A different Google account can register normally.
 
-`/owner/visitors/` is owner-only and includes anonymous daily browser/page-view estimates, source/device/landing categories, active web accounts, new accounts, sign-ins, restored-session visits, web job outcomes and historical feedback. Signed cookies deduplicate browser/day counts, not people across devices. No raw IP, full referrer URL or raw user agent is stored. Set `MOTION_AI_WEB_VISITOR_TRACKING_ENABLED=false` to stop anonymous page counters. Keep the privacy notice consistent with analytics and account activity records.
+Owner console → Users → Account recovery shows deletion/recovery dates and history. Enable **Allow recovery after 30 days**, enter a reason and save to permit late recovery for that account. This permission is audited, can be revoked, does not itself sign the user in, and resets after restoration. The user must verify Google and confirm Restore again. Ordinary users and other staff cannot change it.
 
 This is an access-blocking soft deletion, not physical erasure after 30 days: the records are retained to support the requested owner-approved late recovery and financial reconciliation. Downloaded device files remain on their devices. Support links use the existing GamixTV contact page.
 

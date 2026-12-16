@@ -65,7 +65,7 @@ class ThemeAndReferenceUiTest {
         assertEquals(Screen.STORY, destination)
         ui.onNodeWithTag("theme-toggle").assertIsDisplayed().performClick()
         ui.onNodeWithContentDescription("Switch to dark mode").assertIsDisplayed()
-        ui.onNodeWithText("1728", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("1,728", substring = true).assertIsDisplayed()
         screenshot("reference-home-light.png")
         ui.runOnIdle { repeat(4) { vm.toggleTheme() } }
         waitForSavedTheme(ThemeMode.LIGHT)

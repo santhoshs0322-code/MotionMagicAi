@@ -1,7 +1,6 @@
 package com.gamixtv.MotionMagicAI.ui
 
 import androidx.activity.compose.LocalActivity
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicText
@@ -18,8 +17,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
@@ -64,13 +63,15 @@ fun PlansScreen(vm: MotionViewModel) {
 
 private data class PackColors(val start: Color, val end: Color, val accent: Color, val buttonStart: Color, val buttonEnd: Color)
 private fun packColors(sku: String, dark: Boolean): PackColors {
-    val vivid = when(sku) {
-        PlayBilling.PACK_2500 -> PackColors(Color(0xFF6514AB), Color(0xFF1A104C), Color(0xFFED69FF), Color(0xFFD42AFF), Color(0xFF6809F4))
-        PlayBilling.PACK_5000 -> PackColors(Color(0xFF14366C), Color(0xFF10173D), Color(0xFF40D6FF), Color(0xFF08C4E9), Color(0xFF1551FF))
-        PlayBilling.PACK_10000 -> PackColors(Color(0xFF06564F), Color(0xFF062734), Color(0xFF42F3CA), Color(0xFF00D994), Color(0xFF008FAD))
-        else -> PackColors(Color(0xFF763E0D), Color(0xFF35102E), Color(0xFFFFCF43), Color(0xFFFFCB21), Color(0xFFF12B86))
+    val accent = when(sku) {
+        PlayBilling.PACK_2500 -> Color(0xFFB66AF2)
+        PlayBilling.PACK_5000 -> Color(0xFF559CFF)
+        PlayBilling.PACK_10000 -> Color(0xFFFFCD65)
+        else -> Color(0xFF9F8BFF)
     }
-    return if(dark) vivid else vivid.copy(start = lerp(Color.White, vivid.accent, .12f), end = lerp(Color.White, vivid.accent, .025f))
+    val start = if(dark) Color(0xFF11162A) else Color(0xFFFFFFFF)
+    val end = if(dark) Color(0xFF191F36) else Color(0xFFF1EDFA)
+    return PackColors(start, end, accent, Color(0xFFD688FF), Color(0xFFB66AF2))
 }
 
 @Composable
@@ -186,115 +187,65 @@ private fun CreditShopHeader(back: () -> Unit, account: () -> Unit) {
 
 @Composable
 private fun CreditStudioHero() {
-    val dark = StudioColors.dark
-    val config = LocalConfiguration.current
-    val tall = config.fontScale > 1.2f
-    Box(Modifier.fillMaxWidth().heightIn(min = if(tall) 280.dp else 210.dp).testTag("credit-shop-hero")) {
-        StudioArtwork("credits_hero.webp", Modifier.matchParentSize(), ContentScale.Crop)
-        if(!dark) Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xFFF6F2FF), Color(0xFFF6F2FF).copy(alpha = .8f), Color.Transparent))))
-        Column(Modifier.fillMaxWidth(if(tall) .57f else .49f).padding(start = 18.dp, top = 18.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("Fuel Your", color = if(dark) Color.White else Color(0xFF171027), fontSize = 29.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-            Text("Creativity", style = TextStyle(brush = Brush.horizontalGradient(listOf(Color(0xFFD933FF), Color(0xFF5EC7FF))),
-                fontSize = 30.sp, lineHeight = 35.sp, fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, letterSpacing = (-1.1).sp))
-            Text("Get credits to create stunning AI images and videos.", color = if(dark) Color(0xFFE6E3F5) else Color(0xFF4B3A65),
-                fontSize = 12.sp, lineHeight = 18.sp)
-            Spacer(Modifier.height(9.dp))
-            Text("Dream \u00b7 Create \u00b7 Explore", Modifier.background(Brush.horizontalGradient(listOf(Color(0xFF861DC6).copy(alpha = .7f), Color.Transparent)), RoundedCornerShape(5.dp)).padding(horizontal = 8.dp, vertical = 4.dp),
-                color = if(dark) Color.White else Color(0xFF4A0D77), fontFamily = FontFamily.Cursive, fontStyle = FontStyle.Italic, fontSize = 15.sp)
-        }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 6.dp).testTag("credit-shop-hero"), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Text("Create something great.", color = StudioColors.text, fontSize = 27.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold)
+        Text("Pick your credits. Make it yours.", color = StudioColors.muted, fontSize = 14.sp)
     }
 }
 
 @Composable
 private fun CreditBalanceBanner(balance: Long?, modifier: Modifier = Modifier) {
-    val count = balance?.let { "%,d".format(it) } ?: "\u2026"
-    Surface(modifier.shadow(14.dp, RoundedCornerShape(20.dp), ambientColor = Color(0xFF902FFF), spotColor = Color(0xFF902FFF)),
-        color = Color.Transparent, shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, Color(0xFFB179FF).copy(alpha = .65f))) {
-        Row(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF5420A1), Color(0xFF26247D))))
-            .padding(horizontal = 14.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Box(Modifier.size(45.dp).background(Brush.radialGradient(listOf(Color(0xFFB069F6), Color(0xFF5315AC))), CircleShape), contentAlignment = Alignment.Center) {
-                Crown(Modifier.size(28.dp))
-            }
-            Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text("Your Balance", color = Color(0xFFE0CFF8), fontSize = 11.sp)
-                Text(count, color = Color.White, fontSize = if(count.length > 8) 20.sp else 29.sp, lineHeight = 33.sp,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.testTag("pricing-credit-balance"))
-                Text("Credits available", color = Color(0xFFE0CFF8), fontSize = 9.sp)
-            }
-            Box(Modifier.width(1.dp).height(42.dp).background(Color.White.copy(alpha = .2f)))
-            Icon(Icons.Rounded.CardGiftcard, null, Modifier.size(25.dp), tint = Color(0xFFED4AFF))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("300 Welcome Credits", color = Color.White, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold)
-                Text("on your first sign-in", color = Color(0xFFDDD3FC), fontSize = 9.sp, lineHeight = 12.sp)
-            }
+    val colors = StudioColors
+    Surface(modifier, color = colors.surface, shape = PanelShape, border = BorderStroke(1.dp, colors.border)) {
+        Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFCD65), modifier = Modifier.size(32.dp))
+            BasicText(balance?.let { "%,d".format(it) } ?: "…", Modifier.weight(1f).testTag("pricing-credit-balance"),
+                style = MaterialTheme.typography.headlineMedium.copy(color = colors.text, fontWeight = FontWeight.Bold),
+                maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 30.sp))
+            Text(tr("Your balance"), color = colors.muted, fontSize = 13.sp)
         }
-    }
-}
-
-@Composable
-private fun Crown(modifier: Modifier) {
-    Canvas(modifier) {
-        val path = Path().apply {
-            moveTo(size.width*.15f,size.height*.75f); lineTo(size.width*.05f,size.height*.3f)
-            lineTo(size.width*.32f,size.height*.45f); lineTo(size.width*.5f,size.height*.1f)
-            lineTo(size.width*.68f,size.height*.45f); lineTo(size.width*.95f,size.height*.3f)
-            lineTo(size.width*.85f,size.height*.75f); close()
-        }
-        drawPath(path, Brush.verticalGradient(listOf(Color.White,Color(0xFFE0B2FF))))
-        drawLine(Color.White, Offset(size.width*.2f,size.height*.88f), Offset(size.width*.8f,size.height*.88f), strokeWidth=size.height*.08f, cap=StrokeCap.Round)
     }
 }
 
 @Composable
 private fun CreditPackCard(sku: String, amount: Long, price: String?, enabled: Boolean, opening: Boolean, modifier: Modifier, buy: () -> Unit) {
-    val dark = StudioColors.dark
-    val palette = packColors(sku, dark)
+    val colors = StudioColors
     val popular = sku == PlayBilling.PACK_10000
     val count = "%,d".format(amount)
-    val text = if(dark) Color.White else Color(0xFF211634)
-    val muted = if(dark) Color(0xFFDED6EE) else Color(0xFF594967)
-    val title = when(sku) { PlayBilling.PACK_2500 -> "Creator Pack"; PlayBilling.PACK_5000 -> "Pro Pack"; PlayBilling.PACK_10000 -> "Studio Pack"; else -> "Ultimate Pack" }
-    Box(modifier.padding(top = 5.dp).testTag("credit-pack-$sku")) {
-        Surface(Modifier.fillMaxSize().padding(top = 5.dp).shadow(if(popular) 12.dp else 5.dp, RoundedCornerShape(20.dp), ambientColor = palette.accent, spotColor = palette.accent),
-            color = Color.Transparent, shape = RoundedCornerShape(20.dp), border = BorderStroke(if(popular) 1.5.dp else 1.dp, palette.accent.copy(alpha = .7f))) {
-            Column(Modifier.background(Brush.linearGradient(listOf(palette.start, palette.end))).padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Box(Modifier.weight(.43f).height(78.dp).drawBehind {
-                        drawCircle(Brush.radialGradient(listOf(palette.accent.copy(alpha=.3f), Color.Transparent)), radius = size.minDimension*.75f)
-                    }) {
-                        StudioArtwork("credit_coins.webp", Modifier.fillMaxSize(), colorFilter = ColorFilter.tint(palette.accent, BlendMode.Modulate))
-                    }
-                    Column(Modifier.weight(.57f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(title, color = text, fontSize = 10.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
-                        BasicText(count, style = MaterialTheme.typography.headlineSmall.copy(color = text, lineHeight = 29.sp,
-                            fontWeight = FontWeight.Bold, letterSpacing = (-.8).sp), maxLines = 1, softWrap = false,
-                            autoSize = TextAutoSize.StepBased(minFontSize = 16.sp, maxFontSize = 24.sp, stepSize = .5.sp))
-                        Text("Credits", color = text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Icon(Icons.Rounded.CheckCircle, null, Modifier.size(10.dp), tint = if(dark) palette.accent else palette.buttonEnd)
-                            Text(tr("Never expires"), color = muted, fontSize = 8.sp, lineHeight = 12.sp)
-                        }
-                    }
-                }
-                val button = Brush.horizontalGradient(listOf(palette.buttonStart, palette.buttonEnd))
-                Button(buy, enabled = enabled, shape = CircleShape, contentPadding = PaddingValues(horizontal = 7.dp, vertical = 10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
-                        contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = .7f)),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).background(button, CircleShape)
-                        .testTag("buy-$sku").semantics { contentDescription = "Buy $count credits" }) {
-                    if(opening) CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Color.White)
-                    else Icon(Icons.Rounded.ShoppingCart, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(5.dp))
-                    Text(if(opening) "Opening Play\u2026" else price ?: "Buy credits", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    val title = when(sku) { PlayBilling.PACK_2500 -> "Creator"; PlayBilling.PACK_5000 -> "Pro"; PlayBilling.PACK_10000 -> "Studio"; else -> "Ultimate" }
+    val stacked = LocalConfiguration.current.fontScale > 1.2f || LocalConfiguration.current.screenWidthDp < 340
+    Surface(modifier.testTag("credit-pack-$sku"), color = if(popular) colors.selected else colors.surface,
+        shape = RoundedCornerShape(20.dp), border = BorderStroke(1.dp, if(popular) colors.primary else colors.border)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(title + " Pack", Modifier.weight(1f), color = colors.muted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                if(popular) Surface(Modifier.testTag("popular-$sku"), color = colors.primary, shape = CircleShape) {
+                    Text(tr("Most popular"), Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        color = if(colors.dark) Color(0xFF19132E) else Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
-        }
-        if(popular) Surface(Modifier.align(Alignment.TopStart).padding(start = 10.dp).testTag("popular-$sku"), color = Color(0xFFF1C7FF), shape = CircleShape,
-            border = BorderStroke(1.dp, Color.White.copy(alpha = .8f)), shadowElevation = 5.dp) {
-            Row(Modifier.padding(horizontal = 9.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(Icons.Rounded.Star, null, Modifier.size(13.dp), tint = Color(0xFF401455))
-                Text(tr("Most popular"), color = Color(0xFF321042), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            @Composable fun PackAmount(modifier: Modifier) {
+                Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        BasicText(count, style = MaterialTheme.typography.headlineMedium.copy(color = colors.text, fontWeight = FontWeight.Bold), maxLines = 1,
+                            autoSize = TextAutoSize.StepBased(minFontSize = 18.sp, maxFontSize = 28.sp))
+                        Text(tr("credits"), color = colors.muted, fontSize = 11.sp)
+                    }
+                    Text(tr("Never expires"), color = colors.muted, fontSize = 11.sp)
+                }
+            }
+            @Composable fun PurchaseButton(modifier: Modifier) {
+                Button(buy, enabled = enabled && price != null, shape = RoundedCornerShape(13.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.primary, contentColor = if(colors.dark) Color(0xFF19132E) else Color.White),
+                    modifier = modifier.heightIn(min = 48.dp).testTag("buy-$sku").semantics { contentDescription = "Buy $count credits" }) {
+                    if(opening) { CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = colors.primary); Spacer(Modifier.width(6.dp)) }
+                    Text(if(opening) "Opening Play…" else price ?: "Loading price…", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if(stacked) { PackAmount(Modifier.fillMaxWidth()); PurchaseButton(Modifier.fillMaxWidth()) }
+            else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PackAmount(Modifier.weight(1f)); PurchaseButton(Modifier)
             }
         }
     }
@@ -303,13 +254,13 @@ private fun CreditPackCard(sku: String, amount: Long, price: String?, enabled: B
 @Composable
 private fun CreditTrustStrip() {
     val dark = StudioColors.dark
-    Surface(Modifier.padding(horizontal = 14.dp), color = if(dark) Color(0xFF15102D) else Color.White,
+    Surface(Modifier.padding(horizontal = 14.dp), color = StudioColors.surface,
         shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, StudioColors.primary.copy(alpha=.2f))) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(Triple(Icons.Rounded.Bolt, "Instant\naccess", Color(0xFFFFD03C)),
-                Triple(Icons.Rounded.VerifiedUser, "Verified\npurchases", Color(0xFFDA65FF)),
+                Triple(Icons.Rounded.VerifiedUser, "Verified\npurchases", Color(0xFFD688FF)),
                 Triple(Icons.Rounded.PlayArrow, "Payments via\nGoogle Play", Color(0xFF41D7B1)),
-                Triple(Icons.Rounded.AllInclusive, "Never\nexpires", Color(0xFFC75CFF))).forEachIndexed { index, (icon, label, accent) ->
+                Triple(Icons.Rounded.AllInclusive, "Never\nexpires", Color(0xFF9F8BFF))).forEachIndexed { index, (icon, label, accent) ->
                 if(index > 0) Box(Modifier.width(1.dp).height(26.dp).background(StudioColors.primary.copy(alpha=.23f)))
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(icon, null, Modifier.size(21.dp), tint = accent)
@@ -330,7 +281,7 @@ private fun CreditShopFooter() {
                 cubicTo(size.width*(if(side==0) .22f else .78f), size.height*.4f,
                     size.width*(if(side==0) .1f else .9f), size.height*.95f, size.width*.5f, size.height*1.1f)
             }
-            drawPath(path, if(side==0) Color(0xFF942DFF).copy(alpha=.45f-i*.1f) else Color(0xFF2765FF).copy(alpha=.45f-i*.1f),
+            drawPath(path, if(side==0) Color(0xFFB66AF2).copy(alpha=.45f-i*.1f) else Color(0xFF559CFF).copy(alpha=.45f-i*.1f),
                 style=androidx.compose.ui.graphics.drawscope.Stroke(width=6.dp.toPx()-i*1.dp.toPx()))
         }
     }, contentAlignment = Alignment.Center) {

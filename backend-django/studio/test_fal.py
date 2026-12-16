@@ -29,6 +29,15 @@ class Response:
 
 
 class ContractTests(SimpleTestCase):
+    def test_diagnostic_fields_exclude_messages_inputs_and_nested_prompt_values(self):
+        data = {"detail": [{"loc": ["body", "image_size", "width"], "type": "greater_than_equal",
+                            "msg": "private provider explanation", "input": "private uploaded URL"}],
+                "prompt": "private portrait instructions", "key": "private server key"}
+        types, fields = fal.error_fields(data)
+        self.assertEqual(types, "greater_than_equal")
+        self.assertEqual(fields, "body.image_size.width")
+        self.assertNotIn("private", types + fields)
+
     def test_moderation_uses_typed_errors_not_prompt_or_message_words(self):
         self.assertTrue(fal.content_blocked({"detail": [{"type": "content_policy_violation", "categories": ["model_moderated"]}]}))
         self.assertTrue(fal.content_blocked({"error": {"detail": [{"type": "content_policy_violation"}]}}))
@@ -127,6 +136,24 @@ class FalFlowTests(TestCase):
     def job(self, service="qwen-image-720p", **kwargs):
         quote = services.create_quote(self.account, {"service": service, "prompt": "A lake", **kwargs})
         return services.submit_job(self.account, quote.pk, "request-12345")[0]
+
+    @patch("studio.fal.requests.post")
+    def test_seedream_rejection_logs_status_and_field_but_not_prompt_or_provider_message(self, post):
+        job = self.job("seedream-4-5-2k")
+        post.return_value = Response({"detail": [{"loc": ["body", "image_size"], "type": "value_error",
+                                                  "msg": "private provider response", "input": "private request input"}]}, status=422)
+        with self.assertLogs("studio.fal", level="WARNING") as logs:
+            worker.run_one()
+        output = "\n".join(logs.output)
+        for expected in (str(job.pk), "http_status=422", "stage=submit", "fields=body.image_size"):
+            self.assertIn(expected, output)
+        self.assertNotIn("private", output)
+        self.assertNotIn("test-server-key", output)
+        job.refresh_from_db(); self.wallet.refresh_from_db()
+        self.assertEqual((job.state, job.error_code, job.provider_id, job.charged_paise), ("failed", "provider_failed", "", 0))
+        self.assertEqual((self.wallet.balance_paise, self.wallet.held_paise), (100_000, 0))
+        self.assertFalse(worker.run_one())
+        post.assert_called_once()
 
     def test_catalog_only_advertises_configured_rates_and_revision_invalidates_old_quote(self):
         self.assertEqual(services.enabled_rates().count(), len(RUNTIME["FAL_RATE_COSTS"]) - 1)

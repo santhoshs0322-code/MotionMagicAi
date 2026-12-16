@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -63,6 +64,7 @@ fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean) {
 internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: List<Template>, templatePage: Boolean,
     toggleTheme: () -> Unit, navigate: (Screen) -> Unit, preview: (Template) -> Unit,
     banners: List<HomeBanner>? = null, bannersActive: Boolean = true) {
+    var homeCategory by rememberSaveable { mutableStateOf("All") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -73,7 +75,7 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
     val bannerVisible by remember { derivedStateOf { listState.layoutInfo.visibleItemsInfo.any { it.key == "home-banners" } } }
     Column(Modifier.fillMaxSize().background(colors.background)) {
         CatalogHeader(credits, theme, toggleTheme, { navigate(Screen.PLANS) }) { searching = !searching }
-        if(searching) OutlinedTextField(query, { query = it }, label = { Text(tr("Search templates")) }, singleLine = true,
+        if(templatePage || searching) OutlinedTextField(query, { query = it }, label = { Text(tr("Search templates")) }, singleLine = true,
             trailingIcon = { IconButton(onClick = { query = ""; searching = false }) { Icon(Icons.Rounded.Close, "Close search") } },
             shape = PanelShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         LazyColumn(Modifier.weight(1f).testTag("home-catalog"), state = listState, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -81,18 +83,18 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
                 Text("Templates are currently unavailable. Try again shortly.", color = Muted, modifier = Modifier.padding(16.dp))
             }
             if(!templatePage && query.isBlank()) {
-                item(key = "home-hero") { AnimatedHomeHero(bannersActive && !searching) { navigate(Screen.IMAGE) } }
-                item(key = "home-banners") { HomeBannerCarousel(bannerRows, bannersActive && bannerVisible && !searching, navigate) }
-                item(key = "home-long-story") { LongStoryHomeCard(Modifier.padding(horizontal = 16.dp)) { navigate(Screen.LONG_STORY) } }
+                item(key = "home-hero") { StudioHomeHero(bannersActive && !searching) { navigate(Screen.IMAGE) } }
+
                 item {
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        mainCatalogTools.chunked(2).forEach { row ->
+                        mainCatalogTools.chunked(if(LocalConfiguration.current.screenWidthDp >= 700) 4 else 2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEach { tool -> CatalogCreationCard(tool, Modifier.weight(1f)) { navigate(tool.destination) } }
                             }
                         }
                     }
                 }
+                item(key = "home-long-story") { LongStoryHomeCard(Modifier.padding(horizontal = 16.dp)) { navigate(Screen.LONG_STORY) } }
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         RoundCatalogTool("Voice", Icons.Rounded.Mic) { navigate(Screen.VOICE) }
@@ -108,20 +110,46 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
                     }
                 }
             }
+            if(!templatePage && query.isBlank()) {
+                val uploaded = bannerRows.filter { it.bundledFile == null && it.imageUrl != null }
+                if(uploaded.isNotEmpty()) item(key = "home-banners") { HomeBannerCarousel(uploaded, bannersActive && bannerVisible && !searching, navigate) }
+                item(key = "home-inspiration") {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Find your next inspiration", Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 19.sp)
+                            TextButton(onClick = { navigate(Screen.TEMPLATES) }) { Text(tr("View all")) }
+                        }
+                        LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(listOf("All") + entries.map { it.category }.distinct(), key = { it }) { category ->
+                                FilterChip(selected = homeCategory == category, onClick = { homeCategory = category }, label = { Text(category) },
+                                    modifier = Modifier.heightIn(min = 44.dp))
+                            }
+                        }
+                    }
+                }
+            }
+            val selectedCategory = homeCategory.takeIf { value -> value == "All" || entries.any { it.category == value } } ?: "All"
             val groups = if(query.isNotBlank()) listOf("Search results" to entries.filter { it.name.contains(query, true) || it.category.contains(query, true) })
                 else if(templatePage) entries.groupBy { it.category }.toList()
-                else listOf("Trending" to entries) + entries.groupBy { it.category }.filterKeys { it != "Reels" }.toList()
+                else listOf("Inspiration" to entries.filter { selectedCategory == "All" || it.category == selectedCategory }.take(10))
             groups.forEach { (title, options) ->
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(title, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)
-                            if(!templatePage) TextButton(onClick = { navigate(Screen.TEMPLATES) }) { Text("View All", color = colors.primary, fontSize = 12.sp) }
+                if(templatePage || query.isNotBlank()) item(key = "heading-$title") {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(title, Modifier.weight(1f), fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        if(!templatePage) TextButton(onClick = { navigate(Screen.TEMPLATES) }) { Text(tr("View all"), color = colors.primary) }
+                    }
+                }
+                if(options.isEmpty()) item { Text("No templates match your search.", color = Muted, modifier = Modifier.padding(16.dp)) }
+                else if(templatePage) {
+                    items(options.chunked(2), key = { row -> "$title:${row.first().remoteId ?: row.first().name}" }) { row ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { entry -> TemplatePosterCard(entry, Modifier.weight(1f).aspectRatio(.78f)) { preview(entry) } }
+                            if(row.size == 1) Spacer(Modifier.weight(1f))
                         }
-                        if(options.isEmpty()) Text("No templates match your search.", color = Muted, modifier = Modifier.padding(16.dp))
-                        else LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(options, key = { it.remoteId ?: it.name }) { item -> TemplatePosterCard(item, Modifier.width(100.dp).height(134.dp)) { preview(item) } }
-                        }
+                    }
+                } else item {
+                    LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(options, key = { it.remoteId ?: it.name }) { entry -> TemplatePosterCard(entry, Modifier.width(132.dp).height(174.dp)) { preview(entry) } }
                     }
                 }
             }
@@ -132,18 +160,17 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
 @Composable
 internal fun CatalogHeader(credits: Long?, theme: ThemeMode, toggleTheme: () -> Unit, addCredits: () -> Unit, search: () -> Unit) {
     val colors = StudioColors
-    val wide = LocalConfiguration.current.screenWidthDp >= 412 && LocalConfiguration.current.fontScale <= 1.1f
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = search, Modifier.size(44.dp)) { Icon(Icons.Rounded.Search, "Search templates", Modifier.size(25.dp)) }
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            MagicLogo(Modifier.size(24.dp))
-            Text("MotionMagic AI", fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            MagicLogo(Modifier.size(34.dp))
+            Text("MotionMagic AI", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Surface(onClick = addCredits, color = colors.field, shape = CircleShape, border = BorderStroke(1.dp, colors.border), modifier = Modifier.testTag("credit-balance")) {
             Row(Modifier.heightIn(min = 44.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFBD32), modifier = Modifier.size(18.dp))
-                Text((credits?.toString() ?: "…") + if(wide) " Credits" else "", color = colors.text, fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp), maxLines = 1)
+                Text(credits?.let { "%,d".format(it) } ?: "…", color = colors.text, fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp).widthIn(max = 92.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.size(28.dp).background(MagicGradient, CircleShape), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Add, "Add credits", Modifier.size(21.dp), tint = Color.White)
                 }
@@ -171,21 +198,24 @@ private fun RoundCatalogTool(title: String, icon: ImageVector, action: () -> Uni
 @Composable
 private fun CatalogCreationCard(tool: CatalogTool, modifier: Modifier, action: () -> Unit) {
     val colors = StudioColors
-    val selected = tool.destination == Screen.IMAGE
-    Surface(onClick = action, color = colors.surface, shape = RoundedCornerShape(18.dp), shadowElevation = if(colors.dark) 0.dp else 2.dp,
-        border = BorderStroke(1.dp, if(selected) colors.primary else colors.border), modifier = modifier.heightIn(min = 104.dp)) {
-        Box(Modifier.heightIn(min = 104.dp)) {
-            Art(tool.artwork, Modifier.matchParentSize(), null)
-            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(colors.surface.copy(alpha = .98f), colors.surface.copy(alpha = .82f), colors.surface.copy(alpha = .12f)))))
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(tool.icon, null, Modifier.size(23.dp), tint = if(selected) colors.primary else colors.text)
-                Spacer(Modifier.height(3.dp))
-                Text(tool.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, letterSpacing = (-.4).sp)
-                Text(tool.subtitle, fontSize = 10.sp, lineHeight = 14.sp, color = colors.text)
+    Surface(onClick = action, color = colors.surface, shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, colors.border), modifier = modifier) {
+        Box {
+            val image = when(tool.destination) { Screen.CREATE_IMAGE -> "image"; Screen.IMAGE -> "photo"; Screen.TEXT -> "text"; else -> "story" }
+            StudioArtwork("brand-v3-$image.webp", Modifier.fillMaxWidth().aspectRatio(1.5f), ContentScale.Fit, description = tool.title)
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xEE080B19)))))
+            Column(Modifier.align(Alignment.BottomStart).padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(tool.icon, null, Modifier.size(18.dp), tint = Color.White)
+                    Text(tr(tool.title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }
 }
+
+@Composable
+private fun StudioHomeHero(active: Boolean = true, open: () -> Unit) { AnimatedHomeHero(active, open) }
 
 @Composable
 fun TemplatePosterCard(template: Template, modifier: Modifier = Modifier, action: () -> Unit) {

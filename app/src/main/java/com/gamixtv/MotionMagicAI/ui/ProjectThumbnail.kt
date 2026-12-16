@@ -49,7 +49,7 @@ private val localPreviewDecoders = Semaphore(2)
 
 /** Decode one small thumbnail only while its lazy-list card is visible. */
 @Composable
-internal fun ProjectThumbnail(path: String?, video: Boolean, size: Dp = 64.dp, modifier: Modifier = Modifier.size(size), remote: CloudThumbnailSource? = null, obscured: Boolean = false) {
+internal fun ProjectThumbnail(path: String?, video: Boolean, size: Dp = 64.dp, modifier: Modifier = Modifier.size(size), remote: CloudThumbnailSource? = null, obscured: Boolean = false, contentScale: ContentScale = ContentScale.Crop) {
     val context = LocalContext.current
     val bitmap = produceState<Bitmap?>(null, path, video, remote) {
         value = null
@@ -66,7 +66,7 @@ internal fun ProjectThumbnail(path: String?, video: Boolean, size: Dp = 64.dp, m
             .background(Brush.linearGradient(listOf(Color(0xFFB522DF), Color(0xFF5444FF), Color(0xFF13B9F0)))),
         contentAlignment = Alignment.Center,
     ) {
-        if (display != null) Image(display.asImageBitmap(), null, Modifier.fillMaxSize().then(if(obscured) Modifier.blur(18.dp) else Modifier), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+        if (display != null) Image(display.asImageBitmap(), null, Modifier.fillMaxSize().then(if(obscured) Modifier.blur(18.dp) else Modifier), contentScale = contentScale, filterQuality = FilterQuality.High)
         if(!obscured && (video || bitmap == null)) Icon(if (video) Icons.Rounded.PlayCircle else Icons.Rounded.AutoAwesome, null,
             tint = Color.White, modifier = Modifier.size(if (bitmap == null) 30.dp else 25.dp))
     }

@@ -12,6 +12,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -35,6 +40,9 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gamixtv.MotionMagicAI.R
+import org.json.JSONObject
+import java.net.URL
+import javax.net.ssl.HttpsURLConnection
 import com.gamixtv.MotionMagicAI.ui.*
 
 /** Local video and native controls; authentication remains owned by LoginScreen. */
@@ -42,6 +50,26 @@ import com.gamixtv.MotionMagicAI.ui.*
 internal fun CinematicLoginContent(state: AuthUiState, notice: String?, noticeColor: Color,
     signIn: () -> Unit, dismiss: () -> Unit, retry: () -> Unit, support: () -> Unit, accountDeleted: Boolean = false) {
     val colors = StudioColors
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val welcomeCredits by produceState<Int?>(initialValue = null, state.configured) {
+        if(!state.configured) return@produceState
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val config = AuthConfig.fromBuildConfig()
+                if(!config.isConfigured) return@runCatching null
+                val connection = URL(config.normalizedBaseUrl + "/api/v1/experience").openConnection() as HttpsURLConnection
+                try {
+                    connection.connectTimeout = 3000
+                    connection.readTimeout = 3000
+                    connection.instanceFollowRedirects = false
+                    connection.setRequestProperty("Accept", "application/json")
+                    if(connection.responseCode != 200) return@runCatching null
+                    val body = connection.inputStream.bufferedReader().use { it.readText() }
+                    JSONObject(body).optInt("welcome_credits", -1).takeIf { it in 0..10000 }
+                } finally { connection.disconnect() }
+            }.getOrNull()
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.background)
         .testTag("login-screen").windowInsetsPadding(WindowInsets.safeDrawing)) {
         val viewportHeight = maxHeight
@@ -111,7 +139,8 @@ internal fun CinematicLoginContent(state: AuthUiState, notice: String?, noticeCo
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.CardGiftcard, null, Modifier.size(20.dp), tint = colors.primary)
-                        Text(tr("300 one-time welcome credits"), color = colors.text,
+                        Text(welcomeCredits?.let { tr("Welcome credits · {count}").replace("{count}", it.toString()) }
+                            ?: tr("Welcome credits for new accounts"), color = colors.text,
                             fontSize = 11.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
                     }
                 }

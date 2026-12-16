@@ -1,5 +1,6 @@
 <resources>
-    <color name="brand_background">#111216</color>
+    <color name="brand_background">#080B19</color>
+    <color name="brand_accent">#B830F7</color>
     <color name="brand_purple">#B830F7</color>
     <color name="brand_blue">#228CFF</color>
 </resources>

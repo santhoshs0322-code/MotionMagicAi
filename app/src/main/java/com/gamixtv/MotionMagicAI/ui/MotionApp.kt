@@ -3,6 +3,7 @@ package com.gamixtv.MotionMagicAI.ui
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -19,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -48,18 +50,19 @@ fun MotionApp(vm: MotionViewModel) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LocalizedMotionApp(vm: MotionViewModel) {
-    LoginGate(onExit = { vm.activateAccount(null) }) { accountId ->
+    LoginGate(onExit = { vm.activateAccount(null) }) { accountId, accountEmail ->
         LaunchedEffect(accountId) { vm.activateAccount(accountId) }
-        if (vm.activeAccountId == accountId) AuthenticatedMotionApp(vm)
+        if (vm.activeAccountId == accountId) key(accountId) { AuthenticatedMotionApp(vm, accountEmail) }
         else Box(Modifier.fillMaxSize().background(Ink), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Violet) }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AuthenticatedMotionApp(vm: MotionViewModel) {
+private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
+    val screenState = rememberSaveableStateHolder()
     val work by vm.work.collectAsState()
     var menu by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<Project?>(null) }
@@ -98,7 +101,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
     BackHandler(enabled = vm.screen != Screen.HOME && work == null) { vm.back() }
     val roots = listOf(Screen.HOME, Screen.TEMPLATES, Screen.PROJECTS, Screen.PROFILE)
     val creating = vm.screen in listOf(Screen.IMAGE, Screen.STORY, Screen.TEXT, Screen.REELS, Screen.CREATE_IMAGE)
-    Scaffold(containerColor = if(vm.screen == Screen.PLANS && StudioColors.dark) Color(0xFF03031B) else Ink, snackbarHost = {
+    Scaffold(containerColor = Ink, snackbarHost = {
         SnackbarHost(snackbar, Modifier.padding(bottom = if(creating) 128.dp else 0.dp))
     },
         topBar = {
@@ -130,11 +133,11 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
         },
         bottomBar = {
             if(vm.screen in roots) NavigationBar(containerColor = Ink, tonalElevation = 0.dp) {
-                listOf(Triple(Screen.HOME, Icons.Rounded.Home, "Create"),
+                listOf(Triple(Screen.HOME, Icons.Rounded.Home, "Home"),
+                    Triple(Screen.IMAGE, Icons.Rounded.Add, "Create"),
                     Triple(Screen.TEMPLATES, Icons.Rounded.CollectionsBookmark, "Templates"),
-                    Triple(Screen.IMAGE, Icons.Rounded.Add, ""),
                     Triple(Screen.PROJECTS, Icons.Rounded.FolderOpen, "Projects"),
-                    Triple(Screen.PROFILE, Icons.Rounded.PersonOutline, "Me")).forEach { (screen, icon, label) ->
+                    Triple(Screen.PROFILE, Icons.Rounded.PersonOutline, "Account")).forEach { (screen, icon, label) ->
                     if(screen == Screen.IMAGE) NavigationBarItem(selected = false, onClick = { vm.go(Screen.IMAGE) },
                         icon = { Box(Modifier.size(40.dp).background(ReferenceGradient, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) { Icon(icon, "Create a new project", Modifier.size(27.dp), tint = Color.White) } },
                         colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent))
@@ -152,6 +155,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
             }
         }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
+            screenState.SaveableStateProvider(vm.screen.name) {
             when(vm.screen) {
                 Screen.HOME -> HomeScreen(vm)
                 Screen.LONG_STORY -> LongStoryScreen(vm,
@@ -182,11 +186,15 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
                 })
                 Screen.PROFILE -> ProfileScreen(vm)
                 Screen.PLANS -> PlansScreen(vm)
-                Screen.SETTINGS -> SettingsScreen(vm) { enabled ->
+                Screen.SETTINGS -> SettingsScreen(vm, isOwnerAccount = accountEmail.equals("santhoshsam724@gmail.com", ignoreCase = true), onOpenAdminPanel = {
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://motionmagicai.in/owner/login/"))) }
+                        .onFailure { vm.notice("Could not open the admin sign-in page", "Try again after checking your connection.") }
+                }) { enabled ->
                     if(enabled && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
                         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
                     else vm.saveSettings(vm.settings.copy(notifications = enabled))
                 }
+            }
             }
         }
     }
@@ -214,34 +222,29 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel) {
             shape = RoundedCornerShape(24.dp), containerColor = Panel)
     }
     vm.cloudQuote?.let { quote ->
-        val enough = quote.availablePaise >= quote.chargePaise
-        AlertDialog(onDismissRequest = vm::dismissCloudQuote, containerColor = Panel, shape = RoundedCornerShape(24.dp),
-            icon = { Box(Modifier.size(52.dp).background(ReferenceGradient, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Bolt, null, tint = Color.White) } },
-            title = { Text("Create with ${quote.title}") },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Maximum charge: ${com.gamixtv.MotionMagicAI.cloud.credits(quote.chargePaise)}", fontWeight = FontWeight.SemiBold)
-                Text("Available balance: ${com.gamixtv.MotionMagicAI.cloud.credits(quote.availablePaise)}")
-                if(quote.draft.modelId == "long-story") Text("${com.gamixtv.MotionMagicAI.data.StoryDurations.label(quote.draft.duration)} story · ${quote.draft.duration / 15} scenes · character dialogue with native lip sync. Voices and faces may vary between scenes. The finished film is saved to your account before completion.", fontSize = 12.sp)
-                if(VideoModelCatalog.isReference(quote.draft.modelId) && !quote.image) {
-                    Text(if(quote.draft.modelId == "kling-o3-edit") "Edit this video · ${quote.draft.duration} billed seconds · ${quote.draft.resolution}"
-                        else "Create a new scene · ${quote.draft.duration}s output · ${quote.draft.resolution}", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Text("${quote.referencePhotoPaths.size} reference photos included. ${if(quote.draft.modelId == "kling-o3-edit") "Source length is rounded up to a whole second and verified before generation." else "Credits are based on the selected output length."}", fontSize = 12.sp)
-                    Text(
-                    if(quote.draft.generatedAudio) "Audio: keeps the reference's existing sound. A silent reference stays silent; this model does not generate new audio."
-                    else "Audio: off. This model does not generate new sound. Use Kling O3 with a photo or text prompt for generated audio.",
-                    color = StudioColors.warning, fontSize = 12.sp)
-                }
-                Text(if(quote.deferredInput && (quote.sourcePhoto || quote.sourceVideoPath != null))
-                    "After confirmation, your reference uploads with progress, then your generation appears in My Projects. Credits are reserved while it runs and charged only on success."
-                    else "After confirmation, your generation appears in My Projects. You can run up to three generations at once. Credits are reserved while it runs and charged only on success.", fontSize = 13.sp)
-                if(!enough) Text("Add ${com.gamixtv.MotionMagicAI.cloud.credits(quote.chargePaise - quote.availablePaise)} to create this video or image.", color = StudioColors.warning)
-            } },
-            confirmButton = { Button(onClick = { if(enough) vm.confirmCloudGeneration() else { vm.dismissCloudQuote(); vm.go(Screen.PLANS) } },
-                modifier = Modifier.background(ReferenceGradient, RoundedCornerShape(12.dp)),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White)) { Text(if(enough) "Confirm & create" else "Add credits") } },
-            dismissButton = { TextButton(onClick = vm::dismissCloudQuote) { Text(tr("Keep editing")) } })
+        val reference = VideoModelCatalog.isReference(quote.draft.modelId) && !quote.image
+        val details = buildList {
+            add("Output" to if(quote.image) "Image" else "Video")
+            add("Quality" to if(quote.image) quote.draft.imageQuality.uppercase() else quote.draft.resolution.uppercase())
+            add("Aspect ratio" to quote.draft.aspect)
+            if(!quote.image) add("Duration" to if(quote.draft.modelId == "long-story") com.gamixtv.MotionMagicAI.data.StoryDurations.label(quote.draft.duration) else "${quote.draft.duration} seconds")
+            if(!quote.image) add("Audio" to if(!quote.draft.generatedAudio) "Muted" else if(reference) "Keep reference audio" else "Generate audio")
+        }
+        val notes = buildList {
+            if(quote.draft.modelId == "long-story") add("${quote.draft.duration / 15} scenes with character dialogue. Voices and faces may vary between scenes.")
+            if(reference) add("${quote.referencePhotoPaths.size} reference photos. " + if(quote.draft.modelId == "kling-o3-edit") "Source length is rounded up to a whole second and verified before generation." else "Credits use the selected output length.")
+            add("Credits are reserved while this runs and charged only on success. Failed jobs release the hold.")
+        }
+        val warning = if(reference && quote.draft.generatedAudio) "This keeps the reference's existing audio. A silent reference stays silent; no new audio is generated." else null
+        CreationReviewDialog(quote.image, quote.title, details, quote.chargePaise, quote.availablePaise, notes, warning,
+            vm::dismissCloudQuote, vm::confirmCloudGeneration, { vm.dismissCloudQuote(); vm.go(Screen.PLANS) })
     }
-    if(work == null && vm.cloudQuote == null && vm.failure == null && vm.info == null) vm.completedJobNotice?.let { notice ->
+    if(work == null && vm.cloudQuote == null && vm.failure == null && vm.info == null) {
+        vm.generationStartedNotice?.takeIf { it.accountId == vm.activeAccountId }?.let { notice ->
+            GenerationStartedDialog(notice.image, vm::viewStartedGeneration, vm::dismissGenerationStarted)
+        }
+    }
+    if(work == null && vm.cloudQuote == null && vm.failure == null && vm.info == null && vm.generationStartedNotice == null) vm.completedJobNotice?.let { notice ->
         val savedProject = vm.projects.firstOrNull { it.id == notice.projectId }
         val cloudResult = vm.cloudJobs.firstOrNull { "cloud_${it.id}" == notice.projectId }
         val preview = cloudResult?.outputAssetId?.let { output -> vm.activeAccountId?.let { account ->
@@ -325,24 +328,5 @@ fun SplashScreen(message: String = "Opening your creative studio", onRetry: (() 
 
 @Composable
 fun MagicLogo(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        val path = Path().apply {
-            moveTo(size.width * .07f, size.height * .83f)
-            lineTo(size.width * .2f, size.height * .12f)
-            quadraticBezierTo(size.width * .22f, size.height * .04f, size.width * .28f, size.height * .12f)
-            lineTo(size.width * .51f, size.height * .46f)
-            lineTo(size.width * .75f, size.height * .12f)
-            quadraticBezierTo(size.width * .82f, size.height * .04f, size.width * .85f, size.height * .14f)
-            lineTo(size.width * .96f, size.height * .82f)
-            quadraticBezierTo(size.width * .97f, size.height * .97f, size.width * .85f, size.height * .9f)
-            lineTo(size.width * .68f, size.height * .61f)
-            lineTo(size.width * .55f, size.height * .8f)
-            quadraticBezierTo(size.width * .51f, size.height * .87f, size.width * .46f, size.height * .8f)
-            lineTo(size.width * .32f, size.height * .6f)
-            lineTo(size.width * .19f, size.height * .9f)
-            quadraticBezierTo(size.width * .06f, size.height * .96f, size.width * .07f, size.height * .83f)
-            close()
-        }
-        drawPath(path, Brush.linearGradient(listOf(Color(0xFFEA22F5), Color(0xFF741CFF), Color(0xFF20A6FF))))
-    }
+    StudioArtwork("logo.webp", modifier, description = "MotionMagic AI")
 }

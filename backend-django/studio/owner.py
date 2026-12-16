@@ -25,6 +25,8 @@ from . import finance, fal_billing
 from .registration_metrics import registration_summary
 from .models import Account, CashEntry, Job, Ledger, OwnerAudit, OwnerCreditGrant, Purchase, Rate, Wallet, WebPayment, WebVisitorDay
 from .models import WebUserProfile, WebUserDay, WebGeneration, WebFeedback, WebVisitorInterest
+from .models import AccountLifecycleEvent
+from . import account_lifecycle
 
 
 def allowed(user):
@@ -83,6 +85,43 @@ def sign_out(request):
     OwnerAudit.objects.create(owner=request.user, action="logout")
     logout(request)
     return redirect("owner-login")
+
+
+class AccountRecoveryForm(forms.Form):
+    allow_late_restore = forms.BooleanField(required=False, label="Allow recovery after 30 days")
+    expected_version = forms.IntegerField(widget=forms.HiddenInput)
+    reason = forms.CharField(min_length=5, max_length=300, widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Record why you are changing this account's recovery permission.")
+
+
+@owner_only
+@require_http_methods(["GET", "POST"])
+def account_recovery(request, identifier):
+    account = get_object_or_404(Account, pk=identifier)
+    form = AccountRecoveryForm(request.POST if request.method == "POST" else None,
+        initial={"allow_late_restore": account.allow_late_restore, "expected_version": account.token_version})
+    saved = False
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            account = Account.objects.select_for_update().get(pk=identifier)
+            if not account.deleted_at or account.is_active or account.token_version != form.cleaned_data["expected_version"]:
+                form.add_error(None, "The account changed or is not marked for deletion. Reload this page.")
+            else:
+                value = form.cleaned_data["allow_late_restore"]
+                if account.allow_late_restore != value:
+                    account.allow_late_restore = value
+                    account.token_version += 1
+                    account.save(update_fields=["allow_late_restore", "token_version"])
+                    kind = "late_restore_allowed" if value else "late_restore_denied"
+                    AccountLifecycleEvent.objects.create(account=account, kind=kind, channel="owner",
+                        note=f"{request.user.username}: {form.cleaned_data['reason']}")
+                    OwnerAudit.objects.create(owner=request.user, action=kind, reference=str(account.pk))
+                saved = True
+        if saved:
+            return redirect("owner-account-recovery", identifier=identifier)
+    return render(request, "owner/account_recovery.html", {"account": account, "form": form,
+        "recovery_deadline": account_lifecycle.deadline(account), "can_restore": account_lifecycle.can_restore(account),
+        "history": AccountLifecycleEvent.objects.filter(account=account).order_by("-created_at")[:50]})
 
 
 def filters_or_error(request):

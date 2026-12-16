@@ -1,5 +1,6 @@
 """Durable asynchronous fal queue integration. Never retry a paid submission."""
 import json
+import logging
 import re
 import subprocess
 from datetime import timedelta
@@ -15,6 +16,32 @@ from .models import Job, Asset
 from .errors import Problem
 
 QUEUE = "https://queue.fal.run"
+log = logging.getLogger(__name__)
+
+
+def error_fields(data):
+    """Return schema field/type names only, never provider messages or input values."""
+    types, fields = set(), set()
+    def collect(value, depth=0):
+        if depth > 5:
+            return
+        if isinstance(value, dict):
+            for key in ("type", "code"):
+                name = value.get(key)
+                if isinstance(name, str) and re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_.-]{0,63}", name):
+                    types.add(name)
+            loc = value.get("loc")
+            if isinstance(loc, list):
+                field = ".".join(str(part) for part in loc[:6] if isinstance(part, (str, int)) and re.fullmatch(r"[a-zA-Z0-9_]{1,48}", str(part)))
+                if field:
+                    fields.add(field)
+            for key in ("detail", "error", "errors"):
+                collect(value.get(key), depth + 1)
+        elif isinstance(value, list):
+            for item in value[:20]:
+                collect(item, depth + 1)
+    collect(data)
+    return ",".join(sorted(types)[:10]) or "none", ",".join(sorted(fields)[:10]) or "none"
 
 
 def configured():
@@ -50,12 +77,18 @@ def blocked_result(job, rejected=False):
     return {**terminal(job, rejected=rejected), "error_code": "content_policy_violation"}
 
 
-def rejected_result(job, response, rejected=False):
+def rejected_result(job, response, rejected=False, stage="submit"):
+    data = None
     try:
-        if content_blocked(read_json(response, allow_errors=True)):
+        data = read_json(response, allow_errors=True)
+        if content_blocked(data):
+            log.warning("fal_request_rejected job_id=%s stage=%s http_status=%s category=content_policy_violation", job.pk, stage, response.status_code)
             return blocked_result(job, rejected=rejected)
     except (ValueError, requests.RequestException):
         pass
+    types, fields = error_fields(data)
+    category = {400: "bad_request", 401: "authentication", 402: "provider_balance", 403: "permission", 404: "endpoint", 422: "validation", 429: "rate_limit"}.get(response.status_code, "provider_response")
+    log.warning("fal_request_rejected job_id=%s model=%s stage=%s http_status=%s category=%s error_types=%s fields=%s", job.pk, job.quote.payload.get("model", "unknown"), stage, response.status_code, category, types, fields)
     return terminal(job, rejected=rejected)
 
 
@@ -102,9 +135,13 @@ def submit(job):
                 raise ValueError("Invalid reference photo")
             reference_urls.append(storage.client().generate_presigned_url("get_object", Params={"Bucket": settings.S3_BUCKET, "Key": asset.key}, ExpiresIn=86400))
         endpoint, body = fal_catalog.request(payload, source_url, reference_urls)
-    except (ValueError, KeyError, OSError, subprocess.SubprocessError, Problem, Asset.DoesNotExist):
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError, Problem, Asset.DoesNotExist) as error:
+        log.warning("fal_input_prepare_failed job_id=%s exception=%s", job.pk, type(error).__name__)
         return {**terminal(job, rejected=True), "error_code": "invalid_reference"}
-    except (BotoCoreError, ClientError):
+    except (BotoCoreError, ClientError) as error:
+        code = error.response.get("Error", {}).get("Code", "unknown") if isinstance(error, ClientError) else "none"
+        code = code if isinstance(code, str) and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", code) else "unknown"
+        log.warning("fal_storage_prepare_failed job_id=%s exception=%s storage_code=%s", job.pk, type(error).__name__, code)
         # Nothing has been submitted to fal. A storage outage must not leave a hold.
         return terminal(job, rejected=True)
     try:
@@ -117,6 +154,7 @@ def submit(job):
             return blocked_result(job)
         identifier = data.get("request_id", "")
         if not isinstance(identifier, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", identifier):
+            log.warning("fal_submit_invalid_response job_id=%s endpoint=%s reason=missing_or_invalid_request_id", job.pk, endpoint)
             return terminal(job)
         # Save before any result fetch. Reconciliation uses this ID after a worker restart.
         root = "/".join(endpoint.split("/")[:2])
@@ -124,7 +162,8 @@ def submit(job):
         if not saved:
             raise ValueError("Worker lease was lost")
         return {"state": "running", "id": identifier}
-    except requests.RequestException:
+    except requests.RequestException as error:
+        log.warning("fal_submit_transport_failed job_id=%s endpoint=%s exception=%s", job.pk, endpoint, type(error).__name__)
         return terminal(job)
 
 
@@ -177,7 +216,7 @@ def reconcile(job):
     headers = {"Authorization": f"Key {settings.FAL_KEY}"}
     with requests.get(base + "/status", headers=headers, timeout=(5, 30), stream=True, allow_redirects=False) as response:
         if response.status_code in (400, 422):
-            return rejected_result(job, response)
+            return rejected_result(job, response, stage="status")
         response.raise_for_status()
         state = read_json(response).get("status")
     if state in ("IN_QUEUE", "IN_PROGRESS"):
@@ -186,7 +225,7 @@ def reconcile(job):
         raise ValueError("Unknown provider queue status")
     with requests.get(base, headers=headers, timeout=(5, 30), stream=True, allow_redirects=False) as response:
         if response.status_code in (400, 422):
-            return rejected_result(job, response)
+            return rejected_result(job, response, stage="result")
         response.raise_for_status()
         result = read_json(response)
     if content_blocked(result):

@@ -1,0 +1,61 @@
+{
+  "tool": "Built-in image_gen",
+  "date": "2026-12-02",
+  "purpose": "G/H logo-matched production artwork; untouched PNG originals and uncropped WebP delivery copies",
+  "artworks": [
+    {
+      "name": "hero",
+      "prompt": "Use case: stylized-concept. Asset type: standalone high-quality artwork for the MotionMagic AI mobile and web interface. Primary request: create an original premium cinematic AI artwork with a cohesive magenta, violet and electric blue color palette inspired by the folded-ribbon M logo. Rich realistic detail, beautiful lighting, no text, no typography, no watermark, no interface or frames. Deliver complete edge-to-edge composition, landscape 3:2, highest native detail. Suitable for both midnight navy dark UI and pearl-lilac light UI. An adult woman adventurer with natural expressive face and flowing dark hair, looking toward a luminous floating castle above clouds. Composition: woman on right third, castle right background, left half an atmospheric deep navy sky with restrained purple nebula mist and clear calm negative space for separately rendered headline. Elegant magenta-purple-blue translucent ribbon sweeps along lower edge. Wonder and possibility, tasteful premium film visual.",
+      "source": "C:\\Users\\sandy\\.codex\\generated_images\\01a17e96-3d35-76a3-b4bb-85baa13d1f3e\\exec-6e841195-05e4-42c1-961d-c832d2f42763.png",
+      "original_size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "name": "image",
+      "prompt": "Use case: stylized-concept. Asset type: standalone high-quality artwork for the MotionMagic AI mobile and web interface. Primary request: create an original premium cinematic AI artwork with a cohesive magenta, violet and electric blue color palette inspired by the folded-ribbon M logo. Rich realistic detail, beautiful lighting, no text, no typography, no watermark, no interface or frames. Deliver complete edge-to-edge composition, landscape 3:2, highest native detail. Suitable for both midnight navy dark UI and pearl-lilac light UI. A cinematic photoreal adult woman with elegant dark hair and delicate gold fantasy crown, subtle magenta and violet rim lights, deep midnight backdrop, warm natural skin, captivating original cinematic portrait, subject upper center and bottom quarter darker calm area for UI label overlay.",
+      "source": "C:\\Users\\sandy\\.codex\\generated_images\\01a17e96-3d35-76a3-b4bb-85baa13d1f3e\\exec-94a30425-f06e-4cd6-b68a-4bf4f4b34e96.png",
+      "original_size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "name": "photo",
+      "prompt": "Use case: stylized-concept. Asset type: standalone high-quality artwork for the MotionMagic AI mobile and web interface. Primary request: create an original premium cinematic AI artwork with a cohesive magenta, violet and electric blue color palette inspired by the folded-ribbon M logo. Rich realistic detail, beautiful lighting, no text, no typography, no watermark, no interface or frames. Deliver complete edge-to-edge composition, landscape 3:2, highest native detail. Suitable for both midnight navy dark UI and pearl-lilac light UI. A spectacular floating fantasy island castle with cascading waterfalls and luminous clouds, electric blue sky and violet light, tiny pink flowering trees, cinematic depth, richly detailed architecture. Strong central composition with lower quarter darker for separate UI label.",
+      "source": "C:\\Users\\sandy\\.codex\\generated_images\\01a17e96-3d35-76a3-b4bb-85baa13d1f3e\\exec-000b23e0-2adc-43f0-a1cf-5b19dae0f0ee.png",
+      "original_size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "name": "text",
+      "prompt": "Use case: stylized-concept. Asset type: standalone high-quality artwork for the MotionMagic AI mobile and web interface. Primary request: create an original premium cinematic AI artwork with a cohesive magenta, violet and electric blue color palette inspired by the folded-ribbon M logo. Rich realistic detail, beautiful lighting, no text, no typography, no watermark, no interface or frames. Deliver complete edge-to-edge composition, landscape 3:2, highest native detail. Suitable for both midnight navy dark UI and pearl-lilac light UI. Polished original anime illustration of an adult woman with silver and lavender hair, expressive eyes and modern elegant outfit, cherry blossoms and a futuristic purple-blue city behind her. Dramatic but friendly, blue and magenta rim light, central composition, lower quarter darker for a label overlay.",
+      "source": "C:\\Users\\sandy\\.codex\\generated_images\\01a17e96-3d35-76a3-b4bb-85baa13d1f3e\\exec-fad31b87-dee4-4f5d-ab2b-1c924237c0e7.png",
+      "original_size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "name": "story",
+      "prompt": "Use case: stylized-concept. Asset type: standalone high-quality artwork for the MotionMagic AI mobile and web interface. Primary request: create an original premium cinematic AI artwork with a cohesive magenta, violet and electric blue color palette inspired by the folded-ribbon M logo. Rich realistic detail, beautiful lighting, no text, no typography, no watermark, no interface or frames. Deliver complete edge-to-edge composition, landscape 3:2, highest native detail. Suitable for both midnight navy dark UI and pearl-lilac light UI. A cinematic Mediterranean coastal village at blue hour, white architecture and blue rooftops, curving paths leading toward distant illuminated buildings, vivid violet sky and subtle magenta sunset, turquoise sea. Composition suggesting a story continuing into the horizon. Lower quarter darker for separately rendered label.",
+      "source": "C:\\Users\\sandy\\.codex\\generated_images\\01a17e96-3d35-76a3-b4bb-85baa13d1f3e\\exec-c32783f3-feec-4796-acad-15b6baa5ef7f.png",
+      "original_size": [
+        1536,
+        1024
+      ]
+    },
+    {
+      "name": "long",
+      "prompt": "Use case: stylized-concept. Asset type: standalone high-quality artwork for the MotionMagic AI mobile and web interface. Primary request: create an original premium cinematic AI artwork with a cohesive magenta, violet and electric blue color palette inspired by the folded-ribbon M logo. Rich realistic detail, beautiful lighting, no text, no typography, no watermark, no interface or frames. Deliver complete edge-to-edge composition, landscape 3:2, highest native detail. Suitable for both midnight navy dark UI and pearl-lilac light UI. A wide cinematic story journey through a futuristic floating city above clouds, tiny adult traveler silhouette with flowing violet cloak in lower right, majestic illuminated towers and distant planets, soft magenta-purple-blue ribbon-like aurora linking the scenes. Calm dark navy left half for separately rendered text. Premium film-poster artistry.",
+      "source": "C:\\Users\\sandy\\.codex\\generated_images\\01a17e96-3d35-76a3-b4bb-85baa13d1f3e\\exec-9cf88cb1-380d-4ab8-99f0-8ea7fe51da3c.png",
+      "original_size": [
+        1536,
+        1024
+      ]
+    }
+  ]
+}

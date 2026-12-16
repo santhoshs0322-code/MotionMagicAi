@@ -53,7 +53,8 @@ def context(request):
 
 @require_GET
 def public_context(request):
-    response = JsonResponse({'ok': True, **context(request), 'languages': list(LANGUAGES)})
+    response = JsonResponse({'ok': True, **context(request), 'languages': list(LANGUAGES),
+                             'welcome_credits': settings.WELCOME_CREDITS})
     response['Cache-Control'] = 'private, no-store'
     response['Vary'] = 'Cookie, Accept-Language, X-Motion-Country'
     return response

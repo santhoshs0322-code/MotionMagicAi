@@ -35,11 +35,12 @@ import androidx.compose.ui.graphics.lerp
 val Ink: Color @Composable get() = StudioColors.background
 val Panel: Color @Composable get() = StudioColors.surface
 val Muted: Color @Composable get() = StudioColors.muted
-val Violet = Color(0xFFB83BFF)
-val Pink = Color(0xFFFF36AF)
+val Violet: Color @Composable get() = StudioColors.primary
+val Pink: Color @Composable get() = StudioColors.primary
 val Blue = Color(0xFF198DFF)
-val MagicGradient = Brush.horizontalGradient(listOf(Color(0xFFA139DC), Color(0xFF7430CF)))
-val PanelShape = RoundedCornerShape(18.dp)
+// White labels retain contrast across every stop in both themes.
+val MagicGradient = Brush.horizontalGradient(listOf(Color(0xFFA613CF), Color(0xFF6B30D8), Color(0xFF1461CF)))
+val PanelShape = RoundedCornerShape(20.dp)
 
 data class StudioTone(val start: Color, val end: Color, val accent: Color) {
     val gradient: Brush get() = Brush.linearGradient(listOf(start, end))
@@ -91,10 +92,17 @@ fun MotionTheme(themeMode: ThemeMode = ThemeMode.DARK, content: @Composable () -
     val scheme = if(colors.dark) darkColorScheme() else lightColorScheme()
     CompositionLocalProvider(LocalMotionColors provides colors) {
         MaterialTheme(colorScheme = scheme.copy(
-            primary = colors.primary, onPrimary = if(colors.dark) Color(0xFF241039) else Color.White,
+            primary = colors.primary, onPrimary = if(colors.dark) Color(0xFF19132E) else Color.White,
             primaryContainer = colors.selected, onPrimaryContainer = colors.text,
-            secondary = colors.primary, background = colors.background, surface = colors.surface,
+            secondary = colors.primary, onSecondary = if(colors.dark) Color(0xFF19132E) else Color.White,
+            secondaryContainer = colors.selected, onSecondaryContainer = colors.text,
+            tertiary = colors.primary, onTertiary = if(colors.dark) Color(0xFF19132E) else Color.White,
+            tertiaryContainer = colors.selected, onTertiaryContainer = colors.text,
+            background = colors.background, surface = colors.surface,
             surfaceVariant = colors.field, surfaceContainer = colors.surface,
+            surfaceContainerLow = colors.surface, surfaceContainerHigh = colors.field,
+            surfaceContainerHighest = colors.field, surfaceContainerLowest = colors.background,
+            inverseSurface = colors.text, inverseOnSurface = colors.background, surfaceTint = colors.primary,
             onBackground = colors.text, onSurface = colors.text, onSurfaceVariant = colors.muted,
             outline = colors.border, outlineVariant = colors.border, error = colors.error,
         ), typography = StudioTypography) {
@@ -141,7 +149,7 @@ fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
             .background(if (enabled) MagicGradient else Brush.horizontalGradient(listOf(Panel, Panel))),
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
-            contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = .5f)),
+            contentColor = Color.White, disabledContentColor = StudioColors.muted),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 15.dp)) {
         Icon(icon, null, Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))

@@ -114,6 +114,24 @@ class WebTests(TestCase):
         self.assertEqual({p['credits'] for p in catalog['packs'] if p['mini']}, {80,200})
         self.assertEqual(catalog['packs'][0]['amount_paise'],149900)
 
+    def test_configured_prices_remain_visible_when_checkout_is_disabled(self):
+        self.login()
+        prices = {2500:149900, 5000:279900, 10000:549900, 20000:1099900}
+        with override_settings(PAYU_ENABLED=False, WEB_PACK_PRICES=prices):
+            call_command('sync_web_packs', stdout=io.StringIO())
+            catalog = self.browser.get('/app/packs/', **self.headers).json()
+            self.assertFalse(catalog['enabled'])
+            self.assertIsNone(catalog['sandbox_pack'])
+            self.assertEqual({p['credits']: p['amount_paise'] for p in catalog['packs'] if not p['mini']}, prices)
+            self.assertTrue(all(not p['available'] for p in catalog['packs']))
+            with self.assertRaises(Problem):
+                self.order('disabled-checkout-request')
+            self.assertEqual(WebPayment.objects.count(), 0)
+            self.assertEqual(Wallet.objects.get(account=self.account).balance_paise, 200)
+        with override_settings(PAYU_ENABLED=True):
+            # Re-enabling the gateway must not re-enable an individually disabled pack.
+            self.assertTrue(all(not p['available'] for p in self.browser.get('/app/packs/', **self.headers).json()['packs']))
+
     def test_order_price_credits_and_account_are_server_owned_and_idempotent(self):
         first=self.order();again=self.order();self.assertEqual(first.pk,again.pk)
         self.assertEqual((first.credits,first.amount_paise,str(first.account_id)),(2500,149900,str(self.account.pk)))
@@ -212,6 +230,10 @@ class WebTests(TestCase):
         response=self.browser.get('/app/')
         self.assertEqual(response.status_code,200);self.assertContains(response,'Your ideas.')
         self.assertIn('frame-ancestors',response['Content-Security-Policy'])
+        # Google must receive our origin to validate its cross-origin button.
+        self.assertEqual(response['Referrer-Policy'], 'strict-origin-when-cross-origin')
+        self.assertEqual(response['Cross-Origin-Opener-Policy'], 'same-origin-allow-popups')
+        self.assertEqual(self.browser.get('/owner/login/')['Referrer-Policy'], 'same-origin')
         self.assertNotContains(response,settings.PAYU_SALT)
         self.assertNotContains(response,'src=""')
         self.assertEqual(self.browser.get('/app/fonts/font-regular.ttf').status_code,302)

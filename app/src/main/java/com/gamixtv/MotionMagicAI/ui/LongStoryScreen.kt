@@ -11,6 +11,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -42,6 +43,9 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
     val promptCharacters = if(characterCount == 0) "two friends" else (1..characterCount).joinToString(" and ") { "@Element$it" }
     Column(Modifier.fillMaxSize().imePadding().background(colors.background).testTag("long-story-screen")) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.fillMaxWidth().aspectRatio(1.5f).clip(RoundedCornerShape(20.dp))) {
+                StudioArtwork("brand-v3-long.webp", Modifier.fillMaxSize(), androidx.compose.ui.layout.ContentScale.Fit)
+            }
             Text(tr("One idea. A whole story."), fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text("1–5 minutes · prompt only, photos, video or both · spoken dialogue", color = colors.muted, fontSize = 13.sp)
             StoryPanel {
@@ -73,13 +77,9 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
                 }
                 OutlinedButton(onClick = pickVideo, modifier = Modifier.fillMaxWidth()) { Text(if(video == null) "Add reference video" else "Replace reference video") }
             }
-            StoryPanel {
-                Text("Tell your story", fontWeight = FontWeight.Bold)
-                OutlinedTextField(value = draft.prompt, onValueChange = { update(draft.copy(prompt = it.take(1000))) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp).testTag("long-story-prompt"),
-                    placeholder = { Text("Tell a story about $promptCharacters discovering a hidden city. They speak English. Start with a mystery, reveal the secret, and end with a hopeful twist…") },
-                    supportingText = { Text("${draft.prompt.length}/1000 · include dialogue language and character voice descriptions") }, shape = RoundedCornerShape(16.dp))
-            }
+            PromptEditor(draft.prompt, { update(draft.copy(prompt = it)) },
+                editorKey = "long-story", longStory = true, title = "Tell your story", tag = "long-story-prompt",
+                placeholder = "Tell a story about $promptCharacters discovering a hidden city. Include their dialogue language, voices and how the story ends?")
             StoryPanel {
                 Text(tr("Story length"), fontWeight = FontWeight.Bold)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -94,10 +94,16 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
                     Text("30-second precision", color = colors.primary, fontSize = 12.sp)
                     Text("5 min", color = colors.muted, fontSize = 12.sp)
                 }
-                // Whole-minute shortcuts remain easy to reach; the slider adds every half-minute.
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (1..5).forEach { minutes -> FilterChip(selected = draft.duration == minutes * 60,
-                        onClick = { update(draft.copy(duration = minutes * 60)) }, label = { Text("${minutes}m", fontSize = 12.sp) }, modifier = Modifier.weight(1f).testTag("story-minutes-$minutes")) }
+                StoryDurations.seconds.chunked(4).forEach { presets ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        presets.forEach { seconds ->
+                            val label = if(seconds % 60 == 0) "${seconds / 60}m" else "${seconds / 60}.5m"
+                            val tag = if(seconds % 60 == 0) "story-minutes-${seconds / 60}" else "story-seconds-$seconds"
+                            FilterChip(selected = draft.duration == seconds, onClick = { update(draft.copy(duration = seconds)) },
+                                label = { Text(label, fontSize = 12.sp) }, modifier = Modifier.weight(1f).testTag(tag))
+                        }
+                        repeat(4 - presets.size) { Spacer(Modifier.weight(1f)) }
+                    }
                 }
                 Text(tr("Frame"), fontWeight = FontWeight.Bold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -113,8 +119,8 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
             }
         }
         Button(onClick = create, enabled = price != null,
-            modifier = Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 56.dp).background(MagicGradient, RoundedCornerShape(16.dp)).testTag("create-long-story"),
-            shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White)) {
+            modifier = Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 56.dp).background(if(price != null) MagicGradient else androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(colors.field, colors.field)), RoundedCornerShape(16.dp)).testTag("create-long-story"),
+            shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent, contentColor = Color.White, disabledContentColor = colors.muted)) {
             Icon(Icons.Rounded.AutoAwesome, null)
             Text(tr("Create Story"), Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold)
             Icon(Icons.Rounded.Bolt, null)

@@ -58,6 +58,8 @@ def run_one():
             if not isinstance(error, str) or error not in {"invalid_reference", "content_policy_violation"}:
                 error = "provider_failed"
             finish_job(job.pk, result["state"], cost, asset, error if result["state"] == "failed" else "", lease)
+            if result["state"] == "failed":
+                log.warning("generation_job_failed job_id=%s model=%s error_code=%s provider_id=%s", job.pk, job.quote.payload.get("model", "unknown"), error, job.provider_id or "none")
             if job.quote.payload.get("model") == "motion:long-story":
                 try:
                     # Only the worker that actually settled the job may remove its parts.

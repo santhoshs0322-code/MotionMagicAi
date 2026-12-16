@@ -32,6 +32,17 @@ class MotionMagicApi(
     override suspend fun signIn(idToken: String): AuthSession {
         if (idToken.isBlank() || idToken.length > 10_000) throw AuthException(AuthFailure.INVALID_RESPONSE, "Google did not return a usable identity. Please sign in again.")
         val result = request("POST", "/auth/motion-ai/google/native", JSONObject().put("app", config.appId).put("idToken", idToken))
+        return parseSession(result)
+    }
+
+    suspend fun restoreAccount(restoreToken: String): AuthSession = parseSession(request("POST", "/auth/motion-ai/account/restore",
+        JSONObject().put("restoreToken", restoreToken).put("confirm", true)))
+
+    suspend fun deleteAccount(token: String) {
+        request("POST", "/api/v1/account/delete", JSONObject().put("confirm", "DELETE"), token)
+    }
+
+    private fun parseSession(result: JSONObject): AuthSession {
         val token = result.optString("token")
         val user = parseUser(result.optJSONObject("user"))
         val expiry = SessionClaims.expiry(token, config.appId, user.id)
@@ -91,7 +102,19 @@ class MotionMagicApi(
                     connection.outputStream.use { it.write(bytes) }
                 }
                 val status = connection.responseCode
-                if (status !in 200..299) throw responseError(status, path)
+                if (status !in 200..299) {
+                    val error = connection.errorStream?.use { input ->
+                        val bytes = ByteArray(16 * 1024)
+                        var length = 0
+                        while(length < bytes.size) {
+                            val count = input.read(bytes, length, bytes.size - length)
+                            if(count < 0) break
+                            length += count
+                        }
+                        runCatching { JSONObject(String(bytes, 0, length, Charsets.UTF_8)) }.getOrNull()
+                    }
+                    throw responseError(status, path, error)
+                }
                 val data = connection.inputStream.use { input ->
                     val bytes = ByteArrayOutputStream()
                     val buffer = ByteArray(4096)
@@ -121,7 +144,16 @@ class MotionMagicApi(
         }
     }
 
-    private fun responseError(status: Int, path: String): AuthException = when(status) {
+    private fun responseError(status: Int, path: String, error: JSONObject?): AuthException {
+        if(status == 409 && error?.optString("code") == "account_restore_required") {
+            val token = error.optString("restore_token")
+            if(token.length in 20..4096) return AuthException(AuthFailure.ACCOUNT_RECOVERY_REQUIRED,
+                "This account is marked for deletion. Restore it to continue.",
+                AccountRecovery(token, error.optString("recovery_deadline"), error.optBoolean("late_restore_allowed")))
+        }
+        if(status == 403 && (error?.optString("code") == "account_deleted" || path == "/auth/motion-ai/account/restore"))
+            return AuthException(AuthFailure.ACCOUNT_DELETED, "This account's 30-day recovery period has ended. Use a different Google account to create a new account, or contact support.")
+        return when(status) {
         400 -> AuthException(AuthFailure.CONFIGURATION, "MotionMagic login is not enabled correctly on the server. Check the app registration and Google client setup.")
         404 -> AuthException(AuthFailure.CONFIGURATION, "Deploy the MotionMagic login module on the server first.")
         401, 403 -> if(path == "/auth/motion-ai/google/native") AuthException(AuthFailure.UNAUTHORIZED, "Google sign-in could not be verified. Try again or check the MotionMagic login setup.")
@@ -129,6 +161,7 @@ class MotionMagicApi(
         429 -> AuthException(AuthFailure.RATE_LIMIT, "Too many sign-in attempts. Wait a little before trying again.")
         in 300..399 -> AuthException(AuthFailure.CONFIGURATION, "The login server redirected this request. Configure its final HTTPS address.")
         else -> AuthException(AuthFailure.SERVER, "The login service is temporarily unavailable. Please retry later.")
+        }
     }
 
     private fun parseUser(json: JSONObject?): AuthUser {

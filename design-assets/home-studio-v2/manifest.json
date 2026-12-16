@@ -1,0 +1,59 @@
+{
+  "tool": "Built-in image_gen",
+  "purpose": "Option A Home only; standalone original artwork recreated from approved mobile/web UI references, never screenshot crops.",
+  "originals": "Full native PNG outputs; no cropping, cutting, resizing or upscaling.",
+  "delivery": "Android uses full-dimension quality94 WebP with sampled off-thread decoding; web has full-dimension quality94 and responsive quality90 WebP. All keep the entire original composition.",
+  "encoder_source": "https://developers.google.com/speed/webp/docs/precompiled",
+  "prompts": {
+    "hero": "Create a standalone premium cinematic photographic landscape artwork for the MotionMagic AI Home hero. Use the attached website mockup only as scene/composition reference: recreate the MOUNTAIN HERO PHOTOGRAPH, not the website. NO text, no logos, no buttons, no UI, no frame, no watermark. Ultra-wide panoramic composition approximately 3:1, highest available native resolution. A lone adult traveller in a warm orange jacket with a charcoal backpack stands on a rocky grassy overlook on the RIGHT THIRD, seen from behind, gazing across spectacular layered Himalayan snow peaks at golden sunset. Complete traveller head to boots entirely inside the canvas with generous breathing room, safe margins around mountains and sun, nothing cut off. Warm coral-gold sunlit clouds and softly atmospheric blue/navy mountain valleys. Left 40 percent visually calm with darker blue sky/valleys suitable for separate app text overlay, but still real scenery; do not burn in a flat text panel. Immaculate fine landscape detail, premium travel photography, natural realistic anatomy, inspiring serene colour grade. Compose it as a finished original artwork suitable for showing in FULL without cropping. Preserve the cinematic orange-jacket mountain feeling of both approved mobile and website Home mockups. Reference image is a UI mood reference only; output ONLY the clean mountain scene.",
+    "image": "Generate a standalone premium cinematic photo artwork for MotionMagic AI's Create Image Home card. Reference is ONLY a mood/scene guide: recreate the beautiful FLOWER PORTRAIT image from the selected Home UI, not the UI itself. Horizontal 3:2 composition, highest available native resolution, crisp premium editorial photography. An adult Indian woman around30 with flowing dark wavy hair, tasteful cream embroidered clothing and subtle gold earrings, looking upward with a peaceful smile, surrounded by vibrant pink orange and white blossom branches. Warm golden sunlight through flowers, natural skin texture, elegant soft bokeh. Frame the complete head and shoulders with abundant breathing room above hair and to either side, subject centrally placed and fully inside safe margins; do not cut off hair or face. Flowers should frame rather than cover the face. Colourful yet natural, sophisticated photographic quality. NO text, NO logos, NO UI controls, NO borders, NO watermark. Output a finished full composition suitable for displaying entirely without cropping. Keep foreground lower edge relatively uncluttered for a separate label below the photo.",
+    "photo": "Create a premium standalone photographic artwork for the MotionMagic AI Image to Video Home card. Use attached selected website Home UI as a mood/scene reference ONLY: recreate its sunlit alpine travel photo, not any interface. Horizontal3:2 image at highest available native resolution. An adult traveller in a warm ochre/orange hiking jacket with a dark backpack stands looking across a lush green alpine valley toward majestic snow-capped Himalayan peaks under a brilliant blue sky with soft clouds. Seen three-quarter from behind, complete head and full figure visible well inside image with plenty of safe space around head and boots, traveller positioned left-of-centre, entire landscape thoughtfully composed. Beautiful winding path, tiny alpine wildflowers, luminous natural morning light, cinematic teal/navy shadows and warm coral-gold accents, exceptional landscape detail. Natural realistic human proportions and professional premium travel-photography quality. No text, no logos, no UI, no frame, no watermark. Do not clip the traveller or essential peaks. This must be a complete original scene that can be displayed fully without crop or cut.",
+    "text": "Generate a standalone premium cinematic fantasy artwork for the MotionMagic AI Text to Video Home card. The reference website mockup is only a visual scene guide: recreate the magical FOREST AND DEER picture from its Text to Video card, never the UI. Horizontal3:2 at highest available native resolution. An exquisite lush enchanted forest at twilight, an entire graceful white stag with delicate luminous antlers standing on a mossy path near the middle-right, full body and every antler tip safely inside frame with generous margins. Tall ancient trees with softly glowing golden lanterns, teal-blue magical mist, tiny warm fireflies, a small stream and richly detailed moss/ferns. Cinematic photoreal fantasy film still, not cartoon, vivid jewel-green and navy forest with coral-gold warm light. Finished complete wide composition with no essential subject clipped. No people needed. NO text, NO logo, NO UI, NO labels, NO borders, NO watermark. This is fresh clean original scene artwork suitable for full uncropped display in both phone and website cards.",
+    "story": "Generate a standalone premium cinematic fantasy landscape for MotionMagic AI's Continue Story Home card. Use attached selected UI as reference ONLY for the fairytale CASTLE scene, never reproduce the website or controls. Horizontal3:2 finished artwork, highest available native resolution. An exquisite original grand fairytale castle with elegant towers and warmly glowing windows, situated on a rocky island cliff above a tranquil blue lake. Entire castle including ALL spires safely inside frame, ample sky above and water and landscape below, no important buildings clipped. Warm peach coral and lavender sunset clouds, soft distant mountain silhouettes, lush green trees and a graceful stone bridge leading toward the castle. Cinematic photographic fantasy realism with exceptional architectural detail and soft atmospheric light, enchanting premium movie-poster colour without any text. No recognizable branded castle, no copyrighted character, no people needed. NO text, NO logos, NO UI, NO frames or borders, NO watermark. Make it a complete balanced original scene for full uncropped viewing on both mobile and desktop cards.",
+    "long": "Create a standalone premium cinematic fantasy STORY artwork for the MotionMagic AI Long Story Home feature. Reference website mockup is scene/mood only: recreate the original adventure-hero feeling of its small Long Story illustration, not any UI. Horizontal3:2, highest available native resolution. An original adult South Asian fantasy adventurer around35, natural dark wavy hair and expressive warm face, tasteful engraved dark steel armour and a deep coral/red cloak, shown head through waist FULLY within frame with generous breathing room above and around him, looking toward a sunlit ancient stone castle in the background. Hero on left/centre, stone arches, distant mountain village and warm golden cinematic sky extending across the right. Rich navy shadows with warm coral-gold light, sophisticated movie-quality realism, detailed armour and fabric, no recognizable actor or existing character. Complete composed scene with all head/hair safely inside frame and no screenshot-like crop. No text, logo, UI, buttons, border, watermark or typography. Finished original artwork suitable for viewing in full without clipping, not a mockup."
+  },
+  "assets": [
+    {
+      "file": "home-hero.png",
+      "width": 2172,
+      "height": 724,
+      "bytes": 2465403,
+      "sha256": "45dd455ce3bfb28882244dceb9aa9189d9673e781ecd6c8bb847f0c8746d52ad"
+    },
+    {
+      "file": "home-image.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 2421224,
+      "sha256": "a6ec5c6a3f513f65a7edc39b2756506aa77289b63ab5a82d8abbb2dbf5868f16"
+    },
+    {
+      "file": "home-long.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 3146930,
+      "sha256": "3ecc9b7598be778bc275654e65704997b1c77cd6ff1014c89b074998cd7c43cd"
+    },
+    {
+      "file": "home-photo.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 3184235,
+      "sha256": "f981b3b08d1d7284ee37eed6a3f89e22badae922bb297158373dc3ec0432fe4b"
+    },
+    {
+      "file": "home-story.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 3003797,
+      "sha256": "ad89ffc9df7ff2aeb94abf164613e3895fcb1c1b963aa76cf8c16c40a474c7ef"
+    },
+    {
+      "file": "home-text.png",
+      "width": 1536,
+      "height": 1024,
+      "bytes": 3202750,
+      "sha256": "fd691073d4b70d4cb2767a84f9bad37346fa39d1c01b3709c2ea9df4496ae9cd"
+    }
+  ]
+}

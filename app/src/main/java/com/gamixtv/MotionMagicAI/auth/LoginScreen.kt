@@ -1,7 +1,7 @@
 package com.gamixtv.MotionMagicAI.auth
 
-import android.app.Activity
 import com.gamixtv.MotionMagicAI.ui.tr
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.Canvas
@@ -40,27 +40,29 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.gamixtv.MotionMagicAI.ui.StudioColors
 import com.gamixtv.MotionMagicAI.ui.MagicGradient
 import com.gamixtv.MotionMagicAI.ui.MagicLogo
-import com.gamixtv.MotionMagicAI.ui.LanguageButton
 import com.gamixtv.MotionMagicAI.ui.SplashScreen
+import com.gamixtv.MotionMagicAI.ui.LanguageButton
 
 /** Full-screen gate: no studio content is composed until server sign-in succeeds. */
 @Composable
-fun LoginGate(auth: AuthViewModel = viewModel(), onExit: () -> Unit = {}, content: @Composable (String) -> Unit) {
+fun LoginGate(auth: AuthViewModel = viewModel(), onExit: () -> Unit = {}, content: @Composable (String, String) -> Unit) {
     val state by auth.state.collectAsState()
     androidx.compose.runtime.LaunchedEffect(state.status) {
         if (state.status == AuthStatus.GUEST || state.status == AuthStatus.OFFLINE) onExit()
     }
     val accountId = state.user?.id
     when {
-        state.status == AuthStatus.SIGNED_IN && accountId != null -> content(accountId)
+        state.status == AuthStatus.SIGNED_IN && accountId != null -> content(accountId, state.user?.email.orEmpty())
         state.status == AuthStatus.RESTORING -> SplashScreen("Checking your saved sign-in")
         state.status == AuthStatus.OFFLINE -> SplashScreen(state.message ?: "Could not verify your session", auth::retryRestore)
-        else -> LoginScreen(state, auth::signIn, auth::retryRestore, auth::dismissMessage)
+        else -> LoginScreen(state, auth::signIn, auth::retryRestore, auth::dismissMessage,
+            restore = auth::restoreDeletedAccount, cancelRecovery = auth::cancelAccountRecovery)
     }
 }
 
 @Composable
-internal fun LoginScreen(state: AuthUiState, signIn: (Activity) -> Unit, retry: () -> Unit, dismiss: () -> Unit) {
+internal fun LoginScreen(state: AuthUiState, signIn: (Activity) -> Unit, retry: () -> Unit, dismiss: () -> Unit,
+    restore: () -> Unit = {}, cancelRecovery: () -> Unit = {}) {
     val context = LocalContext.current
     val colors = StudioColors
     val message = state.message?.takeIf { it.isNotBlank() }
@@ -73,14 +75,26 @@ internal fun LoginScreen(state: AuthUiState, signIn: (Activity) -> Unit, retry: 
     CinematicLoginContent(state, notice, noticeColor,
         signIn = { context.activity()?.let(signIn) }, dismiss = dismiss, retry = retry,
         support = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW,
-            android.net.Uri.parse("https://gamixtv.in/contact.html"))) } })
+            android.net.Uri.parse("https://gamixtv.in/contact.html"))) } }, accountDeleted = state.accountDeleted)
+    state.recovery?.let { recovery ->
+        AlertDialog(onDismissRequest = { if(!state.busy) cancelRecovery() }, title = { Text("Restore your account?") },
+            text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(if(recovery.lateAllowed) "Support has allowed recovery of this deleted account."
+                    else "You requested account deletion within the last 30 days.")
+                Text("Restore your existing account, credits and projects? You will not receive welcome credits again.")
+                if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                state.message?.let { Text(it, color = colors.error) }
+            } }, confirmButton = { TextButton(onClick = restore, enabled = !state.busy) { Text("Restore account") } },
+            dismissButton = { TextButton(onClick = cancelRecovery, enabled = !state.busy) { Text("Not now") } },
+            containerColor = colors.surface, shape = RoundedCornerShape(24.dp))
+    }
 }
 
 @Composable
 private fun MagicLoginBackdrop(modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        drawCircle(Brush.radialGradient(listOf(Color(0x452062FF), Color.Transparent)), radius = size.minDimension * .7f, center = androidx.compose.ui.geometry.Offset(size.width * .96f, size.height * .08f))
-        drawCircle(Brush.radialGradient(listOf(Color(0x35E923DC), Color.Transparent)), radius = size.minDimension * .63f, center = androidx.compose.ui.geometry.Offset(size.width * .03f, size.height * .78f))
+        drawCircle(Brush.radialGradient(listOf(Color(0x252C7395), Color.Transparent)), radius = size.minDimension * .7f, center = androidx.compose.ui.geometry.Offset(size.width * .96f, size.height * .08f))
+        drawCircle(Brush.radialGradient(listOf(Color(0x25B830F7), Color.Transparent)), radius = size.minDimension * .63f, center = androidx.compose.ui.geometry.Offset(size.width * .03f, size.height * .78f))
         val wave = Path().apply {
             moveTo(-20f, size.height * .82f)
             cubicTo(size.width * .28f, size.height * .68f, size.width * .55f, size.height * 1.02f, size.width + 20f, size.height * .77f)

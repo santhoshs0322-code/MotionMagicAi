@@ -94,27 +94,18 @@ fun DeleteDialog(title: String, onDismiss: () -> Unit, onDelete: () -> Unit) {
 fun ProfileScreen(vm: MotionViewModel) {
     LaunchedEffect(vm.activeAccountId) { vm.refreshBilling() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(19.dp)) {
-        Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(70.dp).clip(CircleShape).background(MagicGradient), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.Person, null, Modifier.size(38.dp))
-            }
-            Column(Modifier.padding(start = 17.dp)) {
-                Text("MotionMagic Studio", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Text("Your studio, on this device", color = Muted, fontSize = 12.sp)
-            }
-        }
-        Column(Modifier.fillMaxWidth().clip(PanelShape).background(Brush.horizontalGradient(listOf(Color(0xFF641B88), Color(0xFF2723A6)))).padding(18.dp)) {
-            Text("CURRENT WORKSPACE", color = Color.White, fontSize = 10.sp, letterSpacing = 1.sp)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column { Text("Local Studio", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 22.sp); Text("Only available tools are listed", fontSize = 11.sp, color = Color(0xFFDBCEEF)) }
-                TextButton(onClick = { vm.go(Screen.PLANS) }) { Text("Services", color = Color.White) }
-            }
-            Text("${vm.walletCredits?.toString() ?: "…"} credits available", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Text("Free: ${vm.freeCredits ?: "…"} · Purchased: ${vm.topupCredits ?: "…"}" +
-                if((vm.monthlyCredits ?: 0) > 0) " · Previous membership: ${vm.monthlyCredits}" else "",
-                color = Color(0xFFE5D4F5), fontSize = 12.sp)
-        }
         com.gamixtv.MotionMagicAI.auth.AuthAccountCard()
+        Surface(color = Panel, shape = PanelShape, border = BorderStroke(1.dp, StudioColors.border)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFCD65), modifier = Modifier.size(30.dp))
+                    Text(vm.walletCredits?.let { "%,d".format(it) } ?: "…", Modifier.weight(1f), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    FilledTonalButton(onClick = { vm.go(Screen.PLANS) }) { Text(tr("Add credits")) }
+                }
+                Text(tr("Credit balance"), color = Muted, fontSize = 12.sp)
+                Text("Free: ${vm.freeCredits ?: "…"} · Purchased: ${vm.topupCredits ?: "…"}", color = Muted, fontSize = 12.sp)
+            }
+        }
         Surface(color = Panel, shape = PanelShape) {
             Column {
                 SettingRow(Icons.Rounded.FolderOpen, "My Projects", "${vm.projects.size} saved locally", { vm.tab(Screen.PROJECTS) })
@@ -128,20 +119,18 @@ fun ProfileScreen(vm: MotionViewModel) {
                 SettingRow(Icons.Rounded.FolderOpen, "Local workspace", onClick = { vm.notice("Local workspace", "Saved projects on this device are shown only for the signed-in account. Cloud generations belong to that account and can be recovered from My Projects. Device-only previews and voice clips are not uploaded or synced.") })
             }
         }
-        TestNotice("Sign in for AI creation. Device Voice uses your installed speech engine.")
+        Text("One account across Android and web.", color = Muted, fontSize = 12.sp)
     }
 }
 
 @Composable
-fun SettingsScreen(vm: MotionViewModel, onNotifications: (Boolean) -> Unit) {
-    var languageDialog by remember { mutableStateOf(false) }
+fun SettingsScreen(vm: MotionViewModel, isOwnerAccount: Boolean = false, onOpenAdminPanel: () -> Unit = {}, onNotifications: (Boolean) -> Unit) {
     var ratioDialog by remember { mutableStateOf(false) }
-    val preferenceTone = studioTone("Create Image")
-    val supportTone = studioTone("Text to Video")
+    var languageDialog by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tr("Preferences"), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        Surface(color = Color.Transparent, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, preferenceTone.accent.copy(alpha = .6f))) {
-            Column(Modifier.background(Brush.linearGradient(listOf(preferenceTone.start.copy(alpha = .55f), preferenceTone.end.copy(alpha = .5f))))) {
+        Surface(color = Panel, shape = PanelShape, border = BorderStroke(1.dp, StudioColors.border)) {
+            Column {
                 SettingRow(Icons.Rounded.DarkMode, "Dark appearance", if(vm.settings.themeMode == com.gamixtv.MotionMagicAI.data.ThemeMode.DARK) "Dark" else "Light",
                     onClick = vm::toggleTheme, trailing = {
                         Switch(vm.settings.themeMode == com.gamixtv.MotionMagicAI.data.ThemeMode.DARK, { vm.toggleTheme() })
@@ -160,12 +149,15 @@ fun SettingsScreen(vm: MotionViewModel, onNotifications: (Boolean) -> Unit) {
             }
         }
         Text(tr("Help and information"), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 10.dp))
-        Surface(color = Color.Transparent, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, supportTone.accent.copy(alpha = .6f))) {
-            Column(Modifier.background(Brush.linearGradient(listOf(supportTone.start.copy(alpha = .55f), supportTone.end.copy(alpha = .5f))))) {
+        Surface(color = Panel, shape = PanelShape, border = BorderStroke(1.dp, StudioColors.border)) {
+            Column {
                 SettingRow(Icons.Rounded.SupportAgent, "Help & Support", onClick = { showHelp(vm) })
                 RateUsRow(vm)
                 SettingRow(Icons.Rounded.PrivacyTip, "Privacy", onClick = { vm.notice("Your media and cloud generation", "Local projects are saved on your device. For AI creation, your chosen photo is uploaded to private cloud storage while preparing a quote. After you confirm generation, your prompt and reference photo are sent through the server to fal.ai and the selected model provider. Generated media is saved in cloud storage and downloaded to your device.\n\nGoogle sign-in shares your account ID, name, email and picture with the login server. Session tokens are encrypted with Android Keystore. Signing out clears the saved session but does not delete server records.\n\nDeleting a local project removes its local copy; cloud outputs, uploaded references and gallery copies remain. Sharing sends media to the app you choose. Device Voice uses the selected Android speech engine, whose processing depends on its installed voices and settings.") })
                 SettingRow(Icons.Rounded.Description, "About this build", onClick = { vm.notice("MotionMagic AI", "Version ${BuildConfig.VERSION_NAME}\n\nChoose an enabled AI model to create images or videos. Review the server price before confirming. Device Voice does not use AI generation credits. Use media you have permission to upload and publish.") })
+                if (isOwnerAccount) {
+                    SettingRow(Icons.Rounded.Lock, "Owner Admin Panel", "Use your browser's owner session; otherwise, sign in.", onClick = onOpenAdminPanel, tint = StudioColors.primary)
+                }
             }
         }
     }

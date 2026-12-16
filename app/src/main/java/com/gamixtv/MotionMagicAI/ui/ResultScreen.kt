@@ -114,16 +114,21 @@ fun ResultScreen(vm: MotionViewModel, onDownload: (Project) -> Unit, onShare: (P
         Text(project.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
         Text(if(project.kind == MediaKind.IMAGE) "Saved image · ${project.mimeType.substringAfter('/').uppercase()}" else if(project.kind == MediaKind.AUDIO) "Audio · ${if(project.mimeType == "audio/mp4") "AAC / M4A" else project.mimeType.substringAfter('/')}" else "${project.duration}s · ${project.aspect} · ${if(project.title.endsWith("· edited")) "Edited video" else "Saved video"}",
             color = Muted, fontSize = 12.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(Triple("Download", Icons.Rounded.Download, { onDownload(project) }),
-                Triple("Share", Icons.Rounded.Share, { onShare(project) }),
-                Triple("Delete", Icons.Rounded.DeleteOutline, { deleting = true })).forEach { (label, icon, action) ->
-                Surface(onClick = action, color = Panel, shape = PanelShape, modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(vertical = 17.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(icon, null, Modifier.size(26.dp)); Spacer(Modifier.height(8.dp)); Text(label, fontSize = 12.sp)
-                    }
-                }
+        Surface(color = StudioColors.selected, shape = RoundedCornerShape(12.dp)) {
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.CheckCircle, null, tint = StudioColors.primary, modifier = Modifier.size(18.dp))
+                Text("Saved to your projects", Modifier.padding(start = 7.dp), fontSize = 12.sp)
             }
+        }
+        GradientButton("Download to device", { onDownload(project) }, icon = Icons.Rounded.Download)
+        OutlinedButton(onClick = { onShare(project) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(Icons.Rounded.Share, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Share"))
+        }
+        if(project.kind == MediaKind.VIDEO) OutlinedButton(onClick = { vm.continueStory(project) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Continue story"))
+        }
+        TextButton(onClick = { deleting = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); Text(tr("Delete local copy"), color = StudioColors.error)
         }
         OutlinedButton(onClick = { vm.tab(Screen.PROJECTS) }, Modifier.fillMaxWidth()) { Text(tr("My Projects")) }
     }

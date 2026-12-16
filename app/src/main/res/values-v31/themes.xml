@@ -14,10 +14,10 @@
     <style name="Theme.MotionMagic.Light" parent="Theme.MotionMagic.Light.Base">
         <item name="android:windowLightStatusBar">true</item>
         <item name="android:windowLightNavigationBar">true</item>
-        <item name="android:statusBarColor">#F2F3FA</item>
-        <item name="android:navigationBarColor">#F2F3FA</item>
-        <item name="android:windowBackground">#F2F3FA</item>
-        <item name="android:windowSplashScreenBackground">#F2F3FA</item>
+        <item name="android:statusBarColor">#F8F6FF</item>
+        <item name="android:navigationBarColor">#F8F6FF</item>
+        <item name="android:windowBackground">#F8F6FF</item>
+        <item name="android:windowSplashScreenBackground">#F8F6FF</item>
     </style>
 </resources>
 

@@ -6,13 +6,13 @@
         <item name="android:statusBarColor">@color/brand_background</item>
         <item name="android:navigationBarColor">@color/brand_background</item>
         <item name="android:windowBackground">@color/brand_background</item>
-        <item name="android:colorAccent">@color/brand_purple</item>
+        <item name="android:colorAccent">@color/brand_accent</item>
     </style>
     <style name="Theme.MotionMagic.Light.Base" parent="Theme.MotionMagic">
         <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F2F3FA</item>
+        <item name="android:statusBarColor">#F8F6FF</item>
         <item name="android:navigationBarColor">#000000</item>
-        <item name="android:windowBackground">#F2F3FA</item>
+        <item name="android:windowBackground">#F8F6FF</item>
     </style>
     <style name="Theme.MotionMagic.Light" parent="Theme.MotionMagic.Light.Base" />
 </resources>

@@ -1,10 +1,5 @@
 package com.gamixtv.MotionMagicAI.ui
 
-import android.app.Activity
-import android.content.Intent
-import android.speech.RecognizerIntent
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -79,12 +74,6 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
     var modes by remember { mutableStateOf(false) }
     var gallery by remember { mutableStateOf(false) }
     var selectedTemplate by remember { mutableStateOf<Template?>(null) }
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if(result.resultCode == Activity.RESULT_OK) {
-            val words = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if(!words.isNullOrBlank()) update(draft.copy(prompt = (draft.prompt.trimEnd() + " " + words).trim().take(CreationValidation.MAX_PROMPT_LENGTH)))
-        }
-    }
     val hasInput = if(mode == CreationMode.IMAGE_TO_VIDEO) {
         if(VideoModelCatalog.isReference(draft.modelId)) vm.referenceVideoPath != null else vm.photo != null
     } else draft.prompt.isNotBlank() && (!draft.requiresReference || vm.photo != null)
@@ -94,6 +83,8 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
             IconButton(onClick = vm::back) { Icon(Icons.Rounded.ArrowBackIosNew, "Back", Modifier.size(22.dp)) }
             Row(Modifier.weight(1f).clickable { focus.clearFocus(); modes = true }.testTag("creation-mode-selector"),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                MagicLogo(Modifier.size(28.dp))
+                Spacer(Modifier.width(8.dp))
                 Text(if(story) "Continue Story" else mode.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
                 Icon(Icons.Rounded.ExpandMore, "Change creation mode", Modifier.size(18.dp), tint = colors.muted)
             }
@@ -118,32 +109,16 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
                     Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); Text("Use a saved video")
                 }
             } else if(mode != CreationMode.TEXT_TO_VIDEO) ReferencePhotoInput(vm, still, onPickPhoto) { focus.clearFocus(); gallery = true }
-            StudioCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp), tint = colors.primary)
-                    Text("Your Prompt", Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("${draft.prompt.length}/${CreationValidation.MAX_PROMPT_LENGTH}", color = if(draft.prompt.length > CreationValidation.MAX_PROMPT_LENGTH) colors.error else colors.muted, fontSize = 11.sp)
-                }
-                OutlinedTextField(draft.prompt, { update(draft.copy(prompt = it.take(CreationValidation.MAX_PROMPT_LENGTH + 1))) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 225.dp).testTag("creation-prompt"),
-                    placeholder = { Text(if(still) "Describe your image, style and light…" else if(draft.modelId == "kling-o3-edit") "Replace the subject in @Video1 using @Image1. Keep the camera movement…" else if(vm.referenceVideoPath != null) "Create a new scene from @Video1 using @Image1…"
-                        else "Describe the movement, scene and camera…", fontSize = 13.sp, color = colors.muted) },
-                    shape = RoundedCornerShape(14.dp), isError = draft.prompt.length > CreationValidation.MAX_PROMPT_LENGTH,
-                    textStyle = LocalTextStyle.current.copy(fontSize = 14.sp, lineHeight = 22.sp),
-                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = colors.field, unfocusedContainerColor = colors.field,
-                        focusedBorderColor = colors.primary, unfocusedBorderColor = colors.border))
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                    PromptAction("Inspire", Icons.Rounded.AutoAwesome) { update(draft.copy(prompt = if(!still && VideoModelCatalog.isReference(draft.modelId)) {
-                        if(draft.modelId == "kling-o3-edit") "Edit @Video1. ${if(vm.referencePhotoPaths.isNotEmpty()) "Use @Image1 for the main subject's appearance. " else "Change the setting to a golden sunset. "}Keep the original motion and camera."
-                        else "Create a new scene guided by @Video1. ${if(vm.referencePhotoPaths.isNotEmpty()) "Keep the subject's appearance from @Image1. " else "Keep the visual style consistent. "}Use natural movement and cinematic lighting."
-                    } else templates.first().promptFor(mode))) }
-                    PromptAction("Voice Input", Icons.Rounded.Mic) {
-                        try { speech.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)) }
-                        catch(_: Exception) { vm.message("Voice input isn't available on this device.") }
-                    }
-                    PromptAction("Clear", Icons.Rounded.Close) { update(draft.copy(prompt = "")) }
-                }
-            }
+            PromptEditor(draft.prompt, { update(draft.copy(prompt = it)) },
+                editorKey = "${vm.activeAccountId}:${vm.screen}",
+                placeholder = if(still) "Describe your image, style and light…"
+                    else if(draft.modelId == "kling-o3-edit") "Replace the subject in @Video1 using @Image1. Keep the camera movement…"
+                    else if(story) "Create a new scene from @Video1 using @Image1…"
+                    else "Describe the movement, scene and camera…",
+                onInspire = { update(draft.copy(prompt = if(story) {
+                    if(draft.modelId == "kling-o3-edit") "Edit @Video1. Keep the original motion and camera. Use @Image1 for the subject's appearance."
+                    else "Create a new scene guided by @Video1. Keep the visual style consistent, with natural movement and cinematic lighting."
+                } else templates.first().promptFor(mode))) })
             Surface(onClick = { focus.clearFocus(); vm.openCreationSettings(mode) }, color = colors.surface, shape = PanelShape,
                 border = BorderStroke(1.dp, colors.border), modifier = Modifier.fillMaxWidth().testTag("settings-toggle")) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -218,14 +193,6 @@ private fun StudioCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun PromptAction(label: String, icon: ImageVector, action: () -> Unit) {
-    TextButton(onClick = action, contentPadding = PaddingValues(horizontal = 9.dp), colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.text)) {
-        Icon(icon, null, Modifier.size(17.dp), tint = if(label == "Inspire") StudioColors.primary else StudioColors.text)
-        Spacer(Modifier.width(5.dp)); Text(label, fontSize = 11.sp)
-    }
-}
-
-@Composable
 private fun ReferencePhotoInput(vm: MotionViewModel, still: Boolean, pickPhoto: () -> Unit, templates: () -> Unit) {
     val photo = vm.photo
     val colors = StudioColors
@@ -235,23 +202,23 @@ private fun ReferencePhotoInput(vm: MotionViewModel, still: Boolean, pickPhoto: 
             Text(tr("Reference Image"), Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Text(if(still && vm.imageDraft.requiresReference) "  (Your photo required)" else if(still) "  (Optional)" else "  (Starting Frame)", fontSize = 10.sp, color = colors.muted)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if(photo != null) Box(Modifier.weight(1f).height(112.dp).clip(RoundedCornerShape(14.dp)).background(colors.field)) {
-                Image(photo.asImageBitmap(), "Selected reference image", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                IconButton(onClick = vm::removePhoto, modifier = Modifier.align(Alignment.TopEnd).size(40.dp)) {
-                    Box(Modifier.size(25.dp).background(Color.Black.copy(alpha = .65f), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.Close, "Remove reference", Modifier.size(17.dp), tint = Color.White)
-                    }
+        if(photo != null) {
+            Image(photo.asImageBitmap(), "Selected reference image",
+                Modifier.fillMaxWidth().height(220.dp).clip(RoundedCornerShape(14.dp)).background(colors.field), contentScale = ContentScale.Fit)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = pickPhoto, modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("upload-photo")) {
+                    Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Replace"))
+                }
+                OutlinedButton(onClick = vm::removePhoto, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text(tr("Remove"))
                 }
             }
-            Surface(onClick = pickPhoto, color = colors.field, shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, colors.border), modifier = Modifier.weight(1f).heightIn(min = 112.dp).testTag("upload-photo")) {
-                Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)) {
-                    Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.size(29.dp))
-                    Text(if(photo != null) "Add or Replace Image" else "Add your photo", fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                    Text("JPG, PNG, WebP", color = colors.muted, fontSize = 10.sp)
-                }
+        } else Surface(onClick = pickPhoto, color = colors.field, shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, colors.border), modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp).testTag("upload-photo")) {
+            Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)) {
+                Icon(Icons.Rounded.AddPhotoAlternate, null, Modifier.size(36.dp), tint = colors.primary)
+                Text(tr("Add your photo"), fontWeight = FontWeight.SemiBold)
+                Text("JPG, PNG, WebP", color = colors.muted, fontSize = 12.sp)
             }
         }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -266,10 +233,10 @@ private fun ReferencePhotoInput(vm: MotionViewModel, still: Boolean, pickPhoto: 
 private fun CreationButton(still: Boolean, price: Long?, enabled: Boolean, create: () -> Unit) {
     Surface(color = Ink, modifier = Modifier.fillMaxWidth()) {
         Button(onClick = create, enabled = enabled,
-            modifier = Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 56.dp).background(MagicGradient, RoundedCornerShape(16.dp)).testTag("create-button"),
+            modifier = Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 56.dp).background(if(enabled) MagicGradient else Brush.horizontalGradient(listOf(StudioColors.field, StudioColors.field)), RoundedCornerShape(16.dp)).testTag("create-button"),
             shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 15.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
-                contentColor = Color.White, disabledContentColor = Color.White.copy(alpha = .55f))) {
+                contentColor = Color.White, disabledContentColor = StudioColors.muted)) {
             Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))
             Text(if(still) "Create Image" else "Create Video", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             VerticalDivider(Modifier.height(25.dp), color = Color.White.copy(alpha = .35f)); Spacer(Modifier.width(9.dp))
@@ -328,7 +295,8 @@ internal fun CreationSettingsPanel(draft: CreationDraft, still: Boolean, rates: 
     Column(Modifier.fillMaxSize().imePadding().background(Ink)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = finish) { Icon(Icons.Rounded.ArrowBackIosNew, "Close settings", Modifier.size(22.dp)) }
-            Text(if(still) "Image Settings" else if(storyModelsOnly) "Story Settings" else "Video Settings", Modifier.weight(1f).padding(end = 48.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Text(if(still) "Image Settings" else if(storyModelsOnly) "Story Settings" else "Video Settings", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            TextButton(onClick = finish) { Text(tr("Done"), fontWeight = FontWeight.Bold) }
         }
         Text(if(still) "Configure model, quality and aspect ratio" else "Configure model, quality, aspect ratio and duration",
             fontSize = 11.sp, color = colors.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp))
@@ -343,7 +311,7 @@ internal fun CreationSettingsPanel(draft: CreationDraft, still: Boolean, rates: 
                         ?: if(!still && draft.modelId == "kling-o3-edit" && referenceDurationMs == null) "Add base video" else "Unavailable", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            GradientButton("Done", finish, Modifier.testTag("settings-done"), icon = Icons.Rounded.Check)
+            GradientButton("Apply settings", finish, Modifier.testTag("settings-done"), icon = Icons.Rounded.Check)
         }
     }
 }
@@ -364,7 +332,7 @@ private fun ReferenceSettings(draft: CreationDraft, still: Boolean, update: (Cre
                 Surface(onClick = { choosing = true }, color = colors.surface, shape = PanelShape, border = BorderStroke(1.dp, colors.border),
                     modifier = Modifier.fillMaxWidth().testTag("model-picker")) {
                     Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Art(if(still) Artwork.Beach else Artwork.Fantasy, Modifier.size(42.dp), null)
+                        StudioArtwork(if(still) "brand-v3-image.webp" else "brand-v3-photo.webp", Modifier.width(64.dp).aspectRatio(1.5f), androidx.compose.ui.layout.ContentScale.Fit)
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(if(!still && id == "kling-o3-edit") "Edit existing clip · video + up to 4 photos" else if(!still && id == "kling-o3-reference") "New scene · video + up to 4 photos" else if(still) "Create from your words or photo" else "Create from text or a starting frame", color = colors.muted, fontSize = 10.sp, lineHeight = 14.sp)

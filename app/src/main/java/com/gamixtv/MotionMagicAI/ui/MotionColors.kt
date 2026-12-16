@@ -20,11 +20,11 @@ data class MotionColors(
     val warning: Color,
 )
 
-val DarkMotionColors = MotionColors(true, Color(0xFF111216), Color(0xFF212429), Color(0xFF1B1D22),
-    Color(0xFFF8F7FC), Color(0xFFB7B9C4), Color(0xFF3D3F48), Color(0xFFC18AFA), Color(0xFF392C4D),
+val DarkMotionColors = MotionColors(true, Color(0xFF080B19), Color(0xFF11162A), Color(0xFF191F36),
+    Color(0xFFF6F3FF), Color(0xFFB8B9D0), Color(0xFF343C5D), Color(0xFFC6A4FF), Color(0xFF30204D),
     Color(0xFFFFA5B0), Color(0xFFFFD16A))
-val LightMotionColors = MotionColors(false, Color(0xFFF2F3FA), Color(0xFFFCFCFF), Color(0xFFF2F3F8),
-    Color(0xFF17151F), Color(0xFF62626F), Color(0xFFDCDCE7), Color(0xFF8427D5), Color(0xFFF0E3FC),
+val LightMotionColors = MotionColors(false, Color(0xFFF8F6FF), Color(0xFFFFFFFF), Color(0xFFF1EDFA),
+    Color(0xFF19132E), Color(0xFF625976), Color(0xFFDAD3EA), Color(0xFF7134CC), Color(0xFFEDE2FF),
     Color(0xFFB32146), Color(0xFF805000))
 val LocalMotionColors = staticCompositionLocalOf { DarkMotionColors }
 val StudioColors: MotionColors @Composable get() = LocalMotionColors.current

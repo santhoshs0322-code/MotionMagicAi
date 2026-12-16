@@ -42,8 +42,11 @@ data class AuthSession(val token: String, val user: AuthUser, val expiresAtEpoch
 }
 
 enum class AuthStatus { GUEST, RESTORING, SIGNING_IN, VERIFYING, SIGNED_IN, OFFLINE }
-enum class AuthFailure { CONFIGURATION, UNAUTHORIZED, NETWORK, RATE_LIMIT, SERVER, INVALID_RESPONSE, STORAGE, CANCELLED }
-class AuthException(val failure: AuthFailure, message: String) : Exception(message)
+enum class AuthFailure { CONFIGURATION, UNAUTHORIZED, NETWORK, RATE_LIMIT, SERVER, INVALID_RESPONSE, STORAGE, CANCELLED, ACCOUNT_RECOVERY_REQUIRED, ACCOUNT_DELETED }
+data class AccountRecovery(val token: String, val deadline: String, val lateAllowed: Boolean) {
+    override fun toString() = "AccountRecovery(token=<redacted>, deadline=$deadline, lateAllowed=$lateAllowed)"
+}
+class AuthException(val failure: AuthFailure, message: String, val recovery: AccountRecovery? = null) : Exception(message)
 
 data class AuthUiState(
     val status: AuthStatus = AuthStatus.GUEST,
@@ -52,6 +55,8 @@ data class AuthUiState(
     val busy: Boolean = false,
     val configured: Boolean = false,
     val messageIsError: Boolean = true,
+    val recovery: AccountRecovery? = null,
+    val accountDeleted: Boolean = false,
 ) {
     /** An offline cached name never counts as verified authentication. */
     val isSignedIn: Boolean get() = status == AuthStatus.SIGNED_IN

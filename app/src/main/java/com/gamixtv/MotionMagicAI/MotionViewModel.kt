@@ -52,6 +52,8 @@ enum class Screen(val title: String) {
     PROFILE("My Account"), SETTINGS("Settings"), CREATION_SETTINGS("Video Settings"), PLANS("Add credits")
 }
 
+data class GenerationStartedNotice(val accountId: String, val image: Boolean)
+
 data class WorkState(val title: String, val progress: Float = 0f, val detail: String = "")
 data class CompletedJobNotice(val projectId: String, val title: String, val kind: MediaKind, val chargedCredits: Long)
 
@@ -106,6 +108,8 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
     var failure by mutableStateOf<String?>(null); private set
     var info by mutableStateOf<Pair<String, String>?>(null); private set
     var completedJobNotice by mutableStateOf<CompletedJobNotice?>(null); private set
+    var generationStartedNotice by mutableStateOf<GenerationStartedNotice?>(null); private set
+    var projectViewRevision by mutableStateOf(0); private set
     private val completionQueue = ArrayDeque<CompletedJobNotice>()
     val work = MutableStateFlow<WorkState?>(null)
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
@@ -248,7 +252,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         // Pack availability and wallet balance are independent requests. Start
         // both without making the pack list wait for the wallet response.
         refreshWallet(force = force)
-        if(billingRefreshJob?.isActive == true || (!force && billingReady &&
+        if(billingRefreshJob?.isActive == true || (!force && billingReady && creditProducts.isNotEmpty() &&
                 android.os.SystemClock.elapsedRealtime() - billingCheckedAt < 5 * 60_000)) return
         billingLoading = true
         billingError = null
@@ -363,6 +367,12 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissCloudQuote() { cloudQuote = null }
+    fun dismissGenerationStarted() { generationStartedNotice = null }
+    fun viewStartedGeneration() {
+        val notice = generationStartedNotice ?: return
+        generationStartedNotice = null
+        if(notice.accountId == activeAccountId) { projectViewRevision++; tab(Screen.PROJECTS) }
+    }
     private fun cloudKey(session: AuthSession) = AuthConfig.fromBuildConfig().normalizedBaseUrl + "|" + session.user.id
     private fun pendingId(request: JSONObject): String = request.optString("key").ifBlank { request.optString("job_id") }
     private fun pendingCloudRequests(session: AuthSession): List<JSONObject> = synchronized(cloudPendingLock) {
@@ -511,8 +521,8 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
                 withContext(Dispatchers.IO) { updateCloudPending(session, pending, pending.getString("key")) }
                 observedActiveJobIds.add(job.getString("id"))
                 cloudJobs = (listOf(CloudJob.from(job).copy(previewPath = pending.optString("preview").ifBlank { null }, previewVideo = pending.optBoolean("preview_video"))) + cloudJobs).distinctBy { it.id }
+                if(activeAccountId == session.user.id) generationStartedNotice = GenerationStartedNotice(session.user.id, quote.image)
                 refreshWallet()
-                tab(Screen.PROJECTS)
                 startCloudMonitor(session.user.id, restart = true)
             } finally { cloudWork = false }
         }
@@ -786,7 +796,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         projectNextCursor = null; projectHistoryLoaded = false
         cloudJobs = emptyList(); observedActiveJobIds.clear()
         projects = emptyList()
-        completedJobNotice = null; completionQueue.clear()
+        completedJobNotice = null; generationStartedNotice = null; completionQueue.clear()
         draftSave?.cancel(); imageDraftSave?.cancel(); longStorySave?.cancel()
         photoRevision++
         removeReferenceVideo()

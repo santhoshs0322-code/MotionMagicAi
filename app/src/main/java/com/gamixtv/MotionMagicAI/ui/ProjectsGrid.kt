@@ -4,6 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
@@ -36,10 +40,10 @@ import java.io.File
 @Composable
 fun ProjectsScreen(vm: MotionViewModel) {
     val account = vm.activeAccountId
-    var limit by rememberSaveable(account) { mutableIntStateOf(30) }
-    var query by rememberSaveable(account) { mutableStateOf("") }
-    var filter by rememberSaveable(account) { mutableStateOf(ProjectFilter.ALL) }
-    var selectedKey by remember(account) { mutableStateOf<String?>(null) }
+    var limit by rememberSaveable(account, vm.projectViewRevision) { mutableIntStateOf(30) }
+    var query by rememberSaveable(account, vm.projectViewRevision) { mutableStateOf("") }
+    var filter by rememberSaveable(account, vm.projectViewRevision) { mutableStateOf(ProjectFilter.ALL) }
+    var selectedKey by remember(account, vm.projectViewRevision) { mutableStateOf<String?>(null) }
     var deletion by remember(account) { mutableStateOf<Project?>(null) }
     val local = remember(vm.projects) { vm.projects.distinctBy { it.id }.sortedByDescending { it.createdAt } }
     val localPage = remember(local, limit) { local.take(limit) }
@@ -59,8 +63,14 @@ fun ProjectsScreen(vm: MotionViewModel) {
         LaunchedEffect(account, viewedJob?.id, viewedJob?.isReady) {
             if(viewedJob?.isReady == true) vm.recordViewedCloudCreation(viewedJob.id)
         }
-        ModalBottomSheet(onDismissRequest = { selectedKey = null }, containerColor = Panel) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Dialog(onDismissRequest = { selectedKey = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize(), color = Ink) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { selectedKey = null }) { Icon(Icons.Rounded.ArrowBack, "Back to projects") }
+                    MagicLogo(Modifier.size(30.dp))
+                    Text(tr("Your creation"), Modifier.padding(start = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                }
                 Text(item.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 val job = (item as? LibraryItem.Cloud)?.job
                 val project = (item as? LibraryItem.Device)?.project
@@ -68,16 +78,28 @@ fun ProjectsScreen(vm: MotionViewModel) {
                 else ProjectThumbnail(project?.path ?: job?.previewPath, item.kind == MediaKind.VIDEO,
                     modifier = Modifier.fillMaxWidth().height(240.dp), remote = item.remoteThumbnail(account))
                 Text(job?.statusLabel ?: "Saved on this device", color = Muted, fontSize = 12.sp)
-                if(job?.isContentBlocked == true) Text("Try a different photo or prompt.", color = StudioColors.muted, fontSize = 13.sp)
+                if(job?.isContentBlocked == true) {
+                    Text("The content checker blocked this request. Try a different photo or prompt.", color = StudioColors.muted, fontSize = 13.sp)
+                    FilledTonalButton(onClick = { selectedKey = null; vm.go(if(job.kind == "image") Screen.CREATE_IMAGE else Screen.IMAGE) }, modifier = Modifier.fillMaxWidth()) { Text("Start another creation") }
+                }
                 when {
                     project != null -> {
                         GradientButton("Open creation", { selectedKey = null; vm.open(project) }, icon = Icons.Rounded.OpenInNew)
-                        if(project.kind == MediaKind.VIDEO) OutlinedButton(onClick = { selectedKey = null; vm.continueStory(project) }, Modifier.fillMaxWidth()) { Text("Continue story") }
-                        TextButton(onClick = { selectedKey = null; deletion = project }) { Text("Delete local copy", color = StudioColors.error) }
+                        if(project.kind == MediaKind.VIDEO) OutlinedButton(onClick = { selectedKey = null; vm.continueStory(project) }, Modifier.fillMaxWidth()) { Text(tr("Continue story")) }
+                        TextButton(onClick = { selectedKey = null; deletion = project }) { Text(tr("Delete local copy"), color = StudioColors.error) }
                     }
                     job?.isReady == true -> GradientButton("Download to device", { selectedKey = null; vm.downloadCloudResult(job.id) }, icon = Icons.Rounded.Download)
-                    job?.isGenerating == true -> Text("Generation continues on the server. You can leave this screen.", color = Muted, fontSize = 13.sp)
+                    job?.isGenerating == true -> {
+                        Text("Your creation is taking shape", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                        if(job.storyScenesTotal > 0) {
+                            LinearProgressIndicator(progress = { job.storyScenesDone.toFloat() / job.storyScenesTotal.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
+                            Text("${job.storyScenesDone} of ${job.storyScenesTotal} scenes ready", color = Muted, fontSize = 12.sp)
+                        } else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text("Generation continues on the server. You can leave this screen; your result will appear here when it is saved.", color = Muted, fontSize = 13.sp)
+                        OutlinedButton(onClick = { selectedKey = null }, modifier = Modifier.fillMaxWidth()) { Text("Back to projects") }
+                    }
                 }
+            }
             }
         }
     }
@@ -90,14 +112,14 @@ internal fun ProjectLibraryGrid(items: List<LibraryItem>, query: String, changeQ
     error: String?, hasMore: Boolean, onRefresh: () -> Unit, onLoadMore: () -> Unit,
     onOpen: (LibraryItem) -> Unit, onOptions: (LibraryItem) -> Unit, onCreate: () -> Unit) {
     val colors = StudioColors
-    val columns = if(LocalConfiguration.current.fontScale > 1.3f) 2 else 3
+    val columns = if(LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
     LazyVerticalGrid(GridCells.Fixed(columns), modifier = Modifier.fillMaxSize().testTag("projects-grid"),
         contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
         item(span = { GridItemSpan(maxLineSpan) }) {
             val compact = LocalConfiguration.current.screenWidthDp < 360 || LocalConfiguration.current.fontScale > 1.2f
             val heading: @Composable (Modifier) -> Unit = { modifier ->
                 Column(modifier) {
-                    Text("Your creations", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text(tr("My Projects"), fontSize = 24.sp, fontWeight = FontWeight.Bold)
                     Text(if(active > 0) "$active of 3 generating" else "Images, videos and voice · made by you", fontSize = 11.sp, color = colors.muted)
                 }
             }
@@ -123,7 +145,7 @@ internal fun ProjectLibraryGrid(items: List<LibraryItem>, query: String, changeQ
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
             OutlinedTextField(query, changeQuery, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(16.dp),
-                placeholder = { Text("Search loaded projects", fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                placeholder = { Text(tr("Search loaded projects"), fontSize = 13.sp) }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
                 trailingIcon = { if(query.isNotEmpty()) IconButton(onClick = { changeQuery("") }) { Icon(Icons.Rounded.Close, "Clear search") } })
         }
         if(items.isEmpty() && !loading) item(span = { GridItemSpan(maxLineSpan) }) {
@@ -174,7 +196,7 @@ private fun ProjectGridTile(item: LibraryItem, account: String?, open: () -> Uni
     val project = (item as? LibraryItem.Device)?.project
     val colors = StudioColors
     Column(Modifier.testTag("project-${item.key}")) {
-        Box(Modifier.fillMaxWidth().aspectRatio(.8f).clip(RoundedCornerShape(12.dp)).clickable(onClick = open)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(1.2f).clip(RoundedCornerShape(12.dp)).testTag("project-preview-${item.key}").clickable(onClick = open)) {
             if(job?.isContentBlocked == true) BlockedProjectPreview(job, Modifier.fillMaxSize())
             else ProjectThumbnail(project?.path ?: job?.previewPath, item.kind == MediaKind.VIDEO,
                 modifier = Modifier.fillMaxSize(), remote = item.remoteThumbnail(account))
@@ -197,10 +219,10 @@ private fun ProjectGridTile(item: LibraryItem, account: String?, open: () -> Uni
                     else -> "Saved"
                 }, color = Color.White, fontSize = 9.sp, lineHeight = 13.sp)
                 if(job?.isActive == true) LinearProgressIndicator(progress = { job.progressPercent / 100f }, modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = Color(0xFFD9A7FF), trackColor = Color.White.copy(alpha = .25f))
+                    color = StudioColors.primary, trackColor = Color.White.copy(alpha = .25f))
             }
         }
-        Text(item.title, maxLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 10.sp, lineHeight = 15.sp,
+        Text(item.title, maxLines = if(LocalConfiguration.current.fontScale > 1.2f) 2 else 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, lineHeight = 15.sp,
             color = colors.text, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 4.dp))
     }
 }

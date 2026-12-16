@@ -31,6 +31,15 @@ class LongStoryHomeUiTest {
                 }
             }
         }
+        ui.onNodeWithTag("home-studio-hero").assertIsDisplayed()
+        val hero = ui.onNodeWithTag("home-studio-hero").fetchSemanticsNode().boundsInRoot
+        val create = ui.onNodeWithTag("home-hero-create").fetchSemanticsNode().boundsInRoot
+        assertTrue("Start creating belongs in the banner's lower-left corner", create.top > hero.center.y && create.left < hero.center.x)
+        save("home-studio-dark.png")
+        ui.onNodeWithTag("home-catalog").performScrollToNode(hasText("Create Image"))
+        ui.onNodeWithText("Create Image").performClick()
+        assertEquals(Screen.CREATE_IMAGE, destination)
+        ui.onNodeWithTag("home-catalog").performScrollToNode(hasTestTag("home-long-story"))
         ui.onNodeWithTag("home-long-story").assertIsDisplayed()
         ui.onNodeWithTag("home-long-story-create").performClick()
         assertEquals(Screen.LONG_STORY, destination)
@@ -42,8 +51,11 @@ class LongStoryHomeUiTest {
         assertEquals(Screen.STORY, destination)
         ui.onNodeWithTag("home-catalog").performScrollToIndex(0)
         ui.onNodeWithTag("theme-toggle").performClick()
+        ui.onNodeWithTag("home-catalog").performScrollToNode(hasTestTag("home-long-story"))
         ui.onNodeWithTag("home-long-story").assertIsDisplayed()
         save("home-story-light.png")
+        ui.onNodeWithTag("home-catalog").performScrollToIndex(0)
+        save("home-studio-light.png")
         ui.onNodeWithTag("credit-balance").performClick()
         assertEquals(Screen.PLANS, destination)
     }

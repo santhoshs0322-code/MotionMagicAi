@@ -1,4 +1,3 @@
-from studio import search_indexing
 from django.urls import path
 from studio import views as v
 from studio import owner
@@ -6,13 +5,14 @@ from studio import showcase
 from studio import owner_credits
 from studio import webapp, web_auth
 from studio import web_feedback
+from studio import search_indexing
 
 from studio.experience import public_context
 
 urlpatterns = [
     path("api/v1/experience", public_context),
-    path("sitemap.xml", search_indexing.sitemap),
     path("robots.txt", search_indexing.robots),
+    path("sitemap.xml", search_indexing.sitemap),
     path("", webapp.index),
     path("app/", webapp.index),
     path("app/pricing/", webapp.pricing, name="web-pricing"),
@@ -21,6 +21,7 @@ urlpatterns = [
     path("app/session/", web_auth.BrowserConfig.as_view()),
     path("app/login/", web_auth.BrowserSignIn.as_view()),
     path("app/logout/", web_auth.BrowserSignOut.as_view()),
+    path("app/account/restore/", web_auth.BrowserRestore.as_view()),
     path("app/feedback/", web_feedback.Feedback.as_view()),
     path("app/visitor-interest/", web_feedback.VisitorInterest.as_view()),
     path("app/packs/", webapp.Packs.as_view()),
@@ -41,6 +42,7 @@ urlpatterns = [
     path("owner/login/", owner.sign_in, name="owner-login"),
     path("owner/logout/", owner.sign_out, name="owner-logout"),
     path("owner/records/<str:kind>/", owner.records, name="owner-records"),
+    path("owner/accounts/<str:identifier>/recovery/", owner.account_recovery, name="owner-account-recovery"),
     path("owner/jobs/<uuid:identifier>/", owner.job_detail, name="owner-job"),
     path("owner/add/<str:kind>/", owner.add_entry, name="owner-add"),
     path("owner/reverse/<uuid:identifier>/", owner.reverse_entry, name="owner-reverse"),
@@ -48,6 +50,8 @@ urlpatterns = [
     path("health", v.Health.as_view()), path("ready", v.Ready.as_view()),
     path("auth/motion-ai/config", v.AuthConfig.as_view()),
     path("auth/motion-ai/google/native", v.SignIn.as_view()),
+    path("auth/motion-ai/account/restore", v.RestoreAccount.as_view()),
+    path("api/v1/account/delete", v.DeleteAccount.as_view()),
     path("auth/motion-ai/refresh", v.Refresh.as_view()),
     path("auth/motion-ai/revoke", v.RevokeRefresh.as_view()),
     path("auth/motion-ai/me", v.Me.as_view()), path("auth/motion-ai/logout", v.Logout.as_view()),

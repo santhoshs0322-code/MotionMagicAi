@@ -83,10 +83,28 @@ class Account(models.Model):
     picture = models.URLField(max_length=2048, blank=True)
     is_active = models.BooleanField(default=True)
     token_version = models.PositiveIntegerField(default=0)
+    # Soft deletion blocks access; owner-approved recovery must remain possible.
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    allow_late_restore = models.BooleanField(default=False)
+    restored_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(deleted_at__isnull=True) | Q(is_active=False), name="account_deleted_inactive")]
     @property
     def is_authenticated(self):
-        return self.is_active
+        return self.is_active and self.deleted_at is None
+
+
+class AccountLifecycleEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey(Account, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=30, choices=[("deleted", "Deletion requested"), ("restored", "Restored"),
+        ("late_restore_allowed", "Late recovery allowed"), ("late_restore_denied", "Late recovery revoked")])
+    channel = models.CharField(max_length=10)
+    note = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    class Meta:
+        indexes = [models.Index(fields=["account", "-created_at"], name="account_lifecycle_history")]
 
 class Revocation(models.Model):
     jti_hash = models.CharField(primary_key=True, max_length=64)
@@ -432,6 +450,6 @@ class WebPayment(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["account", "request_key"], name="web_payment_request_unique"),
                        models.UniqueConstraint(fields=["mode", "payment_id"], name="web_payment_identity_unique"),
-                       models.UniqueConstraint(fields=["razorpay_order_id"], condition=Q(razorpay_order_id__isnull=False), name="web_razorpay_order_unique"),
+                         models.UniqueConstraint(fields=["razorpay_order_id"], condition=Q(razorpay_order_id__isnull=False), name="web_razorpay_order_unique"),
                        models.CheckConstraint(condition=Q(state__in=("pending", "failed", "paid", "refunded")), name="web_payment_valid_state")]
         indexes = [models.Index(fields=["account", "-created_at", "-id"], name="web_payment_user_idx")]

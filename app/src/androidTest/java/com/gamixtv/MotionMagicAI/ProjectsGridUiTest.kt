@@ -111,8 +111,17 @@ class ProjectsGridUiTest {
         ui.onNodeWithTag("project-image-one").assertIsDisplayed()
         ui.onNodeWithTag("project-image-two").assertIsDisplayed()
         ui.onNodeWithTag("project-cloud_video-one").assertIsDisplayed()
-        assertEquals(ui.onNodeWithTag("project-image-one").fetchSemanticsNode().boundsInRoot.top,
-            ui.onNodeWithTag("project-cloud_video-one").fetchSemanticsNode().boundsInRoot.top, 1f)
+        val previewBounds = ui.onNodeWithTag("project-preview-image-one", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("Project previews should be compact landscape tiles", previewBounds.height < previewBounds.width)
+        val firstBounds = ui.onNodeWithTag("project-image-one").fetchSemanticsNode().boundsInRoot
+        val secondBounds = ui.onNodeWithTag("project-image-two").fetchSemanticsNode().boundsInRoot
+        val videoBounds = ui.onNodeWithTag("project-cloud_video-one").fetchSemanticsNode().boundsInRoot
+        assertEquals(firstBounds.top, secondBounds.top, 1f)
+        if(context.resources.configuration.screenWidthDp >= 600) assertEquals(firstBounds.top, videoBounds.top, 1f)
+        else {
+            assertTrue("Phones show two cards per row", videoBounds.top > firstBounds.bottom)
+            assertEquals(firstBounds.left, videoBounds.left, 1f)
+        }
         screenshot("projects-grid-dark.png")
         ui.onNodeWithTag("filter-IMAGES").performClick()
         ui.onNodeWithTag("project-cloud_video-one").assertDoesNotExist()

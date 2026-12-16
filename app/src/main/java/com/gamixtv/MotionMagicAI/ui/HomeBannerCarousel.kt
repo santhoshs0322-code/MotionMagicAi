@@ -133,5 +133,5 @@ private fun BannerSlide(banner: HomeBanner, loader: BannerImageLoader, fallback:
             "text_to_video" -> Screen.TEXT
             else -> Screen.TEMPLATES
         })
-    }, contentScale = ContentScale.Crop)
+    }, contentScale = ContentScale.Fit)
 }
