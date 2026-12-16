@@ -170,7 +170,7 @@ def reconcile(job):
     if not job.provider_id or job.created_at < timezone.now() - timedelta(hours=24):
         return terminal(job)
     root = job.provider_context.get("root")
-    allowed = {"fal-ai/kling-video", "fal-ai/pixverse", "fal-ai/qwen-image", "fal-ai/qwen-image-edit", "fal-ai/nano-banana", "fal-ai/bytedance", "openai/gpt-image-2.5", "openai/gpt-image-2", "bytedance/seedream"}
+    allowed = {"fal-ai/kling-video", "fal-ai/pixverse", "fal-ai/qwen-image", "fal-ai/qwen-image-edit", "fal-ai/nano-banana", "fal-ai/bytedance", "openai/gpt-image-2.5", "openai/gpt-image-2", "bytedance/seedream", "fal-ai/z-image"}
     if root not in allowed or not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", job.provider_id):
         return terminal(job)
     base = f"{QUEUE}/{root}/requests/{job.provider_id}"

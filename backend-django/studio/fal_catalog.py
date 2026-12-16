@@ -16,10 +16,11 @@ MODELS = {
     "seedream-5-pro": dict(title="Seedream 5 Pro", text="bytedance/seedream/v5/pro/text-to-image", edit="bytedance/seedream/v5/pro/edit", sizes=["1K", "2K"], family="seedream_pro"),
     "seedream-5-lite": dict(title="Seedream 5 Lite", text="bytedance/seedream/v5/lite/text-to-image", edit="bytedance/seedream/v5/lite/edit", sizes=["2K"], family="seedream_lite"),
     "seedream-4-5": dict(title="Seedream 4.5", text="fal-ai/bytedance/seedream/v4.5/text-to-image", edit="fal-ai/bytedance/seedream/v4.5/edit", sizes=["2K"], family="seedream_45"),
+    "z-image-turbo": dict(title="Z-Image Turbo", text="fal-ai/z-image/turbo", edit="fal-ai/z-image/turbo/image-to-image", sizes=["1K", "2K"], family="zimage"),
     "kling-3-omni": dict(title="Kling O3", family="kling", sizes=["720p", "1080p"]),
     "kling-o3-reference": dict(title="Kling O3 Story Reference", family="kling_reference", sizes=["1080p"]),
     "kling-o3-edit": dict(title="Kling O3 Video Edit", family="kling_edit", sizes=["1080p"]),
-    "pixverse-v6": dict(title="PixVerse V6", family="pixverse", sizes=["720p", "1080p"]),
+    "pixverse-v6": dict(title="PixVerse V6", family="pixverse", sizes=["360p", "540p", "720p", "1080p"]),
 }
 PROVIDER_MODELS = {"fal:" + name for name in MODELS}
 LAUNCH_MODELS = PROVIDER_MODELS - {"fal:nano-banana"}
@@ -101,7 +102,7 @@ def request(payload, source_url=None, reference_urls=None):
     endpoint = model["edit"] if source_url else model["text"]
     body.update(num_images=1, sync_mode=False)
     if source_url:
-        body["image_url" if family == "qwen" else "image_urls"] = source_url if family == "qwen" else [source_url]
+        body["image_url" if family in ("qwen", "zimage") else "image_urls"] = source_url if family in ("qwen", "zimage") else [source_url]
     if family == "nano":
         body.update(aspect_ratio=ratio, output_format="png", limit_generations=True)
     else:

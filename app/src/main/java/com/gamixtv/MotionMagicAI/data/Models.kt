@@ -50,6 +50,7 @@ object ImageModelCatalog {
         PremiumWorkflowOption("seedream-5-pro", "Seedream 5.0 Pro", "Image model catalog preview", "Text + photo → image", listOf("Text", "Photo")),
         PremiumWorkflowOption("seedream-5-lite", "Seedream 5.0 Lite", "Image generation and editing", "Text + photo → image", listOf("Text", "Photo"), resolutions = listOf("2K")),
         PremiumWorkflowOption("seedream-4-5", "Seedream 4.5", "Image creation", "Text + photo → image", listOf("Text", "Photo"), resolutions = listOf("2K")),
+        PremiumWorkflowOption("z-image-turbo", "Z-Image Turbo", "Fast, low-cost image creation and editing", "Text + photo → image", listOf("Text", "Photo"), resolutions = listOf("1K", "2K")),
     )
     val aspects = listOf("16:9", "1:1", "9:16", "4:3", "3:4", "5:4", "4:5", "3:2", "2:3", "21:9")
     fun find(id: String): PremiumWorkflowOption = models.firstOrNull { it.id == id } ?: models.first()
@@ -109,7 +110,7 @@ object VideoModelCatalog {
             description = "Prompt and image-led premium video",
             requiredPlan = PlanTier.FREE,
             durations = (1..15).toSet(),
-            resolutions = setOf("720p", "1080p"),
+            resolutions = setOf("360p", "540p", "720p", "1080p"),
             supportsGeneratedAudio = true,
             locallyAvailable = false,
             creditsPerSecond = 0,
