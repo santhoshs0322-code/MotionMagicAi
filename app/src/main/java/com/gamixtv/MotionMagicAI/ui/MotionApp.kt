@@ -64,6 +64,13 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
     val snackbar = remember { SnackbarHostState() }
     val screenState = rememberSaveableStateHolder()
     val work by vm.work.collectAsState()
+    LaunchedEffect(vm.activeAccountId, vm.screen) {
+        when(vm.screen) {
+            Screen.HOME -> vm.trackActivity("home_view", "home")
+            Screen.PLANS -> vm.trackActivity("pricing_view", "credit-packs")
+            else -> Unit
+        }
+    }
     var menu by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<Project?>(null) }
     LaunchedEffect(vm.activeAccountId) { pendingExport = null; snackbar.currentSnackbarData?.dismiss() }

@@ -322,6 +322,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
                 val accountId = billingAccountId ?: playAccountId(account)
                 if(activeAccountId != account) return@launch
                 billingAccountId = accountId
+                trackActivity("checkout_attempt", "play-billing", productId)
                 playBilling.buy(activity, productId, accountId) {
                     if(activeAccountId == account) { billingBusy = false; buyingProductId = null }
                 }
@@ -331,6 +332,19 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
                     message(e.message ?: "Sign in and reconnect before purchasing.")
                 }
             }
+        }
+    }
+
+    fun trackActivity(action: String, page: String, packId: String = "") {
+        val account = activeAccountId ?: return
+        viewModelScope.launch {
+            try {
+                val session = cloud.session()
+                if(session.user.id != account || activeAccountId != account) return@launch
+                cloud.request("POST", "/activity", session, JSONObject()
+                    .put("action", action).put("page", page).put("pack", packId))
+            } catch(e: CancellationException) { throw e
+            } catch (_: Exception) { /* Funnel analytics must never block app actions. */ }
         }
     }
 

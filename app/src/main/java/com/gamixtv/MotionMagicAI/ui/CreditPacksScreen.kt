@@ -57,6 +57,8 @@ fun PlansScreen(vm: MotionViewModel) {
         CreditPacksState(vm.walletCredits, vm.creditProducts, vm.cloudRates, vm.billingReady, vm.billingLoading,
             vm.billingBusy, vm.buyingProductId, vm.billingError, vm.cloudCatalogStatus, vm.creditProductPrices),
         onBuy = { sku -> if(activity == null) vm.message("Open the Android app to buy credits.") else vm.buy(activity, sku) },
+        onMiniOpened = { vm.trackActivity("mini_pack_open", "credit-packs") },
+        onMiniSelected = { sku -> vm.trackActivity("mini_pack_select", "mini-packs", sku) },
         onRetry = { vm.refreshBilling(force = true) }, onBack = vm::back, onAccount = { vm.tab(Screen.PROFILE) },
     )
 }
@@ -76,7 +78,7 @@ private fun packColors(sku: String, dark: Boolean): PackColors {
 
 @Composable
 internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit, onRetry: () -> Unit,
-    onBack: () -> Unit, onAccount: () -> Unit = {}) {
+    onBack: () -> Unit, onAccount: () -> Unit = {}, onMiniOpened: () -> Unit = {}, onMiniSelected: (String) -> Unit = {}) {
     val colors = StudioColors
     val products = remember(state.products) { state.products.filter { it.first in PlayBilling.mainCreditPacks }.sortedBy { it.second } }
     val models = remember(state.rates) { state.rates.groupBy { it.modelId }.values.toList() }
@@ -95,7 +97,7 @@ internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit
             }
         }
         item {
-            OutlinedButton(onClick = { showMini = true }, enabled = !state.busy,
+            OutlinedButton(onClick = { showMini = true; onMiniOpened() }, enabled = !state.busy,
                 modifier = Modifier.padding(horizontal = 18.dp).testTag("explore-mini-packs"), shape = RoundedCornerShape(24.dp)) {
                 Icon(Icons.Rounded.AutoAwesome, null, Modifier.size(16.dp)); Spacer(Modifier.width(7.dp)); Text(tr("Explore Mini Packs"))
             }
@@ -160,7 +162,7 @@ internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit
             item { Text("Model, resolution, duration and sound determine the final quote. Review it before Create.", Modifier.padding(horizontal = 18.dp), color = colors.muted, fontSize = 12.sp) }
         }
     }
-    if(showMini) MiniPackDialog(state, { showMini = false }) { sku -> showMini = false; onBuy(sku) }
+    if(showMini) MiniPackDialog(state, { showMini = false }) { sku -> onMiniSelected(sku); showMini = false; onBuy(sku) }
 }
 
 @Composable

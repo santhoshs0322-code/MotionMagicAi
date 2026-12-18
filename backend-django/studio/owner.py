@@ -207,7 +207,7 @@ def visitors(request):
 def activity(request):
     from . import web_activity
     try:
-        data = web_activity.dashboard(request.GET.get("step", ""), request.GET.get("page", 1))
+        data = web_activity.dashboard(request.GET.get("step", ""), request.GET.get("page", 1), platform=request.GET.get("platform", "all"))
         data["available"] = True
     except Exception:
         data = {"cards": [], "events": [], "page": None, "step": "", "title": "Activity temporarily unavailable", "available": False}

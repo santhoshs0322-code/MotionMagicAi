@@ -338,6 +338,24 @@ class Products(Private):
         products = Product.objects.filter(enabled=True, credit_paise__gt=0).exclude(pk__in=billing.RETIRED_CREDIT_SKUS).order_by("credit_paise")[:30] if settings.PLAY_ENABLED else []
         return ok(currency="CREDITS", products=[{"sku": p.pk, "title": p.title, "credit_paise": p.credit_paise, "credits": p.credit_paise} for p in products])
 
+class ActivityEvent(Private):
+    """Record authenticated Android funnel events; identity always comes from auth."""
+    def post(self, request):
+        from . import web_activity
+        authentication.rate_limit("android-activity:" + str(request.user.pk), 120, seconds=60)
+        data = body(request, ("action", "page", "pack"))
+        action = data.get("action")
+        if action not in {"home_view", "pricing_view", "mini_pack_open", "mini_pack_select", "checkout_attempt"}:
+            raise Problem("Unsupported activity event.", 400)
+        page = data.get("page", "")
+        pack_id = data.get("pack", "")
+        if not isinstance(page, str) or len(page) > 80:
+            raise Problem("Invalid activity page.", 400)
+        if not isinstance(pack_id, str) or len(pack_id) > 64 or any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for ch in pack_id):
+            raise Problem("Invalid credit pack reference.", 400)
+        web_activity.record(action=action, page=page, pack_id=pack_id, account=request.user, platform="android")
+        return ok()
+
 def purchase_public(purchase):
     return {"id": str(purchase.pk), "sku": purchase.product_id, "credit_paise": purchase.credit_paise, "state": purchase.state, "consumed": purchase.consumed, "created_at": purchase.created_at}
 
@@ -346,7 +364,15 @@ class VerifyPurchase(Private):
     def post(self, request):
         authentication.rate_limit("purchase:" + str(request.user.pk), 10)
         data = body(request, ("sku", "purchase_token"))
-        return ok(purchase=purchase_public(billing.verify_purchase(request.user, data.get("sku"), data.get("purchase_token"))))
+        sku, token = data.get("sku"), data.get("purchase_token")
+        token_hash = authentication.digest(token) if isinstance(token, str) else ""
+        previously_verified = Purchase.objects.filter(token_hash=token_hash).exists() if token_hash else False
+        purchase = billing.verify_purchase(request.user, sku, token)
+        if not previously_verified and purchase.state == "granted":
+            from . import web_activity
+            web_activity.record(action="payment_succeeded", page="google-play", pack_id=sku,
+                                account=request.user, platform="android")
+        return ok(purchase=purchase_public(purchase))
 
 class Purchases(Private):
     def get(self, request):
