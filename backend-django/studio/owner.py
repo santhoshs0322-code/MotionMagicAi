@@ -11,7 +11,7 @@ from django.conf import settings
 from django.contrib.auth import login, logout
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.paginator import Paginator
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, transaction, connection
 from django.db.models import Sum, Q, Count
 from django.http import Http404, HttpResponse, HttpResponseForbidden, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -27,6 +27,37 @@ from .models import Account, CashEntry, Job, Ledger, OwnerAudit, OwnerCreditGran
 from .models import WebUserProfile, WebUserDay, WebGeneration, WebFeedback, WebVisitorInterest
 from .models import AccountLifecycleEvent
 from . import account_lifecycle
+
+
+def component_health():
+    import time
+    from django_redis import get_redis_connection
+
+    rows = []
+    started = time.monotonic()
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+            healthy = cursor.fetchone() == (1,)
+        rows.append({"name": connection.vendor.replace("_", " ").title(), "ok": healthy,
+                     "detail": "SQL query succeeded" if healthy else "SQL query returned an unexpected result",
+                     "ms": round((time.monotonic() - started) * 1000)})
+    except Exception as error:
+        rows.append({"name": connection.vendor.replace("_", " ").title(), "ok": False,
+                     "detail": "Connection/query failed (" + type(error).__name__ + ")",
+                     "ms": round((time.monotonic() - started) * 1000)})
+
+    started = time.monotonic()
+    try:
+        healthy = bool(get_redis_connection("default").ping())
+        rows.append({"name": "Redis", "ok": healthy,
+                     "detail": "PING succeeded" if healthy else "PING returned an unexpected result",
+                     "ms": round((time.monotonic() - started) * 1000)})
+    except Exception as error:
+        rows.append({"name": "Redis", "ok": False,
+                     "detail": "Connection/PING failed (" + type(error).__name__ + ")",
+                     "ms": round((time.monotonic() - started) * 1000)})
+    return {"rows": rows, "checked_at": timezone.localtime(timezone.now())}
 
 
 def allowed(user):
@@ -173,6 +204,17 @@ def visitors(request):
 
 
 @owner_only
+def activity(request):
+    from . import web_activity
+    try:
+        data = web_activity.dashboard(request.GET.get("step", ""), request.GET.get("page", 1))
+        data["available"] = True
+    except Exception:
+        data = {"cards": [], "events": [], "page": None, "step": "", "title": "Activity temporarily unavailable", "available": False}
+    return render(request, "owner/activity.html", data)
+
+
+@owner_only
 def dashboard(request):
     filters, error = filters_or_error(request)
     if error is not None: return error
@@ -192,7 +234,8 @@ def dashboard(request):
     return render(request, "owner/dashboard.html", {"filters": filters, "totals": totals, "rows": rows, "truncated": truncated,
         "credit_cards": credit_cards, "cash_cards": cash_cards, "balances": balances, "pending": pending.count(), "query": request.GET.urlencode(),
         "markup": Decimal(settings.MARKUP_BPS) / 100, "billing_configured": fal_billing.configured(),
-        "registrations": registration_summary(filters, request.GET.get("user_page", 1))})
+        "registrations": registration_summary(filters, request.GET.get("user_page", 1)),
+        "component_health": component_health()})
 
 
 @owner_only

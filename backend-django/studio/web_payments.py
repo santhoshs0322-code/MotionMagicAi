@@ -15,6 +15,7 @@ from django.utils import timezone
 from . import services
 from .errors import Problem
 from .models import CashEntry, WebCreditPack, WebPayment
+from . import web_activity
 
 API = "https://api.razorpay.com/v1"
 
@@ -140,6 +141,7 @@ def _grant_captured(order, payment):
         if WebPayment.objects.filter(mode=saved.mode, payment_id=payment_id).exclude(pk=saved.pk).exists():
             raise Problem("This payment has already been used.", 409)
         wallet = services.wallet_for_update(saved.account)
+        newly_paid = saved.paid_at is None
         if not saved.paid_at and saved.mode == "live":
             services.entry(wallet, "purchase", f"razorpay:{saved.pk}", balance_delta=saved.credits, topup_balance_delta=saved.credits)
             CashEntry.objects.get_or_create(reference=f"razorpay:receipt:{saved.pk}", defaults=dict(account=saved.account,
@@ -149,6 +151,10 @@ def _grant_captured(order, payment):
         saved.state = "paid"
         saved.check_after = now + timedelta(days=3650)
         saved.save(update_fields=["payment_id", "paid_at", "state", "check_after"])
+        if newly_paid:
+            transaction.on_commit(lambda: web_activity.record(
+                action="payment_succeeded", page="checkout", pack_id=saved.pack_id, account=saved.account
+            ))
         return saved
 
 

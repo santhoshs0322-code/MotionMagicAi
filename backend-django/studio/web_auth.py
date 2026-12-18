@@ -18,7 +18,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import authentication, services, account_lifecycle
+from . import authentication, services, account_lifecycle, web_activity
 from .errors import Problem
 from .models import Account, Wallet, WebSession, WebUserProfile, WebUserDay
 
@@ -123,6 +123,7 @@ class BrowserSignIn(BrowserPublic):
             Wallet.objects.get_or_create(account=account)
             services.grant_welcome_credits(account)
             record_activity(account, created=created, login=True)
+            web_activity.link_guest_history(request._request, account)
             return browser_session_response(request, account)
 
 
@@ -159,6 +160,7 @@ class BrowserRestore(BrowserPublic):
         with transaction.atomic():
             account = account_lifecycle.restore(token, "web", authentication.digest(binding))
             record_activity(account, login=True)
+            web_activity.link_guest_history(request._request, account)
             return browser_session_response(request, account)
 
 
@@ -170,4 +172,5 @@ class BrowserSignOut(BrowserPublic):
             WebSession.objects.filter(pk=authentication.digest(token)).delete()
         response = Response({"ok": True})
         response.delete_cookie(settings.WEB_SESSION_COOKIE, path="/", samesite="Lax")
+        response.delete_cookie(web_activity.COOKIE, path="/", samesite="Lax")
         return response

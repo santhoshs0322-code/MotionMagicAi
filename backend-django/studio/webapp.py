@@ -17,6 +17,7 @@ from . import authentication, storage, web_payments
 from .errors import Problem
 from .models import Asset, WebCreditPack, WebPayment
 from .web_auth import BrowserAuthentication, BrowserPublic
+from . import web_activity
 
 logger = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static" / "motion_web"
@@ -47,9 +48,10 @@ def index(request):
         from urllib.parse import urlsplit
         if request.get_host() != urlsplit(settings.WEB_PUBLIC_URL).netloc:
             return redirect(settings.WEB_PUBLIC_URL+"/app/")
+    web_activity.record(request, "home_view", page="home")
     response = render(request, "web/app.html", {"files": {name.replace(".", "_").replace("-", "_"): f"/app/assets/{version(name)}/{name}" for name in FILES}, "csrf": get_token(request), "welcome": settings.WELCOME_CREDITS})
     response["Cache-Control"] = "no-store, private"
-    return response
+    return web_activity.attach_cookie(response, request)
 
 
 def asset(request, fingerprint, name):
@@ -77,10 +79,12 @@ def pricing(request):
         amount = pack['amount_paise']
         offers.append(dict(credits=pack['credits'], display_credits=f"{pack['credits']:,}", title=pack['title'],
             amount=web_payments.money(amount) if amount else None, available=pack['available']))
-    return render(request, "web/pricing.html", dict(offers=offers, mini_offers=[p for p in catalog if p["mini"]], pricing_context=regional, currency_symbol="$" if regional["currency"]=="USD" else "\u20b9", test=settings.RAZORPAY_MODE=="test", csrf=get_token(request),
+    web_activity.record(request, "pricing_view", page="pricing")
+    response = render(request, "web/pricing.html", dict(offers=offers, mini_offers=[p for p in catalog if p["mini"]], pricing_context=regional, currency_symbol="$" if regional["currency"]=="USD" else "\u20b9", test=settings.RAZORPAY_MODE=="test", csrf=get_token(request),
         enabled=settings.RAZORPAY_ENABLED and regional["currency"]=="INR", welcome=settings.WELCOME_CREDITS,
         files={name.replace(".", "_").replace("-", "_"):
         f"/app/assets/{version(name)}/{name}" for name in FILES}))
+    return web_activity.attach_cookie(response, request)
 
 
 def font_asset(request, name):
@@ -108,6 +112,22 @@ class Packs(BrowserPrivate):
             "packs": packs})
 
 
+class ActivityEvent(BrowserPublic):
+    def post(self, request):
+        from .request_security import rate_identity
+        authentication.rate_limit("web-activity:" + rate_identity(request._request), 120, seconds=60)
+        data = request.data if isinstance(request.data, dict) else {}
+        action = data.get("action")
+        if action not in web_activity.ALLOWED_CLIENT_ACTIONS:
+            raise Problem("Unsupported activity event.", 400)
+        pack_id = data.get("pack", "")
+        if not isinstance(pack_id, str) or len(pack_id) > 64 or any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789-_" for ch in pack_id):
+            raise Problem("Invalid credit pack reference.", 400)
+        web_activity.record(request, action, page="mini-packs", pack_id=pack_id)
+        response = Response({"ok": True})
+        return web_activity.attach_cookie(response, request._request)
+
+
 class Orders(BrowserPrivate):
     def get(self, request):
         rows = WebPayment.objects.filter(account=request.user).order_by("-created_at", "-id")[:30]
@@ -115,6 +135,8 @@ class Orders(BrowserPrivate):
 
     def post(self, request):
         authentication.rate_limit("web-orders:" + str(request.user.pk), 10)
+        pack_id = request.data.get("pack", "") if isinstance(request.data, dict) else ""
+        web_activity.record(request, "checkout_attempt", page="credits", pack_id=pack_id if isinstance(pack_id, str) else "", account=request.user)
         from .experience import context
         if context(request._request)['currency'] != 'INR':
             raise Problem("International checkout is awaiting merchant approval. No payment has been created.", 503)

@@ -4,8 +4,14 @@
   const grid=document.getElementById('mini-pack-grid'),panel=document.getElementById('mini-phone-panel'),input=document.getElementById('mini-phone'),error=document.getElementById('mini-error');
   let buy=null,catalog=[],pending=null;
   const label=(tag,value,cls)=>{const node=document.createElement(tag);node.textContent=value;if(cls)node.className=cls;return node;};
+  function track(action,pack=''){
+    if(window.MotionActivity){window.MotionActivity.track(action,pack);return;}
+    const csrf=document.querySelector('meta[name=csrf-token]')?.content||'';
+    fetch('/app/activity/',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf,'Accept':'application/json'},body:JSON.stringify({action,pack})}).catch(()=>{});
+  }
   const price=p=>new Intl.NumberFormat(undefined,{style:'currency',currency:p.currency||'INR',minimumFractionDigits:0,maximumFractionDigits:2}).format(p.amount_paise/100);
   function select(pack){
+    track('mini_pack_select',pack.id||'');
     if(!buy){location.assign('/app/?page=credits&mini=1');return;}
     dialog.close();buy(pack);
   }
@@ -21,9 +27,10 @@
     }
     window.MotionI18n?.refresh();
   }
-  function open(){pending=null;input.value=document.getElementById('phone')?.value||'';panel.classList.add('hidden');error.textContent='';if(!dialog.open)dialog.showModal();}
+  function open(){track('mini_pack_open');pending=null;input.value=document.getElementById('phone')?.value||'';panel.classList.add('hidden');error.textContent='';if(!dialog.open)dialog.showModal();}
   document.getElementById('close-mini-packs').onclick=()=>dialog.close();
   document.querySelectorAll('[data-explore-mini]').forEach(button=>button.onclick=open);
+  document.querySelectorAll('[data-pricing-pack]').forEach(link=>link.addEventListener('click',()=>track('pricing_pack_select',link.dataset.pricingPack||'')));
   dialog.addEventListener('click',event=>{if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}});
   input.addEventListener('keydown',event=>{if(event.key==='Enter'&&pending)select(pending);});
   window.MotionMiniPacks={render,clear(){dialog.close();buy=null;catalog=[];input.value='';pending=null;grid.replaceChildren();}};

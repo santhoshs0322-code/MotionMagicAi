@@ -31,6 +31,7 @@
       return data;
     } finally {clearTimeout(timer);state.requests.delete(controller);options.signal?.removeEventListener('abort',abortFromCaller);}
   }
+  window.MotionActivity={track(action,pack=''){return api('/app/activity/',{method:'POST',body:JSON.stringify({action,pack})}).catch(()=>{});}};
   function forgetAccount(){clearCheckoutPhone();window.MotionMiniPacks?.clear();
     clearJobNotices();
     delete document.body.dataset.authenticated;
