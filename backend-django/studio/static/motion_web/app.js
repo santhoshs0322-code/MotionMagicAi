@@ -230,8 +230,32 @@
     return candidates.find(r=>r.config.generated_audio===$('sound').checked)||candidates[0]||null;
   }
   function renderModels(){
-    const rows=visibleRates(), unique=new Map(rows.map(r=>[modelId(r),r.title.replace(/\s*[·|].*$/,'')]));
-    options($('model'),[...unique.entries()],$('model').value);renderQualities();
+    const rows=visibleRates(), model=$('model'), previous=model.value;
+    const unique=entries=>[...new Map(entries.map(rate=>[modelId(rate),rate])).values()];
+    const modelOptions=entries=>unique(entries).map(rate=>[modelId(rate),rate.title.replace(/\s*[·|].*$/,'')]);
+    if(state.mode==='image'){
+      const generators=text('optgroup','');
+      generators.label='Image generation';
+      options(generators,modelOptions(rows.filter(rate=>!rate.config.photo_tool)),'');
+      const tools=text('optgroup','');
+      tools.label='Photo Tools';
+      for(const tool of photoTools){
+        const variants=unique(rows.filter(rate=>rate.config.photo_tool===tool.effect));
+        if(!variants.length){
+          const unavailable=text('option',`${tool.title} · Unavailable`);
+          unavailable.disabled=true;
+          tools.append(unavailable);
+        }
+        for(const rate of variants){
+          const option=text('option',variants.length===1?tool.title:rate.title);
+          option.value=modelId(rate);
+          tools.append(option);
+        }
+      }
+      model.replaceChildren(generators,tools);
+      if(rows.some(rate=>modelId(rate)===previous))model.value=previous;
+    }else options(model,modelOptions(rows),previous);
+    renderQualities();
   }
   function renderQualities(){
     const sizes=[...new Set(visibleRates().filter(r=>modelId(r)===$('model').value).map(r=>r.config.resolution||r.config.image_size||'Default'))];

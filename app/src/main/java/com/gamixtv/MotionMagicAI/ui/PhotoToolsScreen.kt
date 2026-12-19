@@ -24,7 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.gamixtv.MotionMagicAI.MotionViewModel
 import com.gamixtv.MotionMagicAI.Screen
 
-private enum class PhotoTool(val key: String, val prefix: String, val title: String, val description: String) {
+internal enum class PhotoTool(val key: String, val prefix: String, val title: String, val description: String) {
     UPSCALE("upscale", "photo-upscale-", "Upscale", "Increase resolution and bring out detail."),
     RESTORE("portrait", "photo-portrait-", "Restore Portrait", "Repair and clarify old portraits."),
     BACKGROUND("background", "photo-background-", "Remove Background", "Separate your subject from its background."),

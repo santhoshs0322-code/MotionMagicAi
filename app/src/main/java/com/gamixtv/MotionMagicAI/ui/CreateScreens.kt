@@ -336,30 +336,54 @@ private fun ReferenceSettings(draft: CreationDraft, still: Boolean, update: (Cre
                         StudioArtwork(if(still) "brand-v3-image.webp" else "brand-v3-photo.webp", Modifier.width(64.dp).aspectRatio(1.5f), androidx.compose.ui.layout.ContentScale.Fit)
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(if(!still && id == "kling-o3-edit") "Edit existing clip · video + up to 4 photos" else if(!still && id == "kling-o3-reference") "New scene · video + up to 4 photos" else if(still) "Create from your words or photo" else "Create from text or a starting frame", color = colors.muted, fontSize = 10.sp, lineHeight = 14.sp)
+                            Text(if(!still && id == "kling-o3-edit") "Edit existing clip · video + up to 4 photos" else if(!still && id == "kling-o3-reference") "New scene · video + up to 4 photos" else if(still && id.startsWith("photo-")) "Requires a source photo" else if(still) "Create from your words or photo" else "Create from text or a starting frame", color = colors.muted, fontSize = 10.sp, lineHeight = 14.sp)
                         }
                         Icon(Icons.Rounded.ExpandMore, "Choose model", Modifier.size(20.dp))
                     }
                 }
                 DropdownMenu(choosing, { choosing = false }, containerColor = colors.surface,
                     modifier = Modifier.width((LocalConfiguration.current.screenWidthDp - 32).dp).heightIn(max = 380.dp)) {
-                    val options = if(still) rates.filter { it.kind == "image" }.distinctBy { it.modelId }.map { rate ->
-                        rate.modelId to rate.title.replace(Regex("\\s+(720p|1080p|1K|2K)$"), "")
-                    } else VideoModelCatalog.forWorkflow(storyModelsOnly).map { it.id to it.title }
-                    val enabled = options.filter { (modelId, _) -> rates.any { it.modelId == modelId && it.kind == (if(still) "image" else "video") } }
-                    enabled.forEach { (modelId, name) ->
+                    fun chooseImage(modelId: String) {
+                        val available = rates.filter { it.modelId == modelId && it.kind == "image" && it.ratios.isNotEmpty() }
+                        val chosen = available.firstOrNull { it.size == draft.imageQuality } ?: available.firstOrNull() ?: return
+                        val photoTool = modelId.startsWith("photo-")
+                        update(draft.copy(imageModelId = modelId, imageQuality = chosen.size,
+                            aspect = draft.aspect.takeIf { it in chosen.ratios } ?: chosen.ratios.first(),
+                            templateId = if(photoTool) null else draft.templateId,
+                            requiresReference = !photoTool && draft.requiresReference))
+                    }
+                    @Composable fun ModelOption(modelId: String, name: String) {
                         DropdownMenuItem(text = { Text(name, fontSize = 13.sp) }, modifier = Modifier.testTag("model-option-$name"),
                             trailingIcon = { if(modelId == id) Icon(Icons.Rounded.Check, "Selected", tint = colors.primary) },
                             onClick = {
-                                if(still) {
-                                    val available = rates.filter { it.modelId == modelId && it.kind == "image" }
-                                    val chosen = available.firstOrNull { it.size == draft.imageQuality } ?: available.first()
-                                    update(draft.copy(imageModelId = modelId, imageQuality = chosen.size, aspect = draft.aspect.takeIf { it in chosen.ratios } ?: chosen.ratios.first()))
-                                } else selectVideo(VideoModelCatalog.find(modelId))
+                                if(still) chooseImage(modelId) else selectVideo(VideoModelCatalog.find(modelId))
                                 choosing = false
                             })
                     }
-                    if(enabled.isEmpty()) DropdownMenuItem(text = { Text("No models available") }, onClick = {}, enabled = false)
+                    if(still) {
+                        val imageRates = rates.filter { it.kind == "image" && it.ratios.isNotEmpty() }.distinctBy { it.modelId }
+                        imageRates.filterNot { it.modelId.startsWith("photo-") }.forEach { rate ->
+                            ModelOption(rate.modelId, rate.title.replace(Regex("\\s+(720p|1080p|1K|2K)$"), ""))
+                        }
+                        HorizontalDivider()
+                        Text(tr("Photo Tools"), Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            color = colors.primary, style = MaterialTheme.typography.labelLarge)
+                        PhotoTool.entries.forEach { tool ->
+                            val variants = imageRates.filter { it.modelId.startsWith(tool.prefix) }
+                            if(variants.isEmpty()) DropdownMenuItem(
+                                text = { Text("${tr(tool.title)} · ${tr("Unavailable")}") },
+                                onClick = {}, enabled = false)
+                            else variants.forEach { rate ->
+                                ModelOption(rate.modelId, if(variants.size == 1) tr(tool.title) else rate.title)
+                            }
+                        }
+                    } else {
+                        val enabled = VideoModelCatalog.forWorkflow(storyModelsOnly).filter { model ->
+                            rates.any { it.modelId == model.id && it.kind == "video" }
+                        }
+                        enabled.forEach { ModelOption(it.id, it.title) }
+                        if(enabled.isEmpty()) DropdownMenuItem(text = { Text("No models available") }, onClick = {}, enabled = false)
+                    }
                 }
             }
         }
