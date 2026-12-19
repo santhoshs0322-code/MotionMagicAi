@@ -7,6 +7,7 @@
     rates:[], templates:[], banners:[], homeCategory:'All', photos:[], video:null, videoChoice:0, videoChecking:false, urls:[], jobs:new Map(), filter:'all', next:null,
     startedJob:null, quote:null, recovery:null, accountDeleting:false, busy:false, createRun:0, epoch:0, requests:new Set(), submission:null, packs:[], paymentBusy:false};
   const labels = {photo:'Image to Video',text:'Text to Video',image:'Create Image',story:'Continue Story',long:'Long Story'};
+  const isImageMode=()=>state.mode==='image'||state.mode==='photo-tool';
   let pollTimer, toastTimer, uploadRequest, bannerTimer, packsRun=0, bannerRun=0, bannerView=null;
   const templateCardCache=new Map();
   const activeStates = new Set(['queued','submitting','running','uncertain']);
@@ -37,7 +38,7 @@
     delete document.body.dataset.authenticated;
     if(state.user)savedStore.removeItem('motion-web-purchase:'+state.user.id);clearTimeout(toastTimer);$('toast').textContent='';$('toast').classList.add('hidden');
     $('settings-name').textContent='';$('settings-email').textContent='';
-    state.mode='photo';state.filter='all';state.templateReferenceRequired=false;for(const select of ['model','quality','ratio','duration'])$(select).replaceChildren();$('sound').checked=false;$('credit-count').textContent='?';
+    state.mode='photo';state.photoToolRateId=null;state.filter='all';state.templateReferenceRequired=false;for(const select of ['model','quality','ratio','duration'])$(select).replaceChildren();$('sound').checked=false;$('credit-count').textContent='?';
     templateCardCache.clear();$('templates').replaceChildren();$('home-templates').replaceChildren();
     state.rates=[];$('page-photo-tools').replaceChildren();
     state.epoch++;state.createRun++;for(const request of state.requests)request.abort();state.requests.clear();
@@ -151,7 +152,7 @@
       const photo=document.createElement('img');
       photo.src=host.dataset[item.effect];
       photo.alt=`${item.title} before and after example`;
-      photo.width=600;photo.height=595;
+      photo.width=600;photo.height=600;
       figure.append(photo);
       if(labeled)figure.append(text('span','Before','before'),text('span','After','after'));
       return figure;
@@ -161,8 +162,8 @@
       for(const item of photoTools){
         const card=button('',()=>renderPhotoTools(item),'photo-tool-card');
         const copy=text('span','','photo-tool-summary');
-        copy.append(text('strong',item.title),text('small',item.description));
-        card.append(example(item,false),copy);
+        copy.append(text('strong',item.title),text('span','›','photo-tool-arrow'));
+        card.append(example(item,true),copy);
         cards.append(card);
       }
       host.replaceChildren(heading,cards);
@@ -172,7 +173,7 @@
       detail.append(text('p',tool.description),example(tool,true),text('p','Example','muted'));
       const variants=document.createElement('select');
       if(rates.length>1){
-        const label=text('label','Tool option');
+        const label=text('label',tool.effect==='upscale'?'Upscale amount':'Choose a filter');
         options(variants,rates.map(rate=>[rate.id,rate.title]),rates[0].id);
         label.append(variants);detail.append(label);
       }
@@ -180,11 +181,8 @@
         if(state.busy){toast('Finish or cancel your upload first.');return;}
         const rate=rates.find(item=>item.id===variants.value)||rates[0];
         if(!rate)return;
-        setMode('image');
-        $('model').value=modelId(rate);
-        renderQualities();
-        $('quality').value=rate.config.image_size;
-        renderSettings();
+        state.photoToolRateId=rate.id;
+        setMode('photo-tool');
         $('photos').click();
       },'primary');
       choose.disabled=!rates.length;
@@ -203,7 +201,7 @@
     state.page=page;
     for(const name of ['home','create','templates','projects','credits','settings','photo-tools'])$('page-'+name).classList.toggle('hidden',name!==page);
     for(const node of document.querySelectorAll('[data-page]'))node.classList.toggle('active',node.dataset.page===page);
-    $('page-title').textContent={home:'Your creative studio',create:labels[state.mode],templates:'Your next inspiration.',projects:'Made by you.',credits:'Fuel your creativity.',settings:'Settings','photo-tools':'Photo Tools'}[page];
+    $('page-title').textContent={home:'Your creative studio',create:labels[state.mode]||'Photo Tools',templates:'Your next inspiration.',projects:'Made by you.',credits:'Fuel your creativity.',settings:'Settings','photo-tools':'Photo Tools'}[page];
     if(page==='photo-tools')renderPhotoTools();
     if(page==='projects')refreshProjects(false).catch(error=>$('projects-error').textContent=error.message);
     if(page==='credits')loadPacks().catch(error=>$('payment-error').textContent=error.message);
@@ -215,7 +213,8 @@
   }
   function visibleRates(){return state.rates.filter(rate=>{
     const c=rate.config||{};
-    if(state.mode==='image')return rate.kind==='image';
+    if(state.mode==='image')return rate.kind==='image'&&!c.photo_tool;
+    if(state.mode==='photo-tool')return rate.kind==='image'&&!!c.photo_tool&&rate.id===state.photoToolRateId;
     if(rate.kind!=='video')return false;
     if(state.mode==='long')return c.workflow==='long_story';
     if(c.workflow==='long_story')return false;
@@ -233,28 +232,7 @@
     const rows=visibleRates(), model=$('model'), previous=model.value;
     const unique=entries=>[...new Map(entries.map(rate=>[modelId(rate),rate])).values()];
     const modelOptions=entries=>unique(entries).map(rate=>[modelId(rate),rate.title.replace(/\s*[·|].*$/,'')]);
-    if(state.mode==='image'){
-      const generators=text('optgroup','');
-      generators.label='Image generation';
-      options(generators,modelOptions(rows.filter(rate=>!rate.config.photo_tool)),'');
-      const tools=text('optgroup','');
-      tools.label='Photo Tools';
-      for(const tool of photoTools){
-        const variants=unique(rows.filter(rate=>rate.config.photo_tool===tool.effect));
-        if(!variants.length){
-          const unavailable=text('option',`${tool.title} · Unavailable`);
-          unavailable.disabled=true;
-          tools.append(unavailable);
-        }
-        for(const rate of variants){
-          const option=text('option',variants.length===1?tool.title:rate.title);
-          option.value=modelId(rate);
-          tools.append(option);
-        }
-      }
-      model.replaceChildren(generators,tools);
-      if(rows.some(rate=>modelId(rate)===previous))model.value=previous;
-    }else options(model,modelOptions(rows),previous);
+    options(model,modelOptions(rows),previous);
     renderQualities();
   }
   function renderQualities(){
@@ -273,16 +251,13 @@
     const host=$('image-model-options');
     host.replaceChildren();
     const appendRow=(title,rate)=>{
-      const price=rate?.credit_prices?.[1];
-      const selected=!!rate&&modelId(rate)===current;
+      const price=rate.credit_prices?.[1];
+      const selected=modelId(rate)===current;
       const row=button('',()=>{
-        if(!rate)return;
-        if(rate.config.photo_tool)state.templateReferenceRequired=false;
         $('model').value=modelId(rate);
         renderQualities();
         $('image-model-dialog').close();
       },'priced-model-row');
-      row.disabled=!rate;
       row.dataset.tier=price==null?'neutral':price<=15?'jade':price<=40?'blue':'bronze';
       row.setAttribute('aria-pressed',String(selected));
       const icon=text('span',selected?'✓':'','priced-model-icon');
@@ -296,20 +271,15 @@
       }
       const copy=text('span','','priced-model-copy');
       copy.append(text('strong',title));
-      if(rate&&!rate.config.photo_tool&&rate.config.image_size)copy.append(text('small',rate.config.image_size));
-      const badge=price==null?(rate?'Estimate unavailable':'Unavailable'):`${new Intl.NumberFormat().format(price)} credits`;
+      if(rate.config.image_size)copy.append(text('small',rate.config.image_size));
+      const badge=price==null?'Estimate unavailable':`${new Intl.NumberFormat().format(price)} credits`;
       row.append(icon,copy,text('span',badge,'priced-model-credit'));
       host.append(row);
     };
     for(const rate of models.filter(rate=>!rate.config.photo_tool)){
       appendRow(rate.title.replace(/\s*[·|].*$/,''),rate);
     }
-    host.append(text('h3','Photo Tools','priced-model-group'));
-    for(const tool of photoTools){
-      const variants=models.filter(rate=>rate.config.photo_tool===tool.effect);
-      if(!variants.length)appendRow(tool.title,null);
-      else for(const rate of variants)appendRow(variants.length===1?tool.title:rate.title,rate);
-    }
+    if(!models.length)host.append(text('p','No image models are currently available.','muted'));
   }
   $('open-image-model').onclick=()=>{
     renderImageModelPicker();
@@ -317,16 +287,19 @@
   };
   function renderSettings(){
     $('page-create').dataset.mode=state.mode;
-    $('create-title').textContent=labels[state.mode];
+    const toolRate=state.mode==='photo-tool'?visibleRates()[0]:null;
+    const tool=photoTools.find(item=>item.effect===toolRate?.config.photo_tool);
+    $('create-title').textContent=tool?.title||labels[state.mode]||'Photo Tools';
     $('create-description').textContent={photo:'Give your photo a little motion. Make the moment unforgettable.',text:'Set the scene with a few words. Let your imagination take the lead.',image:'From a spark of inspiration to an image only you could imagine.',story:'Keep your characters close. Take their story somewhere new.',long:'One idea, multiple scenes. Build a longer story with speaking characters.'}[state.mode];
-    const cover=$('create-cover'),source=cover.dataset[state.mode];
+    if(state.mode==='photo-tool')$('create-description').textContent=toolRate?toolRate.title:'This tool is currently unavailable.';
+    const cover=$('create-cover'),source=cover.dataset[state.mode==='photo-tool'?'image':state.mode];
     if(cover.getAttribute('src')!==source)cover.src=source;
     const rate=selectedRate();state.rate=rate;
     document.querySelector('#page-create .prompt-panel').classList.toggle('hidden',!!rate?.config.photo_tool);
     options($('ratio'),(rate?.config.aspect_ratios||[]).map(value=>[value,value]),$('ratio').value||'9:16');
     options($('duration'),(rate?.config.durations||[]).map(seconds=>[seconds,state.mode==='long'?`${seconds/60} min`:`${seconds}s`]),$('duration').value);
-    $('duration-label').classList.toggle('hidden',state.mode==='image');
-    $('sound-label').classList.toggle('hidden',state.mode==='image');
+    $('duration-label').classList.toggle('hidden',isImageMode());
+    $('sound-label').classList.toggle('hidden',isImageMode());
     $('sound').checked=rate?.config.generated_audio===true;
     const variants=visibleRates().filter(r=>modelId(r)===$('model').value && (r.config.resolution||r.config.image_size)===$('quality').value);
     $('sound').disabled=new Set(variants.map(r=>r.config.generated_audio)).size<2||state.mode==='long';
@@ -337,19 +310,20 @@
     $('photo-label').textContent=state.mode==='long'?'Character photos':'Add a photo';
     $('reference-help').textContent=rate?.config.photo_tool?'Upload one photo to use this tool.':state.mode==='long'?'Optional: one or two photos, a reference video, both, or your prompt alone. Photos are @Element1 and @Element2; a video takes the next number.':state.mode==='story'?`Add a reference MP4 and up to ${rate?.config.max_reference_images||0} optional photos. Use @Video1 and @Image1 in your prompt.`:state.mode==='image'?'Add a photo if you want to recreate a look or guide your image.':'Upload the photo you want to bring into motion.';
     $('mode-help').textContent=state.mode==='long'?'Include the dialogue language and character voice descriptions.':'Describe what you want to see. Your settings stay in this draft.';
-    $('create').disabled=!rate||state.busy||state.videoChecking;estimate();
+    $('create-label').textContent=state.mode==='photo-tool'?'Generate':'Create';
+    $('create').disabled=!rate||state.busy||state.videoChecking||(state.mode==='photo-tool'&&!state.photos.length);estimate();
     for(const node of document.querySelectorAll('[data-mode]'))node.classList.toggle('active',node.dataset.mode===state.mode);
   }
   function estimate(){
     const rate=selectedRate();state.rate=rate;
-    const image=state.mode==='image';
+    const image=isImageMode();
     const units=image?1:Number($('duration').value);
     const price=rate?.credit_prices?.[units];
     $('estimate').textContent=price==null?'Unavailable':`${price} credits`;
     $('create-price').textContent=price==null?'':`${price} credits`;
     $('native-model-control').classList.toggle('hidden',image);
-    $('image-model-control').classList.toggle('hidden',!image);
-    if(image){
+    $('image-model-control').classList.toggle('hidden',state.mode!=='image');
+    if(state.mode==='image'){
       const selected=$('model').selectedOptions[0];
       const title=selected&&!selected.disabled?selected.textContent:'Choose AI model';
       $('selected-image-model').textContent=price==null?title:`${title} · ${new Intl.NumberFormat().format(price)} credits`;
@@ -360,6 +334,7 @@
   function previews(){for(const url of state.urls)URL.revokeObjectURL(url);state.urls=[];$('media-previews').replaceChildren();
     for(const [index,file] of state.photos.entries()){const box=text('div','','media-preview'),url=URL.createObjectURL(file),image=document.createElement('img');state.urls.push(url);image.src=url;image.alt=`Reference photo ${index+1}`;box.append(image,button('×',()=>{state.photos.splice(index,1);previews();}));$('media-previews').append(box);}
     if(state.video){const box=text('div','','media-preview'),video=document.createElement('video'),url=URL.createObjectURL(state.video);state.urls.push(url);video.src=url;video.muted=true;video.preload='metadata';box.append(video,button('×',()=>{state.video=null;previews();}));$('media-previews').append(box);}
+    if(state.mode==='photo-tool')renderSettings();
   }
   function promptCount(){
     const input=$('prompt'),count=`${input.value.length}/${input.maxLength}`;
@@ -433,7 +408,7 @@
       const main=state.video&&['story','long'].includes(state.mode)?state.video:!['long','story','text'].includes(state.mode)?state.photos[0]:null;
       const input=main===state.video&&main?'video':main?'image':'text';
       const payload={service:rate.id,prompt:$('prompt').value.trim()||(rate.config.photo_tool?'Apply the selected photo tool.':''),input_kind:input,aspect_ratio:$('ratio').value,reference_image_count:references.length};
-      if(state.mode!=='image'){payload.duration=Number($('duration').value);payload.generated_audio=rate.config.generated_audio===true;}
+      if(!isImageMode()){payload.duration=Number($('duration').value);payload.generated_audio=rate.config.generated_audio===true;}
       if(rate.config.duration_from_source){
         const video=document.createElement('video'),url=URL.createObjectURL(main);try{video.src=url;await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(Error('Could not read video duration.'));});payload.duration=Math.ceil(video.duration);if(!Number.isFinite(payload.duration))throw Error('Could not read video duration.');}finally{URL.revokeObjectURL(url);video.removeAttribute('src');video.load();}
       }
@@ -441,7 +416,7 @@
       const quote=await api('/api/v1/quotes',{method:'POST',body:JSON.stringify(payload)});
       if(draftVersion!==draftFingerprint())throw Error('Your draft changed. Press Create again for an updated quote.');
       state.quote={...quote,main,references,input,epoch:state.epoch};$('quote-title').textContent=quote.title;$('quote-cost').textContent=`${new Intl.NumberFormat().format(quote.maximum_credits)} credits`;$('quote-balance').textContent=`Your balance: ${new Intl.NumberFormat().format(quote.available_credits)} credits`;$('quote-error').textContent='';
-      const image=state.mode==='image',reference=state.mode==='story'&&!!rate.config.reference_video;
+      const image=isImageMode(),reference=state.mode==='story'&&!!rate.config.reference_video;
       $('quote-heading').textContent=rate.config.photo_tool?'Ready to edit your photo?':image?'Ready to create your image?':'Ready to create your video?';
       $('quote-icon').setAttribute('href',(image||rate.config.photo_tool)?'#icon-image':'#icon-video');
       const details=rate.config.photo_tool?[['Photo tool',rate.title.replace(/\s+(1K|2K|720p|1080p)$/,'')],['Input','Your uploaded photo']]:[['Quality',$('quality').value.toUpperCase()],['Aspect ratio',$('ratio').value]];
@@ -451,9 +426,9 @@
       $('quote-details').replaceChildren(specs);
       $('quote-warning').classList.toggle('hidden',!reference||!payload.generated_audio);
       $('quote-warning').textContent=reference&&payload.generated_audio?'This keeps the reference audio. A silent reference stays silent; no new audio is generated.':'';
-      $('quote-confirm').textContent=quote.available_credits<quote.maximum_credits?'Add credits':image?'Create image':'Create video';$('quote-dialog').showModal();
+      $('quote-confirm').textContent=quote.available_credits<quote.maximum_credits?'Add credits':rate.config.photo_tool?'Generate':image?'Create image':'Create video';$('quote-dialog').showModal();
     }catch(error){if(error.name!=='AbortError')$('create-error').textContent=error.message;}
-    finally{$('create').disabled=!state.rate||state.busy;}
+    finally{$('create').disabled=!state.rate||state.busy||(state.mode==='photo-tool'&&!state.photos.length);}
   }
   async function confirmCreate(){
     if(state.busy)return;const quote=state.quote;if(!quote||quote.epoch!==state.epoch)return;

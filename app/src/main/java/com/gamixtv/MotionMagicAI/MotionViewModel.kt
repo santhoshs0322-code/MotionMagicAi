@@ -419,17 +419,36 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         check(edit.commit()) { "Could not save generation recovery details. Free some device storage and retry." }
     }
 
-    fun prepareCloudGeneration() {
+    fun prepareCloudGeneration() = prepareCloudGeneration(null)
+
+    fun preparePhotoTool(rateId: String) {
+        if(screen != Screen.PHOTO_TOOLS || work.value != null) return
+        val rate = cloudRates.firstOrNull {
+            it.id == rateId && it.kind == "image" && it.modelId.startsWith("photo-") && it.ratios.isNotEmpty()
+        }
+        if(rate == null) {
+            failure = "This photo tool is currently unavailable."
+            return
+        }
+        prepareCloudGeneration(CreationDraft(imageModelId = rate.modelId, imageQuality = rate.size,
+            aspect = rate.ratios.first(), prompt = "Apply the selected photo tool."))
+    }
+
+    private fun prepareCloudGeneration(photoEdit: CreationDraft?) {
         val longStory = screen == Screen.LONG_STORY
         if(longStory && (longStoryDraft.prompt.isBlank() || referencePhotoPaths.size !in 0..2 || longStoryDraft.duration !in com.gamixtv.MotionMagicAI.data.StoryDurations.seconds)) {
             failure = "Enter a story prompt and choose 1 to 5 minutes. References are optional; you can add up to two photos and one video."
             return
         }
-        if(!longStory && !validateCreationInput()) return
-        val image = screen == Screen.CREATE_IMAGE
-        val request = if(longStory) longStoryDraft else if(image) imageDraft else draft
-        if(image && request.imageModelId.startsWith("photo-") && photo == null) {
+        if(photoEdit == null && !longStory && !validateCreationInput()) return
+        val image = screen == Screen.CREATE_IMAGE || photoEdit != null
+        val request = photoEdit ?: if(longStory) longStoryDraft else if(image) imageDraft else draft
+        if(photoEdit != null && photo == null) {
             failure = "Add a photo to use this Photo Tool."
+            return
+        }
+        if(photoEdit == null && image && request.imageModelId.startsWith("photo-")) {
+            failure = "Choose an image generation model, or open Photo Tools from Home."
             return
         }
         val withVideo = (longStory || !image && screen == Screen.STORY && VideoModelCatalog.isReference(request.modelId)) && referenceVideoPath != null
@@ -1210,7 +1229,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         photo = bitmap
         photoName = "Your photo"
         // Creating/editing an image keeps the separate video draft and references.
-        if(screen != Screen.CREATE_IMAGE) removeReferenceVideo()
+        if(screen != Screen.CREATE_IMAGE && screen != Screen.PHOTO_TOOLS) removeReferenceVideo()
         message("Photo added")
     }
 

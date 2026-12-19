@@ -87,8 +87,8 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
             shape = PanelShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         LazyColumn(Modifier.weight(1f).testTag("home-catalog"), state = listState, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if(!templatePage && query.isBlank()) {
-                item(key = "home-photo-tools") { PhotoToolsBanner { navigate(Screen.PHOTO_TOOLS) } }
                 item(key = "home-hero") { StudioHomeHero(bannersActive && !searching) { navigate(Screen.IMAGE) } }
+                item(key = "home-photo-tools") { PhotoToolsBanner { navigate(Screen.PHOTO_TOOLS) } }
 
                 item {
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

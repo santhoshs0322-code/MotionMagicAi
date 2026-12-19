@@ -35,7 +35,7 @@ private fun CreationDialogFrame(tag: String, dismiss: () -> Unit, content: @Comp
 @Composable
 internal fun CreationReviewDialog(image: Boolean, model: String, details: List<Pair<String, String>>,
     charge: Long, balance: Long, notes: List<String>, warning: String?, dismiss: () -> Unit,
-    create: () -> Unit, addCredits: () -> Unit) {
+    create: () -> Unit, addCredits: () -> Unit, photoEdit: Boolean = false) {
     val colors = StudioColors
     val enough = balance >= charge
     CreationDialogFrame("creation-review-dialog", dismiss) {
@@ -46,7 +46,7 @@ internal fun CreationReviewDialog(image: Boolean, model: String, details: List<P
                 }
                 Column(Modifier.weight(1f)) {
                     Text("YOUR NEXT CREATION", color = colors.primary, fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
-                    Text(tr("Ready to create?"), color = colors.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(tr(if(photoEdit) "Ready to edit your photo?" else "Ready to create?"), color = colors.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
             }
             Text(model, fontWeight = FontWeight.SemiBold, color = colors.text, fontSize = 16.sp)
@@ -76,7 +76,7 @@ internal fun CreationReviewDialog(image: Boolean, model: String, details: List<P
             notes.forEach { Text(it, color = colors.muted, fontSize = 12.sp, lineHeight = 18.sp) }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            GradientButton(if(!enough) "Add credits" else if(image) "Create image" else "Create video",
+            GradientButton(if(!enough) "Add credits" else if(photoEdit) "Generate" else if(image) "Create image" else "Create video",
                 { if(enough) create() else addCredits() }, Modifier.testTag("creation-review-confirm"), icon = Icons.Rounded.AutoAwesome)
             TextButton(dismiss, Modifier.fillMaxWidth()) { Text(tr("Keep editing"), color = colors.primary) }
         }

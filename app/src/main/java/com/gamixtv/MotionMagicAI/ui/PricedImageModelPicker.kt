@@ -32,10 +32,9 @@ internal fun PricedImageModelPicker(
     onSelect: (CloudRate) -> Unit,
 ) {
     val colors = StudioColors
-    val models = rates.filter { it.kind == "image" && it.ratios.isNotEmpty() }
+    val models = rates.filter { it.kind == "image" && !it.modelId.startsWith("photo-") && it.ratios.isNotEmpty() }
         .groupBy { it.modelId }
         .values.map { variants -> variants.firstOrNull { it.size == draft.imageQuality } ?: variants.first() }
-    val generators = models.filterNot { it.modelId.startsWith("photo-") }
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.background,
@@ -48,20 +47,11 @@ internal fun PricedImageModelPicker(
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = (LocalConfiguration.current.screenHeightDp * .57f).dp)
                 .verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                generators.forEach { rate ->
+                models.forEach { rate ->
                     PricedModelRow(rate.title.replace(Regex("\\s+(720p|1080p|1K|2K)$"), ""), rate,
                         rate.modelId == draft.imageModelId, onSelect)
                 }
-                if(generators.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = colors.border)
-                Text(tr("Photo Tools"), color = colors.text, style = MaterialTheme.typography.titleMedium)
-                PhotoTool.entries.forEach { tool ->
-                    val variants = models.filter { it.modelId.startsWith(tool.prefix) }
-                    if(variants.isEmpty()) PricedModelRow(tr(tool.title), null, false, onSelect)
-                    else variants.forEach { rate ->
-                        PricedModelRow(if(variants.size == 1) tr(tool.title) else rate.title, rate,
-                            rate.modelId == draft.imageModelId, onSelect)
-                    }
-                }
+                if(models.isEmpty()) Text(tr("No models available"), color = colors.muted)
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Close")) } },
@@ -69,9 +59,9 @@ internal fun PricedImageModelPicker(
 }
 
 @Composable
-private fun PricedModelRow(title: String, rate: CloudRate?, current: Boolean, onSelect: (CloudRate) -> Unit) {
+private fun PricedModelRow(title: String, rate: CloudRate, current: Boolean, onSelect: (CloudRate) -> Unit) {
     val colors = StudioColors
-    val price = rate?.creditPrices?.get(1)
+    val price = rate.creditPrices[1]
     // Compare the actual estimate for the resolution this row selects.
     val tone = when {
         price == null -> colors.border
@@ -80,12 +70,8 @@ private fun PricedModelRow(title: String, rate: CloudRate?, current: Boolean, on
         else -> Color(0xFFBD843A)
     }
     val edge = lerp(colors.surface, tone, if(colors.dark) .28f else .16f)
-    val badge = when {
-        rate == null -> tr("Unavailable")
-        price == null -> tr("Estimate unavailable")
-        else -> "${NumberFormat.getIntegerInstance().format(price)} ${tr("credits")}"
-    }
-    Surface(onClick = { if(rate != null) onSelect(rate) }, enabled = rate != null,
+    val badge = if(price == null) tr("Estimate unavailable") else "${NumberFormat.getIntegerInstance().format(price)} ${tr("credits")}"
+    Surface(onClick = { onSelect(rate) },
         shape = RoundedCornerShape(14.dp), color = colors.surface, border = studioOutline(current),
         modifier = Modifier.fillMaxWidth().testTag("model-option-$title").semantics { selected = current }) {
         Row(Modifier.fillMaxWidth().background(Brush.horizontalGradient(
@@ -94,14 +80,12 @@ private fun PricedModelRow(title: String, rate: CloudRate?, current: Boolean, on
             Icon(if(current) Icons.Rounded.CheckCircle else Icons.Rounded.Image, null,
                 modifier = Modifier.size(17.dp), tint = if(current) colors.primary else colors.muted)
             Column(Modifier.weight(1f)) {
-                Text(title, color = if(rate != null) colors.text else colors.muted, style = MaterialTheme.typography.titleSmall)
-                if(rate != null && !rate.modelId.startsWith("photo-")) {
-                    Text(rate.size.uppercase(), color = colors.muted, style = MaterialTheme.typography.bodySmall)
-                }
+                Text(title, color = colors.text, style = MaterialTheme.typography.titleSmall)
+                Text(rate.size.uppercase(), color = colors.muted, style = MaterialTheme.typography.bodySmall)
             }
             Surface(color = colors.background.copy(alpha = .72f), shape = RoundedCornerShape(12.dp)) {
                 Text(badge, Modifier.widthIn(max = 98.dp).padding(horizontal = 7.dp, vertical = 5.dp),
-                    style = MaterialTheme.typography.labelSmall, color = if(rate != null) colors.text else colors.muted)
+                    style = MaterialTheme.typography.labelSmall, color = colors.text)
             }
         }
     }

@@ -232,8 +232,13 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
             shape = RoundedCornerShape(24.dp), containerColor = Panel)
     }
     vm.cloudQuote?.let { quote ->
+        val photoEdit = quote.image && quote.draft.imageModelId.startsWith("photo-")
         val reference = VideoModelCatalog.isReference(quote.draft.modelId) && !quote.image
         val details = buildList {
+            if(photoEdit) {
+                add("Input" to "Your uploaded photo")
+                return@buildList
+            }
             add("Output" to if(quote.image) "Image" else "Video")
             add("Quality" to if(quote.image) quote.draft.imageQuality.uppercase() else quote.draft.resolution.uppercase())
             add("Aspect ratio" to quote.draft.aspect)
@@ -247,7 +252,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
         }
         val warning = if(reference && quote.draft.generatedAudio) "This keeps the reference's existing audio. A silent reference stays silent; no new audio is generated." else null
         CreationReviewDialog(quote.image, quote.title, details, quote.chargePaise, quote.availablePaise, notes, warning,
-            vm::dismissCloudQuote, vm::confirmCloudGeneration, { vm.dismissCloudQuote(); vm.go(Screen.PLANS) })
+            vm::dismissCloudQuote, vm::confirmCloudGeneration, { vm.dismissCloudQuote(); vm.go(Screen.PLANS) }, photoEdit = photoEdit)
     }
     if(work == null && vm.cloudQuote == null && vm.failure == null && vm.info == null) {
         vm.generationStartedNotice?.takeIf { it.accountId == vm.activeAccountId }?.let { notice ->

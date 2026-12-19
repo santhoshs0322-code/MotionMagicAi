@@ -1,6 +1,7 @@
 package com.gamixtv.MotionMagicAI.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,11 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gamixtv.MotionMagicAI.MotionViewModel
-import com.gamixtv.MotionMagicAI.Screen
 
 internal enum class PhotoTool(val key: String, val prefix: String, val title: String, val description: String) {
     UPSCALE("upscale", "photo-upscale-", "Upscale", "Increase resolution and bring out detail."),
@@ -58,12 +60,13 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
     var variant by rememberSaveable { mutableStateOf<String?>(null) }
     val tool = PhotoTool.entries.firstOrNull { it.key == selection }
     val back: () -> Unit = { if(tool == null) vm.back() else { selection = null; variant = null } }
-    BackHandler(enabled = tool != null && vm.work.collectAsState().value == null, onBack = back)
+    val work by vm.work.collectAsState()
+    BackHandler(enabled = tool != null && work == null, onBack = back)
     val colors = StudioColors
     Column(Modifier.fillMaxSize().background(Ink)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
+            IconButton(onClick = back, enabled = work == null) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
             Text(tr(tool?.title ?: "Photo Tools"), style = MaterialTheme.typography.titleLarge)
         }
         key(selection) {
@@ -71,43 +74,51 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                 .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if(tool == null) {
-                    PhotoTool.entries.forEach { option ->
-                        Surface(onClick = { selection = option.key }, shape = PanelShape,
-                            color = Panel, border = studioOutline()) {
-                            Row(Modifier.fillMaxWidth().background(studioPanelBrush()).padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                PhotoExample(option, Modifier.weight(.95f).heightIn(min = 88.dp).aspectRatio(1.35f), labeled = false)
-                                Column(Modifier.weight(1f)) {
-                                    Text(tr(option.title), style = MaterialTheme.typography.titleMedium)
-                                    Text(tr(option.description), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                    val columns = if(LocalDensity.current.fontScale > 1.25f) 1 else 2
+                    PhotoTool.entries.chunked(columns).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            row.forEach { option ->
+                                Surface(onClick = { selection = option.key }, shape = PanelShape,
+                                    modifier = Modifier.weight(1f), color = Panel, border = studioOutline()) {
+                                    Column(Modifier.fillMaxWidth().background(studioPanelBrush()).padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        PhotoExample(option, Modifier.fillMaxWidth().aspectRatio(1f), labeled = true, compact = true)
+                                        Text(tr(option.title), Modifier.padding(horizontal = 4.dp), minLines = if(columns == 2) 2 else 1,
+                                            style = MaterialTheme.typography.titleSmall, color = colors.text)
+                                    }
                                 }
-                                Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary)
                             }
                         }
                     }
                 } else {
                     Text(tr(tool.description), color = colors.muted)
-                    PhotoExample(tool, Modifier.fillMaxWidth().aspectRatio(1.35f), labeled = true)
-                    Text(tr("Example"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                    val photo = vm.photo
+                    if(photo == null) {
+                        PhotoExample(tool, Modifier.fillMaxWidth().aspectRatio(1f), labeled = true)
+                        Text(tr("Example"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                    } else {
+                        Image(photo.asImageBitmap(), tr("Selected photo"), Modifier.fillMaxWidth().heightIn(max = 260.dp)
+                            .clip(PanelShape).background(colors.field), contentScale = ContentScale.Fit)
+                    }
+                    OutlinedButton(onClick = choosePhoto, enabled = work == null, modifier = Modifier.fillMaxWidth()) {
+                        Text(tr(if(photo == null) "Choose your photo" else "Replace photo"))
+                    }
                     val rates = vm.cloudRates.filter {
                         it.kind == "image" && it.modelId.startsWith(tool.prefix) && it.ratios.isNotEmpty()
                     }
                     val selected = rates.firstOrNull { it.id == variant } ?: rates.firstOrNull()
                     if(rates.size > 1) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(tr(if(tool == PhotoTool.UPSCALE) "Upscale amount" else "Choose a filter"),
+                            style = MaterialTheme.typography.titleSmall)
                         rates.forEach { rate ->
                             ChoiceChip(rate.title, rate == selected, Modifier.fillMaxWidth()) { variant = rate.id }
                         }
                     }
                     if(selected == null) Text(tr("This tool is currently unavailable."), color = colors.muted)
-                    GradientButton(tr("Choose your photo"), onClick = {
-                        selected?.let { rate ->
-                            vm.updateImageDraft(vm.imageDraft.copy(imageModelId = rate.modelId, imageQuality = rate.size,
-                                aspect = rate.ratios.first(), templateId = null, requiresReference = false))
-                            vm.go(Screen.CREATE_IMAGE)
-                            choosePhoto()
-                        }
-                    }, enabled = selected != null, icon = Icons.Rounded.Image)
+                    val credits = selected?.creditPrices?.get(1)
+                    GradientButton(credits?.let { "${tr("Generate")} · $it ${tr("credits")}" } ?: tr("Generate"),
+                        onClick = { selected?.let { vm.preparePhotoTool(it.id) } },
+                        enabled = photo != null && selected != null && work == null, icon = Icons.Rounded.Image)
                 }
             }
         }
@@ -115,14 +126,16 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
 }
 
 @Composable
-private fun PhotoExample(tool: PhotoTool, modifier: Modifier, labeled: Boolean) {
+private fun PhotoExample(tool: PhotoTool, modifier: Modifier, labeled: Boolean, compact: Boolean = false) {
     Box(modifier.clip(RoundedCornerShape(13.dp)).background(StudioColors.field)) {
         StudioArtwork("photo-example-${tool.key}.webp", Modifier.matchParentSize(), ContentScale.FillBounds,
             description = "${tool.title} before and after example")
-        if(labeled) Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        if(labeled) Row(Modifier.fillMaxWidth().padding(if(compact) 4.dp else 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("Before", "After").forEach { label ->
                 Text(tr(label), Modifier.background(Color(0xCC131629), RoundedCornerShape(16.dp))
-                    .padding(horizontal = 9.dp, vertical = 4.dp), color = Color.White, fontWeight = FontWeight.SemiBold)
+                    .padding(horizontal = if(compact) 5.dp else 9.dp, vertical = 4.dp), color = Color.White,
+                    style = if(compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold)
             }
         }
     }

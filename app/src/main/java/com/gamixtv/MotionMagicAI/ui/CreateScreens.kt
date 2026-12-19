@@ -66,7 +66,8 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
     val story = vm.screen == Screen.STORY
     val draft = if(still) vm.imageDraft else vm.draft
     val update: (CreationDraft) -> Unit = { if(still) vm.updateImageDraft(it) else vm.updateDraft(it) }
-    val rate = vm.cloudRates.firstOrNull { it.matches(draft, still) }
+    val legacyPhotoTool = still && draft.imageModelId.startsWith("photo-")
+    val rate = vm.cloudRates.firstOrNull { !legacyPhotoTool && it.matches(draft, still) }
     val price = if(!still && draft.modelId == "kling-o3-edit" && vm.referenceVideoDurationMs == null) null else rate?.priceFor(draft, still)
     val model = if(still) vm.cloudRates.firstOrNull { it.kind == "image" && it.modelId == draft.imageModelId }?.title?.replace(Regex("\\s+(720p|1080p|1K|2K)$"), "") ?: ImageModelCatalog.find(draft.imageModelId).title else vm.selectedVideoModel.title
     val colors = StudioColors
@@ -74,11 +75,18 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
     var modes by remember { mutableStateOf(false) }
     var gallery by remember { mutableStateOf(false) }
     var selectedTemplate by remember { mutableStateOf<Template?>(null) }
-    val photoTool = still && draft.imageModelId.startsWith("photo-")
-    val hasInput = if(photoTool) vm.photo != null else if(mode == CreationMode.IMAGE_TO_VIDEO) {
+    val hasInput = if(mode == CreationMode.IMAGE_TO_VIDEO) {
         if(VideoModelCatalog.isReference(draft.modelId)) vm.referenceVideoPath != null else vm.photo != null
     } else draft.prompt.isNotBlank() && (!draft.requiresReference || vm.photo != null)
     LaunchedEffect(Unit) { refreshCatalog() }
+    LaunchedEffect(legacyPhotoTool, vm.cloudRates) {
+        if(legacyPhotoTool) {
+            val imageModels = vm.cloudRates.filter { it.kind == "image" && !it.modelId.startsWith("photo-") && it.ratios.isNotEmpty() }
+            val fallback = imageModels.firstOrNull { it.modelId == CreationDraft().imageModelId } ?: imageModels.firstOrNull()
+            if(fallback != null) update(draft.copy(imageModelId = fallback.modelId, imageQuality = fallback.size,
+                aspect = draft.aspect.takeIf { it in fallback.ratios } ?: fallback.ratios.first()))
+        }
+    }
     Column(Modifier.fillMaxSize().imePadding().background(Ink)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = vm::back) { Icon(Icons.Rounded.ArrowBackIosNew, "Back", Modifier.size(22.dp)) }
@@ -110,7 +118,7 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
                     Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); Text("Use a saved video")
                 }
             } else if(mode != CreationMode.TEXT_TO_VIDEO) ReferencePhotoInput(vm, still, onPickPhoto) { focus.clearFocus(); gallery = true }
-            if(!photoTool) PromptEditor(draft.prompt, { update(draft.copy(prompt = it)) },
+            PromptEditor(draft.prompt, { update(draft.copy(prompt = it)) },
                 editorKey = "${vm.activeAccountId}:${vm.screen}",
                 placeholder = if(still) "Describe your image, style and light…"
                     else if(draft.modelId == "kling-o3-edit") "Replace the subject in @Video1 using @Image1. Keep the camera movement…"
@@ -201,7 +209,7 @@ private fun ReferencePhotoInput(vm: MotionViewModel, still: Boolean, pickPhoto: 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Image, null, Modifier.size(20.dp))
             Text(tr("Reference Image"), Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(if(still && (vm.imageDraft.requiresReference || vm.imageDraft.imageModelId.startsWith("photo-"))) "  (Your photo required)" else if(still) "  (Optional)" else "  (Starting Frame)", fontSize = 10.sp, color = colors.muted)
+            Text(if(still && vm.imageDraft.requiresReference) "  (Your photo required)" else if(still) "  (Optional)" else "  (Starting Frame)", fontSize = 10.sp, color = colors.muted)
         }
         if(photo != null) {
             Image(photo.asImageBitmap(), "Selected reference image",
@@ -323,7 +331,7 @@ private fun ReferenceSettings(draft: CreationDraft, still: Boolean, update: (Cre
     val colors = StudioColors
     val id = if(still) draft.imageModelId else draft.modelId
     val title = if(still) rates.firstOrNull { it.kind == "image" && it.modelId == id }?.title?.replace(Regex("\\s+(720p|1080p|1K|2K)$"), "") ?: ImageModelCatalog.find(id).title else VideoModelCatalog.find(id).title
-    val modelRates = rates.filter { it.modelId == id && it.kind == (if(still) "image" else "video") }
+    val modelRates = rates.filter { it.modelId == id && it.kind == (if(still) "image" else "video") && (!still || !it.modelId.startsWith("photo-")) }
     val activeRate = modelRates.firstOrNull { it.matches(draft, still) }
     var choosing by remember { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -336,17 +344,14 @@ private fun ReferenceSettings(draft: CreationDraft, still: Boolean, update: (Cre
                         StudioArtwork(if(still) "brand-v3-image.webp" else "brand-v3-photo.webp", Modifier.width(64.dp).aspectRatio(1.5f), androidx.compose.ui.layout.ContentScale.Fit)
                         Column(Modifier.weight(1f).padding(horizontal = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(title, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(if(!still && id == "kling-o3-edit") "Edit existing clip · video + up to 4 photos" else if(!still && id == "kling-o3-reference") "New scene · video + up to 4 photos" else if(still && id.startsWith("photo-")) "Requires a source photo" else if(still) "Create from your words or photo" else "Create from text or a starting frame", color = colors.muted, fontSize = 10.sp, lineHeight = 14.sp)
+                            Text(if(!still && id == "kling-o3-edit") "Edit existing clip · video + up to 4 photos" else if(!still && id == "kling-o3-reference") "New scene · video + up to 4 photos" else if(still) "Create from your words or photo" else "Create from text or a starting frame", color = colors.muted, fontSize = 10.sp, lineHeight = 14.sp)
                         }
                         Icon(Icons.Rounded.ExpandMore, "Choose model", Modifier.size(20.dp))
                     }
                 }
                 if(still && choosing) PricedImageModelPicker(rates, draft, onDismiss = { choosing = false }) { rate ->
-                    val photoTool = rate.modelId.startsWith("photo-")
                     update(draft.copy(imageModelId = rate.modelId, imageQuality = rate.size,
-                        aspect = draft.aspect.takeIf { it in rate.ratios } ?: rate.ratios.first(),
-                        templateId = if(photoTool) null else draft.templateId,
-                        requiresReference = !photoTool && draft.requiresReference))
+                        aspect = draft.aspect.takeIf { it in rate.ratios } ?: rate.ratios.first()))
                     choosing = false
                 }
                 if(!still) DropdownMenu(choosing, { choosing = false }, containerColor = colors.surface,
