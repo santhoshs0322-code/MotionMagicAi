@@ -22,7 +22,17 @@ MODELS = {
     "kling-o3-edit": dict(title="Kling O3 Video Edit", family="kling_edit", sizes=["1080p"]),
     "pixverse-v6": dict(title="PixVerse V6", family="pixverse", sizes=["360p", "540p", "720p", "1080p"]),
 }
-PROVIDER_MODELS = {"fal:" + name for name in MODELS}
+PHOTO_TOOLS = {
+    "photo-upscale-2x": dict(title="Photo Upscale · 2×", endpoint="fal-ai/seedvr/upscale/image", effect="upscale", factor=2),
+    "photo-upscale-4x": dict(title="Photo Upscale · 4×", endpoint="fal-ai/seedvr/upscale/image", effect="upscale", factor=4),
+    "photo-portrait-restore": dict(title="Portrait Restore", endpoint="fal-ai/codeformer", effect="portrait"),
+    "photo-background-remove": dict(title="Background Removal", endpoint="fal-ai/imageutils/rembg", effect="background"),
+    "photo-filter-film": dict(title="Film Filter", endpoint="fal-ai/image-apps-v2/photography-effects", effect="filter", filter="film"),
+    "photo-filter-vintage": dict(title="Vintage Filter", endpoint="fal-ai/image-apps-v2/photography-effects", effect="filter", filter="vintage_film"),
+    "photo-filter-sepia": dict(title="Sepia Filter", endpoint="fal-ai/image-apps-v2/photography-effects", effect="filter", filter="sepia_tone"),
+    "photo-filter-golden-hour": dict(title="Golden Hour Filter", endpoint="fal-ai/image-apps-v2/photography-effects", effect="filter", filter="golden_hour"),
+}
+PROVIDER_MODELS = {"fal:" + name for name in MODELS | PHOTO_TOOLS}
 LAUNCH_MODELS = PROVIDER_MODELS - {"fal:nano-banana"}
 
 
@@ -46,6 +56,13 @@ def variants():
                     if model["family"] == "gpt":
                         config["quality"] = "high"
                 yield slug, model, config, cost_env
+    for name, tool in PHOTO_TOOLS.items():
+        model = {"title": tool["title"], "family": "photo_tool"}
+        config = {"provider": "fal", "app_model_id": name, "photo_tool": tool["effect"],
+                  "photo_tool_options": {key: value for key, value in tool.items() if key in ("factor", "filter")},
+                  "input_modes": ["image_and_text"], "aspect_ratios": ["1:1"], "image_size": "1K",
+                  "output_count": 1, "max_reference_images": 0}
+        yield name, model, config, "FAL_" + name.replace("-", "_").upper() + "_COST_PAISE"
 
 
 def dimensions(size, ratio):
@@ -58,6 +75,18 @@ def dimensions(size, ratio):
 
 def request(payload, source_url=None, reference_urls=None):
     name = payload["model"].removeprefix("fal:")
+    if name in PHOTO_TOOLS:
+        if not source_url or reference_urls:
+            raise ValueError("Photo tools require exactly one uploaded source image")
+        tool = PHOTO_TOOLS[name]
+        body = {"image_url": source_url}
+        if tool["effect"] == "upscale":
+            body.update(upscale_mode="factor", upscale_factor=tool["factor"], enable_safety_checker=True)
+        elif tool["effect"] == "portrait":
+            body.update(fidelity=0.5, upscale_factor=2, face_upscale=True)
+        elif tool["effect"] == "filter":
+            body.update(effect_type=tool["filter"], aspect_ratio="1:1")
+        return tool["endpoint"], body
     model = MODELS[name]
     config = payload["config"]
     size = config.get("image_size", config.get("resolution"))

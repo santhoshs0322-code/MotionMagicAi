@@ -68,13 +68,14 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
     val update: (CreationDraft) -> Unit = { if(still) vm.updateImageDraft(it) else vm.updateDraft(it) }
     val rate = vm.cloudRates.firstOrNull { it.matches(draft, still) }
     val price = if(!still && draft.modelId == "kling-o3-edit" && vm.referenceVideoDurationMs == null) null else rate?.priceFor(draft, still)
-    val model = if(still) ImageModelCatalog.find(draft.imageModelId).title else vm.selectedVideoModel.title
+    val model = if(still) vm.cloudRates.firstOrNull { it.kind == "image" && it.modelId == draft.imageModelId }?.title?.replace(Regex("\\s+(720p|1080p|1K|2K)$"), "") ?: ImageModelCatalog.find(draft.imageModelId).title else vm.selectedVideoModel.title
     val colors = StudioColors
     val focus = LocalFocusManager.current
     var modes by remember { mutableStateOf(false) }
     var gallery by remember { mutableStateOf(false) }
     var selectedTemplate by remember { mutableStateOf<Template?>(null) }
-    val hasInput = if(mode == CreationMode.IMAGE_TO_VIDEO) {
+    val photoTool = still && draft.imageModelId.startsWith("photo-")
+    val hasInput = if(photoTool) vm.photo != null else if(mode == CreationMode.IMAGE_TO_VIDEO) {
         if(VideoModelCatalog.isReference(draft.modelId)) vm.referenceVideoPath != null else vm.photo != null
     } else draft.prompt.isNotBlank() && (!draft.requiresReference || vm.photo != null)
     LaunchedEffect(Unit) { refreshCatalog() }
@@ -321,7 +322,7 @@ private fun ReferenceSettings(draft: CreationDraft, still: Boolean, update: (Cre
     rates: List<com.gamixtv.MotionMagicAI.cloud.CloudRate>, sourceRatio: Boolean, referenceHasAudio: Boolean?, modifier: Modifier, storyModelsOnly: Boolean, referenceDurationMs: Long?) {
     val colors = StudioColors
     val id = if(still) draft.imageModelId else draft.modelId
-    val title = if(still) ImageModelCatalog.find(id).title else VideoModelCatalog.find(id).title
+    val title = if(still) rates.firstOrNull { it.kind == "image" && it.modelId == id }?.title?.replace(Regex("\\s+(720p|1080p|1K|2K)$"), "") ?: ImageModelCatalog.find(id).title else VideoModelCatalog.find(id).title
     val modelRates = rates.filter { it.modelId == id && it.kind == (if(still) "image" else "video") }
     val activeRate = modelRates.firstOrNull { it.matches(draft, still) }
     var choosing by remember { mutableStateOf(false) }

@@ -180,7 +180,7 @@ def download(job, data):
     if any(data.get("has_nsfw_concepts", [])):
         return blocked_result(job)
     video = job.quote.payload["kind"] == "video"
-    output = data.get("video") if video else (data.get("images") or [None])[0]
+    output = data.get("video") if video else (data.get("images") or [data.get("image")])[0]
     if not isinstance(output, dict):
         return terminal(job)
     url = media_url(output["url"])
@@ -209,7 +209,7 @@ def reconcile(job):
     if not job.provider_id or job.created_at < timezone.now() - timedelta(hours=24):
         return terminal(job)
     root = job.provider_context.get("root")
-    allowed = {"fal-ai/kling-video", "fal-ai/pixverse", "fal-ai/qwen-image", "fal-ai/qwen-image-edit", "fal-ai/nano-banana", "fal-ai/bytedance", "openai/gpt-image-2.5", "openai/gpt-image-2", "bytedance/seedream", "fal-ai/z-image"}
+    allowed = {"fal-ai/kling-video", "fal-ai/pixverse", "fal-ai/qwen-image", "fal-ai/qwen-image-edit", "fal-ai/nano-banana", "fal-ai/bytedance", "openai/gpt-image-2.5", "openai/gpt-image-2", "bytedance/seedream", "fal-ai/z-image", "fal-ai/seedvr", "fal-ai/codeformer", "fal-ai/imageutils", "fal-ai/image-apps-v2"}
     if root not in allowed or not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", job.provider_id):
         return terminal(job)
     base = f"{QUEUE}/{root}/requests/{job.provider_id}"

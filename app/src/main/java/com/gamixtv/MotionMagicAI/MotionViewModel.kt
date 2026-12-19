@@ -426,6 +426,10 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         if(!longStory && !validateCreationInput()) return
         val image = screen == Screen.CREATE_IMAGE
         val request = if(longStory) longStoryDraft else if(image) imageDraft else draft
+        if(image && request.imageModelId.startsWith("photo-") && photo == null) {
+            failure = "Add a photo to use this Photo Tool."
+            return
+        }
         val withVideo = (longStory || !image && screen == Screen.STORY && VideoModelCatalog.isReference(request.modelId)) && referenceVideoPath != null
         val withPhoto = !longStory && !withVideo && screen != Screen.TEXT && screen != Screen.REELS && photo != null
         val sourceVideo = if(withVideo) referenceVideoPath else null
@@ -453,7 +457,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
             require(image || request.duration in rate.durations) { "Choose a supported video duration." }
             require(referencePhotos.size <= rate.maxReferenceImages) { "Photo references are unavailable with this setting. Remove the photos or choose another model." }
             val payload = JSONObject().put("service", rate.id).put("aspect_ratio", request.aspect)
-                .put("prompt", request.prompt.trim().ifBlank { "Animate this photo with gentle natural movement." })
+                .put("prompt", request.prompt.trim().ifBlank { if(image && request.imageModelId.startsWith("photo-")) "Apply the selected photo tool." else "Animate this photo with gentle natural movement." })
             if(!image) payload.put("duration", request.duration).put("generated_audio", request.generatedAudio)
             request.templateId?.let { payload.put("template_id", it) }
             if(withVideo || longStory) payload.put("reference_image_count", referencePhotos.size)

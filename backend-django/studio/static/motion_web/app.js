@@ -260,7 +260,8 @@
   async function beginCreate(){
     if(state.busy||state.videoChecking)return;if(state.submission){toast('Recover your pending creation before starting another.');return;}$('create-error').textContent='';const rate=selectedRate();
     try{
-      if(!rate)throw Error('Choose an available model.');if(!$('prompt').value.trim())throw Error('Describe your creation first.');
+      if(!rate)throw Error('Choose an available model.');if(!$('prompt').value.trim()&&!rate.config.photo_tool)throw Error('Describe your creation first.');
+      if(rate.config.photo_tool&&!state.photos.length)throw Error('Add a photo for this Photo Tool.');
       if((state.mode==='photo'||state.templateReferenceRequired)&&!state.photos.length)throw Error('Add a starting photo.');
       if(state.mode==='story'&&!state.video)throw Error('Add a reference video.');
       if(state.mode==='long'&&state.photos.length>2)throw Error('Long Story uses up to two photos.');
@@ -268,7 +269,7 @@
       if(state.mode==='story'&&references.length>(rate.config.max_reference_images||0))throw Error('This model supports fewer reference photos.');
       const main=state.video&&['story','long'].includes(state.mode)?state.video:!['long','story','text'].includes(state.mode)?state.photos[0]:null;
       const input=main===state.video&&main?'video':main?'image':'text';
-      const payload={service:rate.id,prompt:$('prompt').value.trim(),input_kind:input,aspect_ratio:$('ratio').value,reference_image_count:references.length};
+      const payload={service:rate.id,prompt:$('prompt').value.trim()||(rate.config.photo_tool?'Apply the selected photo tool.':''),input_kind:input,aspect_ratio:$('ratio').value,reference_image_count:references.length};
       if(state.mode!=='image'){payload.duration=Number($('duration').value);payload.generated_audio=rate.config.generated_audio===true;}
       if(rate.config.duration_from_source){
         const video=document.createElement('video'),url=URL.createObjectURL(main);try{video.src=url;await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(Error('Could not read video duration.'));});payload.duration=Math.ceil(video.duration);if(!Number.isFinite(payload.duration))throw Error('Could not read video duration.');}finally{URL.revokeObjectURL(url);video.removeAttribute('src');video.load();}
@@ -278,9 +279,9 @@
       if(draftVersion!==draftFingerprint())throw Error('Your draft changed. Press Create again for an updated quote.');
       state.quote={...quote,main,references,input,epoch:state.epoch};$('quote-title').textContent=quote.title;$('quote-cost').textContent=`${new Intl.NumberFormat().format(quote.maximum_credits)} credits`;$('quote-balance').textContent=`Your balance: ${new Intl.NumberFormat().format(quote.available_credits)} credits`;$('quote-error').textContent='';
       const image=state.mode==='image',reference=state.mode==='story'&&!!rate.config.reference_video;
-      $('quote-heading').textContent=image?'Ready to create your image?':'Ready to create your video?';
-      $('quote-icon').setAttribute('href',image?'#icon-image':'#icon-video');
-      const details=[['Quality',$('quality').value.toUpperCase()],['Aspect ratio',$('ratio').value]];
+      $('quote-heading').textContent=rate.config.photo_tool?'Ready to edit your photo?':image?'Ready to create your image?':'Ready to create your video?';
+      $('quote-icon').setAttribute('href',(image||rate.config.photo_tool)?'#icon-image':'#icon-video');
+      const details=rate.config.photo_tool?[['Photo tool',rate.title.replace(/\s+(1K|2K|720p|1080p)$/,'')],['Input','Your uploaded photo']]:[['Quality',$('quality').value.toUpperCase()],['Aspect ratio',$('ratio').value]];
       if(!image){details.push(['Duration',state.mode==='long'?`${payload.duration/60} minutes`:`${payload.duration} seconds`]);details.push(['Audio',payload.generated_audio?(reference?'Keep reference audio':'Generate audio'):'Muted']);}
       const specs=document.createDocumentFragment();
       for(const [label,value] of details){const row=text('div','','creation-spec-row');row.append(text('span',label),text('strong',value));specs.append(row);}

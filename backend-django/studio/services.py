@@ -293,6 +293,8 @@ def create_quote(account, data):
         payload["input_kind"] = actual_kind
         payload["input_key"] = asset.key
         payload["asset_id"] = str(asset.pk)
+    if rate_config.get("photo_tool") and (payload.get("input_kind") != "image" or not payload.get("config", {}).get("photo_tool")):
+        raise Problem("Choose a photo for this photo tool.")
     elif rate_config.get("reference_video") and not rate_config.get("optional_reference_video") and input_kind != "video":
         raise Problem("Select a reference video for this model.")
     if data.get("template_id"):
