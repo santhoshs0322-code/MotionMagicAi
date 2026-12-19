@@ -1,6 +1,8 @@
 package com.gamixtv.MotionMagicAI.auth
 
 import com.gamixtv.MotionMagicAI.ui.tr
+import com.gamixtv.MotionMagicAI.ui.Panel
+import com.gamixtv.MotionMagicAI.ui.PanelShape
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -19,8 +21,6 @@ fun AuthAccountCard(auth: AuthViewModel = viewModel()) {
     val state by auth.state.collectAsState()
     val context = LocalContext.current
     var confirmSignOut by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var deletionText by remember { mutableStateOf("") }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(state.user?.name ?: "Your MotionMagic account", style = MaterialTheme.typography.titleMedium)
@@ -41,9 +41,6 @@ fun AuthAccountCard(auth: AuthViewModel = viewModel()) {
                 if (state.status == AuthStatus.OFFLINE)
                     OutlinedButton(onClick = auth::retryRestore) { Text("Retry verification") }
                 TextButton(onClick = { confirmSignOut = true }) { Text(tr("Sign out")) }
-                if(state.isSignedIn) TextButton(onClick = { deletionText = ""; confirmDelete = true }) {
-                    Text(tr("Delete account"), color = MaterialTheme.colorScheme.error)
-                }
             }
             Text("Cloud creations and credits belong to your Google account. Device-only files stay on this device.",
                 style = MaterialTheme.typography.bodySmall)
@@ -57,8 +54,34 @@ fun AuthAccountCard(auth: AuthViewModel = viewModel()) {
         text = { Text("Your local projects stay on this device. Your account's projects are hidden when you sign out.") },
         confirmButton = { TextButton(onClick = { confirmSignOut = false; auth.signOut() }) { Text(tr("Sign out")) } },
         dismissButton = { TextButton(onClick = { confirmSignOut = false }) { Text(tr("Cancel")) } })
-    if(confirmDelete) DeleteAccountDialog(deletionText, { deletionText = it },
-        { confirmDelete = false }, { confirmDelete = false; auth.deleteAccount() })
+}
+
+@Composable
+internal fun AccountDeletionSettings(auth: AuthViewModel = viewModel()) {
+    val state by auth.state.collectAsState()
+    var confirming by remember { mutableStateOf(false) }
+    var attempted by remember { mutableStateOf(false) }
+    var deletionText by remember { mutableStateOf("") }
+    if(!state.isSignedIn) return
+
+    Surface(Modifier.fillMaxWidth(), shape = PanelShape, color = Panel) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr("Account controls"), style = MaterialTheme.typography.titleMedium)
+            TextButton(enabled = !state.busy, onClick = {
+                deletionText = ""
+                confirming = true
+            }) { Text(tr("Delete account"), color = MaterialTheme.colorScheme.error) }
+            if(attempted && state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if(attempted && !state.busy) state.message?.let { message ->
+                Text(message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+    if(confirming && !state.busy) DeleteAccountDialog(deletionText, { deletionText = it }, { confirming = false }, {
+        confirming = false
+        attempted = true
+        auth.deleteAccount()
+    })
 }
 
 @Composable

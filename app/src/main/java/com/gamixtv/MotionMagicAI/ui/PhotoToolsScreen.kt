@@ -1,8 +1,11 @@
 package com.gamixtv.MotionMagicAI.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +33,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gamixtv.MotionMagicAI.MotionViewModel
+import kotlin.math.PI
+import kotlin.math.sin
 
 internal enum class PhotoTool(val key: String, val prefix: String, val title: String, val description: String) {
     UPSCALE("upscale", "photo-upscale-", "Upscale", "Increase resolution and bring out detail."),
@@ -73,25 +78,42 @@ internal fun PhotoToolsBanner(open: () -> Unit) {
 
 @Composable
 private fun NewPhotoToolsBadge() {
-    val pulse = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        pulse.animateTo(0f, keyframes {
-            durationMillis = 1850
-            1f at 350
-            0f at 750
-            .75f at 1120
-            0f at 1850
-        })
-    }
+    val progress = rememberInfiniteTransition(label = "Photo Tools new badge").animateFloat(
+        initialValue = 0f, targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "Badge glow")
     Box(Modifier.graphicsLayer {
-        val scale = 1f + .14f * pulse.value
+        val glow = sin(PI * progress.value).toFloat()
+        val scale = 1f + .09f * glow
         scaleX = scale
         scaleY = scale
-        rotationZ = -4f * pulse.value
     }.background(Brush.horizontalGradient(listOf(Color(0xFF8429C6), Color(0xFF414BAF))), CircleShape)
-        .border(1.dp, Color(0xFFDCC4FF).copy(alpha = .35f + pulse.value * .55f), CircleShape)) {
+        .border(1.dp, Color(0xFFDCC4FF).copy(alpha = .68f), CircleShape)) {
         Text("✦ " + tr("NEW"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun PhotoToolsShowcase(back: () -> Unit) {
+    Surface(shape = PanelShape, color = Color(0xFF0C1026), border = studioOutline()) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 174.dp)) {
+            StudioArtwork("photo-tools-hero.webp", Modifier.matchParentSize(), ContentScale.Crop,
+                alignment = Alignment.CenterEnd)
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                listOf(Color(0xE60C1026), Color(0xA00C1026), Color(0x140C1026)))))
+            Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                IconButton(onClick = back) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back"), tint = Color.White)
+                }
+                Row(Modifier.padding(start = 7.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(tr("Photo Tools"), Modifier.weight(1f, fill = false), color = Color.White,
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    NewPhotoToolsBadge()
+                }
+            }
+        }
     }
 }
 
@@ -107,31 +129,27 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
     BackHandler(enabled = tool != null && work == null, onBack = back)
     val colors = StudioColors
     Column(Modifier.fillMaxSize().background(Ink)) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
+        if(tool != null) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back, enabled = work == null) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
-            Text(tr(tool?.title ?: "Photo Tools"), Modifier.weight(1f, fill = false),
-                style = MaterialTheme.typography.titleLarge)
-            if(tool == null) {
-                Spacer(Modifier.width(9.dp))
-                NewPhotoToolsBadge()
-            }
+            Text(tr(tool.title), style = MaterialTheme.typography.titleLarge)
         }
         key(selection) {
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                .padding(start = 16.dp, top = if(tool == null) 10.dp else 0.dp, end = 16.dp, bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if(tool == null) {
+                    PhotoToolsShowcase(back)
                     val columns = if(LocalDensity.current.fontScale > 1.25f) 1 else 2
                     PhotoTool.entries.chunked(columns).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { option ->
                                 Surface(onClick = { selection = option.key; editPrompt = ""; background = photoBackgrounds.first().second }, shape = PanelShape,
                                     modifier = Modifier.weight(1f), color = Panel, border = studioOutline()) {
-                                    Column(Modifier.fillMaxWidth().background(studioPanelBrush()).padding(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Column(Modifier.fillMaxWidth().background(studioPanelBrush())) {
                                         PhotoExample(option, Modifier.fillMaxWidth().aspectRatio(1f), labeled = true, compact = true)
-                                        Text(tr(option.title), Modifier.padding(horizontal = 4.dp), minLines = if(columns == 2) 2 else 1,
+                                        Text(tr(option.title), Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            minLines = if(columns == 2) 2 else 1,
                                             style = MaterialTheme.typography.titleSmall, color = colors.text)
                                     }
                                 }

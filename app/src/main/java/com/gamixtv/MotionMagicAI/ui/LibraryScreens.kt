@@ -167,6 +167,7 @@ fun SettingsScreen(vm: MotionViewModel, isOwnerAccount: Boolean = false, onOpenA
                 }
             }
         }
+        com.gamixtv.MotionMagicAI.auth.AccountDeletionSettings()
     }
     if(feedbackDialog) AlertDialog(
         onDismissRequest = { feedbackDialog = false },

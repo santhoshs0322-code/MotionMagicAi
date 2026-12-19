@@ -97,7 +97,7 @@
   $('cancel-restore-account').onclick=()=>{$('restore-account-dialog').close();state.recovery=null;};
   $('restore-account-dialog').addEventListener('cancel',event=>{if($('confirm-restore-account').disabled)event.preventDefault();else state.recovery=null;});
   function showDeleteAccount(){
-    if(!state.user)return;
+    if(!state.user||state.page!=='settings')return;
     $('delete-account-confirmation').value='';$('delete-account-error').textContent='';$('confirm-delete-account').disabled=true;
     $('delete-account-dialog').showModal();
   }
@@ -153,7 +153,15 @@
     host.dataset.selected=tool?.effect||'';
     const heading=text('header','','photo-tools-heading');
     const headingTitle=text('h1',tool?.title||'Photo Tools');
-    if(!tool)headingTitle.append(text('span','NEW','photo-tools-new'));
+    if(!tool){
+      heading.classList.add('photo-tools-showcase');
+      const artwork=document.createElement('img');
+      artwork.src=host.dataset.hero;
+      artwork.alt='';
+      artwork.className='photo-tools-showcase-art';
+      heading.append(artwork);
+      headingTitle.append(text('span','NEW','photo-tools-new'));
+    }
     heading.append(button(tool?'← Photo Tools':'← Home',()=>tool?renderPhotoTools():showPage('home'),'quiet'),
       headingTitle);
     const example=(item,labeled)=>{
