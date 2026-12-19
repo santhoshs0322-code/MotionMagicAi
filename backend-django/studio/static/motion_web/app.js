@@ -119,14 +119,16 @@
   async function enterStudio(){
     document.body.dataset.authenticated="true";
     $('login').classList.add('hidden');$('studio').classList.remove('hidden');
-    $('account-name').textContent=state.user.name;try{localStorage.setItem('motion-web-account',state.user.id);}catch(_){}showPage(new URLSearchParams(location.search).get('page')==='credits'?'credits':'home');
+    const params=new URLSearchParams(location.search);
+    const payment=params.get('payment');
+    $('account-name').textContent=state.user.name;try{localStorage.setItem('motion-web-account',state.user.id);}catch(_){}
+    showPage(payment||params.get('page')==='credits'?'credits':'home');
     try{state.submission=JSON.parse(savedStore.getItem('motion-submit:'+state.user.id)||'null');}catch(_){state.submission=null;}
     $('recover-create').classList.toggle('hidden',!state.submission);
     const results=await Promise.allSettled([refreshWallet(),loadCatalog(),loadTemplates()]);
     if(results.some(result=>result.status==='rejected'))toast('Some studio information could not load. Reconnect and retry.');
     await Promise.allSettled([refreshProjects(false,true),api('/api/v1/jobs?scope=active').then(data=>{updateJobs(data.results);renderProjects();schedulePoll();})]);
-    const payment=new URLSearchParams(location.search).get('payment');
-    if(payment){history.replaceState(null,'','/app/');showPage('credits');await checkOrder(payment);}
+    if(payment){history.replaceState(null,'','/app/');await checkOrder(payment);}
   }
   async function refreshWallet(){const data=await api('/api/v1/wallet');$('credit-count').textContent=new Intl.NumberFormat().format(data.available_credits);state.available=data.available_credits;state.balance=data.balance_credits??data.available_credits;}
   const photoTools=[
@@ -154,7 +156,14 @@
     seenPhotoToolsWelcome.add(key);
     try{localStorage.setItem(key,'seen');}catch(_){}
   }
-  photoToolsWelcome.querySelector('form').addEventListener('submit',rememberPhotoToolsWelcome);
+  photoToolsWelcome.querySelector('form').addEventListener('submit',event=>{
+    rememberPhotoToolsWelcome();
+    if(event.submitter?.value==='explore'){
+      event.preventDefault();
+      photoToolsWelcome.close();
+      showPage('photo-tools');
+    }
+  });
   photoToolsWelcome.addEventListener('cancel',rememberPhotoToolsWelcome);
   const photoBackgrounds=[
     ['Softly lit photo studio with a neutral backdrop','Studio'],
@@ -246,16 +255,16 @@
     for(const name of ['home','create','templates','projects','credits','settings','photo-tools'])$('page-'+name).classList.toggle('hidden',name!==page);
     for(const node of document.querySelectorAll('[data-page]'))node.classList.toggle('active',node.dataset.page===page);
     $('page-title').textContent={home:'Your creative studio',create:labels[state.mode]||'Photo Tools',templates:'Your next inspiration.',projects:'Made by you.',credits:'Fuel your creativity.',settings:'Settings','photo-tools':'Photo Tools'}[page];
-    if(page==='photo-tools'){
-      renderPhotoTools();
-      if(changed)showPhotoToolsWelcome();
-    }
+    if(page==='photo-tools')renderPhotoTools();
     if(page==='projects')refreshProjects(false).catch(error=>$('projects-error').textContent=error.message);
     if(page==='credits')loadPacks().catch(error=>$('payment-error').textContent=error.message);
     if(page==='create')renderModels();
     if(page==='settings'){$('settings-name').textContent=state.user?.name||'';$('settings-email').textContent=state.user?.email||'';updateSettingsTheme();}
     document.querySelectorAll('.mobile-account[open]').forEach(menu=>menu.open=false);
-    if(page==='home')renderHomeBanners();else stopHomeBanners();
+    if(page==='home'){
+      renderHomeBanners();
+      showPhotoToolsWelcome();
+    }else stopHomeBanners();
     if(changed)window.scrollTo({top:0,behavior:'instant'});
   }
   function visibleRates(){return state.rates.filter(rate=>{

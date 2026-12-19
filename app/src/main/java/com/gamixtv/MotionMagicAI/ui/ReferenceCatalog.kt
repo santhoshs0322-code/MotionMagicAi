@@ -50,13 +50,26 @@ fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean) {
         if(!templatePage) vm.refreshHomeActiveJobs()
     }
     var preview by remember { mutableStateOf<Template?>(null) }
-    if(!templatePage) ReviewPromptHost(vm, enabled = preview == null)
+    var showPhotoToolsWelcome by rememberSaveable(vm.activeAccountId, templatePage) {
+        mutableStateOf(!templatePage && vm.shouldShowPhotoToolsWelcome())
+    }
+    if(!templatePage) ReviewPromptHost(vm, enabled = preview == null && !showPhotoToolsWelcome)
+    if(showPhotoToolsWelcome) {
+        val dismiss = {
+            vm.dismissPhotoToolsWelcome()
+            showPhotoToolsWelcome = false
+        }
+        PhotoToolsWelcomeDialog(dismiss, explore = {
+            dismiss()
+            vm.go(Screen.PHOTO_TOOLS)
+        })
+    }
     LaunchedEffect(vm.showcaseTemplates) {
         preview?.remoteId?.let { id -> preview = vm.showcaseTemplates.firstOrNull { it.remoteId == id } }
     }
     ReferenceCatalogContent(vm.walletCredits, vm.settings.themeMode, vm.showcaseTemplates,
         templatePage, vm::toggleTheme, { destination -> if(destination == Screen.TEMPLATES) vm.tab(destination) else vm.go(destination) }, { preview = it },
-        banners = vm.homeBanners, bannersActive = preview == null,
+        banners = vm.homeBanners, bannersActive = preview == null && !showPhotoToolsWelcome,
         activeJobs = vm.cloudJobs.filter { it.isGenerating && it.kind in setOf("image", "video") },
         openProjects = { vm.go(Screen.PROJECTS) })
     preview?.let { item -> TemplatePreviewSheet(item, item.mode, { preview = null }) {

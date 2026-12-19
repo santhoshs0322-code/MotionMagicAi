@@ -131,7 +131,6 @@ private fun PhotoToolsShowcase(back: () -> Unit) {
 
 @Composable
 internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
-    var welcome by rememberSaveable(vm.activeAccountId) { mutableStateOf(vm.shouldShowPhotoToolsWelcome()) }
     var selection by rememberSaveable { mutableStateOf<String?>(null) }
     var variant by rememberSaveable { mutableStateOf<String?>(null) }
     var editPrompt by rememberSaveable { mutableStateOf("") }
@@ -141,10 +140,6 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
     val work by vm.work.collectAsState()
     BackHandler(enabled = tool != null && work == null, onBack = back)
     val colors = StudioColors
-    if(welcome) PhotoToolsWelcomeDialog {
-        vm.dismissPhotoToolsWelcome()
-        welcome = false
-    }
     Column(Modifier.fillMaxSize().background(Ink)) {
         if(tool != null) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -230,7 +225,7 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
 }
 
 @Composable
-private fun PhotoToolsWelcomeDialog(dismiss: () -> Unit) {
+internal fun PhotoToolsWelcomeDialog(dismiss: () -> Unit, explore: () -> Unit) {
     val colors = StudioColors
     val shape = RoundedCornerShape(26.dp)
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -257,7 +252,7 @@ private fun PhotoToolsWelcomeDialog(dismiss: () -> Unit) {
                     fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 Text(tr("Sharpen, restore, and transform your photos."), color = colors.muted,
                     style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-                GradientButton(tr("Explore Photo Tools"), dismiss, icon = Icons.Rounded.Image)
+                GradientButton(tr("Explore Photo Tools"), explore, icon = Icons.Rounded.Image)
                 TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) { Text(tr("Not now")) }
             }
         }
