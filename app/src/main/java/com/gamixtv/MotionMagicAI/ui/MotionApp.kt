@@ -107,6 +107,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
     LaunchedEffect(vm) { vm.messages.collect { snackbar.showSnackbar(it) } }
     BackHandler(enabled = vm.screen != Screen.HOME && work == null) { vm.back() }
     val roots = listOf(Screen.HOME, Screen.TEMPLATES, Screen.PROJECTS, Screen.PROFILE)
+    val photoTools = vm.screen == Screen.PHOTO_TOOLS
     val creating = vm.screen in listOf(Screen.IMAGE, Screen.STORY, Screen.TEXT, Screen.REELS, Screen.CREATE_IMAGE)
     Scaffold(containerColor = Ink, snackbarHost = {
         SnackbarHost(snackbar, Modifier.padding(bottom = if(creating) 128.dp else 0.dp))
@@ -139,17 +140,21 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
             )
         },
         bottomBar = {
-            if(vm.screen in roots) NavigationBar(containerColor = Panel, tonalElevation = 0.dp) {
+            if(vm.screen in roots || photoTools) NavigationBar(containerColor = Panel, tonalElevation = 0.dp) {
                 listOf(Triple(Screen.HOME, Icons.Rounded.Home, "Home"),
                     Triple(Screen.IMAGE, Icons.Rounded.Add, "Create"),
                     Triple(Screen.TEMPLATES, Icons.Rounded.CollectionsBookmark, "Templates"),
                     Triple(Screen.PROJECTS, Icons.Rounded.FolderOpen, "Projects"),
                     Triple(Screen.PROFILE, Icons.Rounded.PersonOutline, "Account")).forEach { (screen, icon, label) ->
                     if(screen == Screen.IMAGE) NavigationBarItem(selected = false, onClick = { vm.go(Screen.IMAGE) },
-                        icon = { Box(Modifier.size(40.dp).background(ReferenceGradient, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) { Icon(icon, "Create a new project", Modifier.size(27.dp), tint = Color.White) } },
+                        enabled = !photoTools || work == null,
+                        icon = { Box(Modifier.size(40.dp).background(ReferenceGradient, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) { Icon(icon, if(photoTools) null else "Create a new project", Modifier.size(27.dp), tint = Color.White) } },
+                        label = if(photoTools) { { Text(tr(label), fontSize = 11.sp) } } else null,
+                        alwaysShowLabel = photoTools,
                         colors = NavigationBarItemDefaults.colors(indicatorColor = Color.Transparent))
                     else
                     NavigationBarItem(selected = vm.screen == screen, onClick = { vm.tab(screen) },
+                        enabled = !photoTools || work == null,
                         icon = { Icon(icon, null, Modifier.size(24.dp)) }, label = {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(tr(label), fontSize = 11.sp)

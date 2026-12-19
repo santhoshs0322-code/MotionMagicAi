@@ -183,7 +183,7 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
 }
 
 @Composable
-internal fun CatalogHeader(credits: Long?, theme: ThemeMode, toggleTheme: () -> Unit, addCredits: () -> Unit, search: () -> Unit) {
+internal fun CatalogHeader(credits: Long?, theme: ThemeMode, toggleTheme: () -> Unit, addCredits: () -> Unit, search: () -> Unit = {}) {
     val colors = StudioColors
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
 

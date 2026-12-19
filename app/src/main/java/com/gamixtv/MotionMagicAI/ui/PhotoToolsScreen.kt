@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.gamixtv.MotionMagicAI.MotionViewModel
+import com.gamixtv.MotionMagicAI.Screen
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -140,15 +141,18 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
     val work by vm.work.collectAsState()
     BackHandler(enabled = tool != null && work == null, onBack = back)
     val colors = StudioColors
-    Column(Modifier.fillMaxSize().background(Ink)) {
+    Column(Modifier.fillMaxSize().background(Ink), horizontalAlignment = Alignment.CenterHorizontally) {
+        CatalogHeader(vm.walletCredits, vm.settings.themeMode, vm::toggleTheme, addCredits = {
+            if(work == null) vm.go(Screen.PLANS)
+        })
         if(tool != null) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back, enabled = work == null) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
             Text(tr(tool.title), style = MaterialTheme.typography.titleLarge)
         }
         key(selection) {
-            Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, top = if(tool == null) 10.dp else 0.dp, end = 16.dp, bottom = 24.dp),
+            Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = if(tool == null) 6.dp else 0.dp, end = 16.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if(tool == null) {
                     PhotoToolsShowcase(back)
@@ -158,7 +162,7 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                             row.forEach { option ->
                                 Surface(onClick = { selection = option.key; editPrompt = ""; background = photoBackgrounds.first().second }, shape = PanelShape,
                                     modifier = Modifier.weight(1f), color = Panel, border = studioOutline()) {
-                                    Box(Modifier.fillMaxWidth().aspectRatio(if(columns == 2) 1.46f else 2f),
+                                    Box(Modifier.fillMaxWidth().aspectRatio(if(columns == 2) 1.12f else 2f),
                                         contentAlignment = Alignment.BottomStart) {
                                         StudioArtwork("photo-example-${option.key}.webp", Modifier.matchParentSize(),
                                             ContentScale.Crop, alignment = Alignment.TopCenter)
