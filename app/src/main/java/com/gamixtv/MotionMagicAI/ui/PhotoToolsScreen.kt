@@ -2,11 +2,10 @@ package com.gamixtv.MotionMagicAI.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.repeatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -36,8 +35,16 @@ internal enum class PhotoTool(val key: String, val prefix: String, val title: St
     UPSCALE("upscale", "photo-upscale-", "Upscale", "Increase resolution and bring out detail."),
     RESTORE("portrait", "photo-portrait-", "Restore Portrait", "Repair and clarify old portraits."),
     BACKGROUND("background", "photo-background-", "Remove Background", "Separate your subject from its background."),
-    FILTERS("filter", "photo-filter-", "AI Filters", "Apply a film-inspired look to your photo.")
+    FILTERS("filter", "photo-filter-", "AI Filters", "Apply a film-inspired look to your photo."),
+    OBJECT_REMOVE("object-remove", "photo-object-remove", "Remove Object", "Erase a distraction from your photo."),
+    BACKGROUND_CHANGE("background-change", "photo-background-change", "Change Background", "Give your photo a new setting.")
 }
+
+private val photoBackgrounds = listOf(
+    "Studio" to "Softly lit photo studio with a neutral backdrop",
+    "Beach" to "Tropical beach at sunset with warm light",
+    "City" to "Modern city street with soft evening lights",
+)
 
 @Composable
 internal fun PhotoToolsBanner(open: () -> Unit) {
@@ -66,17 +73,24 @@ internal fun PhotoToolsBanner(open: () -> Unit) {
 
 @Composable
 private fun NewPhotoToolsBadge() {
-    val pulse = remember { Animatable(1f) }
+    val pulse = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        pulse.animateTo(1.10f, repeatable(4, tween(500), RepeatMode.Reverse))
-        pulse.snapTo(1f)
+        pulse.animateTo(0f, keyframes {
+            durationMillis = 1850
+            1f at 350
+            0f at 750
+            .75f at 1120
+            0f at 1850
+        })
     }
-    Surface(
-        modifier = Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value },
-        color = Color(0xFF6737AC),
-        shape = CircleShape,
-    ) {
-        Text(tr("NEW"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+    Box(Modifier.graphicsLayer {
+        val scale = 1f + .14f * pulse.value
+        scaleX = scale
+        scaleY = scale
+        rotationZ = -4f * pulse.value
+    }.background(Brush.horizontalGradient(listOf(Color(0xFF8429C6), Color(0xFF414BAF))), CircleShape)
+        .border(1.dp, Color(0xFFDCC4FF).copy(alpha = .35f + pulse.value * .55f), CircleShape)) {
+        Text("✦ " + tr("NEW"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
     }
 }
@@ -85,6 +99,8 @@ private fun NewPhotoToolsBadge() {
 internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
     var selection by rememberSaveable { mutableStateOf<String?>(null) }
     var variant by rememberSaveable { mutableStateOf<String?>(null) }
+    var editPrompt by rememberSaveable { mutableStateOf("") }
+    var background by rememberSaveable { mutableStateOf(photoBackgrounds.first().second) }
     val tool = PhotoTool.entries.firstOrNull { it.key == selection }
     val back: () -> Unit = { if(tool == null) vm.back() else { selection = null; variant = null } }
     val work by vm.work.collectAsState()
@@ -110,7 +126,7 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                     PhotoTool.entries.chunked(columns).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             row.forEach { option ->
-                                Surface(onClick = { selection = option.key }, shape = PanelShape,
+                                Surface(onClick = { selection = option.key; editPrompt = ""; background = photoBackgrounds.first().second }, shape = PanelShape,
                                     modifier = Modifier.weight(1f), color = Panel, border = studioOutline()) {
                                     Column(Modifier.fillMaxWidth().background(studioPanelBrush()).padding(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,10 +163,26 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                         }
                     }
                     if(selected == null) Text(tr("This tool is currently unavailable."), color = colors.muted)
+                    if(tool == PhotoTool.OBJECT_REMOVE) OutlinedTextField(editPrompt, { editPrompt = it.take(1000) },
+                        label = { Text(tr("What should we remove?")) },
+                        placeholder = { Text(tr("For example, the orange traffic cone")) },
+                        modifier = Modifier.fillMaxWidth(), maxLines = 3, enabled = work == null)
+                    if(tool == PhotoTool.BACKGROUND_CHANGE) {
+                        Text(tr("Choose a background"), style = MaterialTheme.typography.titleSmall)
+                        photoBackgrounds.forEach { (name, prompt) ->
+                            ChoiceChip(name, background == prompt, Modifier.fillMaxWidth()) { background = prompt }
+                        }
+                    }
+                    val prompt = when(tool) {
+                        PhotoTool.OBJECT_REMOVE -> editPrompt
+                        PhotoTool.BACKGROUND_CHANGE -> background
+                        else -> ""
+                    }
                     val credits = selected?.creditPrices?.get(1)
                     GradientButton(credits?.let { "${tr("Generate")} · $it ${tr("credits")}" } ?: tr("Generate"),
-                        onClick = { selected?.let { vm.preparePhotoTool(it.id) } },
-                        enabled = photo != null && selected != null && work == null, icon = Icons.Rounded.Image)
+                        onClick = { selected?.let { vm.preparePhotoTool(it.id, prompt) } },
+                        enabled = photo != null && selected != null && work == null &&
+                            (tool != PhotoTool.OBJECT_REMOVE || prompt.isNotBlank()), icon = Icons.Rounded.Image)
                 }
             }
         }

@@ -36,7 +36,8 @@ FILES = FILES | frozenset(("mini-packs.css", "mini-packs.js", "language.css", "l
 
 FILES = FILES | frozenset(("square-packs.css",))
 FILES = FILES | frozenset(("photo-tools-banner.webp", "photo-example-upscale.webp",
-    "photo-example-portrait.webp", "photo-example-background.webp", "photo-example-filter.webp"))
+    "photo-example-portrait.webp", "photo-example-background.webp", "photo-example-filter.webp",
+    "photo-example-object-remove.webp", "photo-example-background-change.webp"))
 
 @lru_cache(maxsize=64)
 def version(name):

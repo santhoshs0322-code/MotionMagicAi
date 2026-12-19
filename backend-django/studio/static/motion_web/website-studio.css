@@ -597,15 +597,22 @@ html[data-theme] :is(.mode-tabs,.home-category-filters,.project-filters) button.
   display: inline-block;
   padding: 3px 8px;
   border-radius: 999px;
-  background: linear-gradient(110deg,#6836ad,#7645c0);
+  background: linear-gradient(110deg,#7b29be 14%,#ae49d5 38%,#414bb2 64%);
+  background-size: 220% 100%;
+  background-position: 100% 0;
   color: white;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: .08em;
   line-height: 1.35;
-  animation: photo-tools-new-pulse 1s ease-in-out 2;
+  animation: photo-tools-new-pulse 1.85s ease-in-out;
 }
-@keyframes photo-tools-new-pulse {50% {transform: scale(1.10)}}
+@keyframes photo-tools-new-pulse {
+  0%, 100% {transform: scale(1); background-position: 100% 0; box-shadow: 0 0 0 transparent}
+  20% {transform: scale(1.14) rotate(-4deg); background-position: 35% 0; box-shadow: 0 0 14px #cb65ed9c}
+  43% {transform: scale(1); background-position: 78% 0; box-shadow: 0 0 0 transparent}
+  61% {transform: scale(1.10) rotate(3deg); background-position: 0 0; box-shadow: 0 0 10px #779eef88}
+}
 @media(prefers-reduced-motion:reduce) {.photo-tools-new {animation: none}}
 .photo-tools-page {max-width: 1060px; margin-inline: auto}
 .photo-tools-heading {
@@ -618,7 +625,7 @@ html[data-theme] :is(.mode-tabs,.home-category-filters,.project-filters) button.
 .photo-tools-heading h1 {font-size: clamp(27px,4vw,43px); margin: 4px 10px 8px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px}
 .photo-tool-grid {
   display: grid;
-  grid-template-columns: repeat(4,minmax(0,1fr));
+  grid-template-columns: repeat(3,minmax(0,1fr));
   gap: 14px;
 }
 .photo-tool-card {
@@ -652,6 +659,8 @@ html[data-theme] :is(.mode-tabs,.home-category-filters,.project-filters) button.
 #back-to-photo-tools {display:none}
 #page-create[data-mode="photo-tool"] #back-to-photo-tools {display:inline-flex; margin-bottom:12px}
 #page-create[data-mode="photo-tool"] :is(.create-intro .eyebrow,.create-intro .studio-caption,#mode-tabs,.settings-title,.field-row,.generation-settings > .muted) {display:none}
+#page-create[data-mode="photo-tool"] :is(.prompt-actions,#expand-prompt,#mode-help) {display:none}
+#page-create[data-mode="photo-tool"] .prompt-panel textarea {min-height: 96px}
 #page-create[data-mode="photo-tool"] .create-layout {grid-template-columns:minmax(0,1fr);max-width:640px;margin-inline:auto}
 #page-create[data-mode="photo-tool"] .generation-settings {position:static}
 .image-model-control {display: grid; gap: 9px; font-size: 14px}

@@ -38,7 +38,7 @@
     delete document.body.dataset.authenticated;
     if(state.user)savedStore.removeItem('motion-web-purchase:'+state.user.id);clearTimeout(toastTimer);$('toast').textContent='';$('toast').classList.add('hidden');
     $('settings-name').textContent='';$('settings-email').textContent='';
-    state.mode='photo';state.photoToolRateId=null;state.filter='all';state.templateReferenceRequired=false;for(const select of ['model','quality','ratio','duration'])$(select).replaceChildren();$('sound').checked=false;$('credit-count').textContent='?';
+    state.mode='photo';state.photoToolRateId=null;state.photoToolPrompt='';state.filter='all';state.templateReferenceRequired=false;for(const select of ['model','quality','ratio','duration'])$(select).replaceChildren();$('sound').checked=false;$('credit-count').textContent='?';
     templateCardCache.clear();$('templates').replaceChildren();$('home-templates').replaceChildren();
     state.rates=[];$('page-photo-tools').replaceChildren();
     state.epoch++;state.createRun++;for(const request of state.requests)request.abort();state.requests.clear();
@@ -134,6 +134,13 @@
     {effect:'portrait',title:'Restore Portrait',description:'Repair and clarify old portraits.'},
     {effect:'background',title:'Remove Background',description:'Separate your subject from its background.'},
     {effect:'filter',title:'AI Filters',description:'Apply a film-inspired look to your photo.'},
+    {effect:'object-remove',title:'Remove Object',description:'Erase a distraction from your photo.'},
+    {effect:'background-change',title:'Change Background',description:'Give your photo a new setting.'},
+  ];
+  const photoBackgrounds=[
+    ['Softly lit photo studio with a neutral backdrop','Studio'],
+    ['Tropical beach at sunset with warm light','Beach'],
+    ['Modern city street with soft evening lights','City'],
   ];
   async function loadCatalog(){
     const data=await api('/api/v1/capabilities');
@@ -152,7 +159,7 @@
     const example=(item,labeled)=>{
       const figure=text('div','','photo-tool-example');
       const photo=document.createElement('img');
-      photo.src=host.dataset[item.effect];
+      photo.src=host.getAttribute('data-'+item.effect);
       photo.alt=`${item.title} before and after example`;
       photo.width=600;photo.height=600;
       figure.append(photo);
@@ -174,6 +181,13 @@
       const detail=text('div','','panel photo-tool-detail');
       detail.append(text('p',tool.description),example(tool,true),text('p','Example','muted'));
       const variants=document.createElement('select');
+      const backgrounds=document.createElement('select');
+      if(tool.effect==='background-change'&&rates.length){
+        const label=text('label','Choose a background');
+        options(backgrounds,photoBackgrounds,'');
+        label.append(backgrounds);
+        detail.append(label);
+      }
       if(rates.length>1){
         const label=text('label',tool.effect==='upscale'?'Upscale amount':'Choose a filter');
         options(variants,rates.map(rate=>[rate.id,rate.title]),rates[0].id);
@@ -184,6 +198,7 @@
         const rate=rates.find(item=>item.id===variants.value)||rates[0];
         if(!rate)return;
         state.photoToolRateId=rate.id;
+        state.photoToolPrompt=backgrounds.value;
         setMode('photo-tool');
         $('photos').click();
       },'primary');
@@ -297,7 +312,10 @@
     const cover=$('create-cover'),source=cover.dataset[state.mode==='photo-tool'?'image':state.mode];
     if(cover.getAttribute('src')!==source)cover.src=source;
     const rate=selectedRate();state.rate=rate;
-    document.querySelector('#page-create .prompt-panel').classList.toggle('hidden',!!rate?.config.photo_tool);
+    const removesObject=rate?.config.photo_tool==='object-remove';
+    document.querySelector('#page-create .prompt-panel').classList.toggle('hidden',!!rate?.config.photo_tool&&!removesObject);
+    $('prompt-heading').textContent=removesObject?'What should we remove?':'Describe your idea';
+    $('prompt').placeholder=removesObject?'For example, the orange traffic cone':'Describe the scene, movement, style and light…';
     options($('ratio'),(rate?.config.aspect_ratios||[]).map(value=>[value,value]),$('ratio').value||'9:16');
     options($('duration'),(rate?.config.durations||[]).map(seconds=>[seconds,state.mode==='long'?`${seconds/60} min`:`${seconds}s`]),$('duration').value);
     $('duration-label').classList.toggle('hidden',isImageMode());
@@ -344,7 +362,7 @@
     document.body.dataset.creationMode=state.mode;
     if(!$('prompt-editor').open){
       const line=parseFloat(getComputedStyle(input).lineHeight)||24;
-      const minimum=line*(state.mode==='long'?8:6)+28;
+      const minimum=line*(state.mode==='long'?8:state.mode==='photo-tool'?3:6)+28;
       const maximum=Math.max(minimum,innerHeight/3);
       input.style.height='auto';input.style.height=Math.min(maximum,Math.max(minimum,input.scrollHeight))+'px';
     }
@@ -402,6 +420,8 @@
     try{
       if(!rate)throw Error('Choose an available model.');if(!$('prompt').value.trim()&&!rate.config.photo_tool)throw Error('Describe your creation first.');
       if(rate.config.photo_tool&&!state.photos.length)throw Error('Add a photo for this Photo Tool.');
+      if(rate.config.photo_tool==='object-remove'&&!$('prompt').value.trim())throw Error('Describe the object to remove.');
+      if(rate.config.photo_tool==='background-change'&&!state.photoToolPrompt)throw Error('Choose a background.');
       if((state.mode==='photo'||state.templateReferenceRequired)&&!state.photos.length)throw Error('Add a starting photo.');
       if(state.mode==='story'&&!state.video)throw Error('Add a reference video.');
       if(state.mode==='long'&&state.photos.length>2)throw Error('Long Story uses up to two photos.');
@@ -409,7 +429,9 @@
       if(state.mode==='story'&&references.length>(rate.config.max_reference_images||0))throw Error('This model supports fewer reference photos.');
       const main=state.video&&['story','long'].includes(state.mode)?state.video:!['long','story','text'].includes(state.mode)?state.photos[0]:null;
       const input=main===state.video&&main?'video':main?'image':'text';
-      const payload={service:rate.id,prompt:$('prompt').value.trim()||(rate.config.photo_tool?'Apply the selected photo tool.':''),input_kind:input,aspect_ratio:$('ratio').value,reference_image_count:references.length};
+      const prompt=rate.config.photo_tool==='background-change'?state.photoToolPrompt:
+        $('prompt').value.trim()||(rate.config.photo_tool?'Apply the selected photo tool.':'');
+      const payload={service:rate.id,prompt,input_kind:input,aspect_ratio:$('ratio').value,reference_image_count:references.length};
       if(!isImageMode()){payload.duration=Number($('duration').value);payload.generated_audio=rate.config.generated_audio===true;}
       if(rate.config.duration_from_source){
         const video=document.createElement('video'),url=URL.createObjectURL(main);try{video.src=url;await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(Error('Could not read video duration.'));});payload.duration=Math.ceil(video.duration);if(!Number.isFinite(payload.duration))throw Error('Could not read video duration.');}finally{URL.revokeObjectURL(url);video.removeAttribute('src');video.load();}

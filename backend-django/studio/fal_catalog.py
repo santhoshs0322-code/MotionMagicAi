@@ -31,6 +31,8 @@ PHOTO_TOOLS = {
     "photo-filter-vintage": dict(title="Vintage Filter", endpoint="fal-ai/image-apps-v2/photography-effects", effect="filter", filter="vintage_film"),
     "photo-filter-sepia": dict(title="Sepia Filter", endpoint="fal-ai/image-apps-v2/photography-effects", effect="filter", filter="sepia_tone"),
     "photo-filter-golden-hour": dict(title="Golden Hour Filter", endpoint="fal-ai/image-apps-v2/photography-effects", effect="filter", filter="golden_hour"),
+    "photo-object-remove": dict(title="Remove Object", endpoint="fal-ai/image-editing/object-removal", effect="object-remove"),
+    "photo-background-change": dict(title="Change Background", endpoint="fal-ai/image-editing/background-change", effect="background-change"),
 }
 PROVIDER_MODELS = {"fal:" + name for name in MODELS | PHOTO_TOOLS}
 LAUNCH_MODELS = PROVIDER_MODELS - {"fal:nano-banana"}
@@ -86,6 +88,11 @@ def request(payload, source_url=None, reference_urls=None):
             body.update(fidelity=0.5, upscale_factor=2, face_upscale=True)
         elif tool["effect"] == "filter":
             body.update(effect_type=tool["filter"], aspect_ratio="1:1")
+        elif tool["effect"] in ("object-remove", "background-change"):
+            prompt = payload["prompt"].strip()
+            if not prompt:
+                raise ValueError("Describe the object or choose a background.")
+            body.update(prompt=prompt, safety_tolerance="1")
         return tool["endpoint"], body
     model = MODELS[name]
     config = payload["config"]

@@ -421,7 +421,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
 
     fun prepareCloudGeneration() = prepareCloudGeneration(null)
 
-    fun preparePhotoTool(rateId: String) {
+    fun preparePhotoTool(rateId: String, editPrompt: String = "") {
         if(screen != Screen.PHOTO_TOOLS || work.value != null) return
         val rate = cloudRates.firstOrNull {
             it.id == rateId && it.kind == "image" && it.modelId.startsWith("photo-") && it.ratios.isNotEmpty()
@@ -430,8 +430,14 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
             failure = "This photo tool is currently unavailable."
             return
         }
+        val prompt = editPrompt.trim()
+        val needsPrompt = rate.modelId in setOf("photo-object-remove", "photo-background-change")
+        if(needsPrompt && prompt.length !in 1..CreationValidation.MAX_PROMPT_LENGTH) {
+            failure = "Describe what to remove or choose a background."
+            return
+        }
         prepareCloudGeneration(CreationDraft(imageModelId = rate.modelId, imageQuality = rate.size,
-            aspect = rate.ratios.first(), prompt = "Apply the selected photo tool."))
+            aspect = rate.ratios.first(), prompt = if(needsPrompt) prompt else "Apply the selected photo tool."))
     }
 
     private fun prepareCloudGeneration(photoEdit: CreationDraft?) {
