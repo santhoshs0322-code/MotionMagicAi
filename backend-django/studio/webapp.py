@@ -35,7 +35,7 @@ FILES = FILES | frozenset(("showcase-video.mp4", "creation-preview.css", "creati
 FILES = FILES | frozenset(("mini-packs.css", "mini-packs.js", "language.css", "language.js", "locales.json", "responsive.css"))
 
 FILES = FILES | frozenset(("square-packs.css",))
-FILES = FILES | frozenset(("photo-tools-banner.webp", "photo-tools-hero.webp", "photo-example-upscale.webp",
+FILES = FILES | frozenset(("photo-tools-banner.webp", "photo-tools-hero.webp", "photo-tools-welcome.webp", "photo-example-upscale.webp",
     "photo-example-portrait.webp", "photo-example-background.webp", "photo-example-filter.webp",
     "photo-example-object-remove.webp", "photo-example-background-change.webp"))
 

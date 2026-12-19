@@ -421,6 +421,13 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
 
     fun prepareCloudGeneration() = prepareCloudGeneration(null)
 
+    fun shouldShowPhotoToolsWelcome(): Boolean =
+        activeAccountId?.let { !store.photoToolsWelcomeSeen(it) } == true
+
+    fun dismissPhotoToolsWelcome() {
+        activeAccountId?.let(store::markPhotoToolsWelcomeSeen)
+    }
+
     fun preparePhotoTool(rateId: String, editPrompt: String = "") {
         if(screen != Screen.PHOTO_TOOLS || work.value != null) return
         val rate = cloudRates.firstOrNull {

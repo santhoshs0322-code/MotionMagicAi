@@ -633,6 +633,46 @@ html[data-theme] :is(.mode-tabs,.home-category-filters,.project-filters) button.
 .photo-tools-showcase-art {z-index: -2; object-fit: cover; object-position: right center}
 .photo-tools-showcase::after {content: ""; z-index: -1; background: linear-gradient(90deg,#0c1026ef,#0c1026a8 44%,#0c102610)}
 .photo-tools-showcase .quiet {color: #efe0ff}
+#photo-tools-welcome {
+  width: min(470px, calc(100% - 28px));
+  max-height: calc(100dvh - 28px);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb,var(--accent) 70%,#39cbf1);
+  border-radius: 26px;
+  background: var(--studio-glass);
+  color: var(--text);
+  box-shadow: var(--studio-rim),0 0 35px #8750d749;
+}
+#photo-tools-welcome .dialog-body {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: clamp(12px,4vw,22px);
+  text-align: center;
+}
+.photo-tools-welcome-top {
+  display: grid;
+  grid-template-columns: 44px minmax(0,1fr) 44px;
+  align-items: center;
+  width: 100%;
+}
+.photo-tools-welcome-top .quiet {grid-column: 3; min-width: 44px; padding: 6px; font-size: 22px}
+.photo-tools-welcome-kicker {
+  grid-column: 2;
+  justify-self: center;
+  padding: 4px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--selected);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+#photo-tools-welcome img {display: block; width: 100%; height: auto; border-radius: 16px; object-fit: contain}
+#photo-tools-welcome h2,#photo-tools-welcome p {margin: 0}
+#photo-tools-welcome p {color: var(--muted)}
 .photo-tool-grid {
   display: grid;
   grid-template-columns: repeat(3,minmax(0,1fr));

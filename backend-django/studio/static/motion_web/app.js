@@ -137,6 +137,25 @@
     {effect:'object-remove',title:'Remove Object',description:'Erase a distraction from your photo.'},
     {effect:'background-change',title:'Change Background',description:'Give your photo a new setting.'},
   ];
+  const photoToolsWelcome=$('photo-tools-welcome');
+  const seenPhotoToolsWelcome=new Set();
+  function photoToolsWelcomeKey(){
+    return state.user?'motion-photo-tools-welcome:'+state.user.id:null;
+  }
+  function showPhotoToolsWelcome(){
+    const key=photoToolsWelcomeKey();
+    if(!key||photoToolsWelcome.open||seenPhotoToolsWelcome.has(key))return;
+    try{if(localStorage.getItem(key)==='seen')return;}catch(_){}
+    photoToolsWelcome.showModal();
+  }
+  function rememberPhotoToolsWelcome(){
+    const key=photoToolsWelcomeKey();
+    if(!key)return;
+    seenPhotoToolsWelcome.add(key);
+    try{localStorage.setItem(key,'seen');}catch(_){}
+  }
+  photoToolsWelcome.querySelector('form').addEventListener('submit',rememberPhotoToolsWelcome);
+  photoToolsWelcome.addEventListener('cancel',rememberPhotoToolsWelcome);
   const photoBackgrounds=[
     ['Softly lit photo studio with a neutral backdrop','Studio'],
     ['Tropical beach at sunset with warm light','Beach'],
@@ -215,7 +234,7 @@
       detail.append(choose);
       host.replaceChildren(heading,detail);
     }
-    if(!host.classList.contains('hidden')){
+    if(!host.classList.contains('hidden')&&!photoToolsWelcome.open){
       window.scrollTo({top:0,behavior:'instant'});
       const title=heading.querySelector('h1');title.tabIndex=-1;title.focus({preventScroll:true});
     }
@@ -227,7 +246,10 @@
     for(const name of ['home','create','templates','projects','credits','settings','photo-tools'])$('page-'+name).classList.toggle('hidden',name!==page);
     for(const node of document.querySelectorAll('[data-page]'))node.classList.toggle('active',node.dataset.page===page);
     $('page-title').textContent={home:'Your creative studio',create:labels[state.mode]||'Photo Tools',templates:'Your next inspiration.',projects:'Made by you.',credits:'Fuel your creativity.',settings:'Settings','photo-tools':'Photo Tools'}[page];
-    if(page==='photo-tools')renderPhotoTools();
+    if(page==='photo-tools'){
+      renderPhotoTools();
+      if(changed)showPhotoToolsWelcome();
+    }
     if(page==='projects')refreshProjects(false).catch(error=>$('projects-error').textContent=error.message);
     if(page==='credits')loadPacks().catch(error=>$('payment-error').textContent=error.message);
     if(page==='create')renderModels();

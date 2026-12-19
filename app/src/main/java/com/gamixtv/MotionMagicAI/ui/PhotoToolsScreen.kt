@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -31,7 +32,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.gamixtv.MotionMagicAI.MotionViewModel
 import kotlin.math.PI
 import kotlin.math.sin
@@ -119,6 +123,7 @@ private fun PhotoToolsShowcase(back: () -> Unit) {
 
 @Composable
 internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
+    var welcome by rememberSaveable(vm.activeAccountId) { mutableStateOf(vm.shouldShowPhotoToolsWelcome()) }
     var selection by rememberSaveable { mutableStateOf<String?>(null) }
     var variant by rememberSaveable { mutableStateOf<String?>(null) }
     var editPrompt by rememberSaveable { mutableStateOf("") }
@@ -128,6 +133,10 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
     val work by vm.work.collectAsState()
     BackHandler(enabled = tool != null && work == null, onBack = back)
     val colors = StudioColors
+    if(welcome) PhotoToolsWelcomeDialog {
+        vm.dismissPhotoToolsWelcome()
+        welcome = false
+    }
     Column(Modifier.fillMaxSize().background(Ink)) {
         if(tool != null) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
@@ -202,6 +211,41 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                         enabled = photo != null && selected != null && work == null &&
                             (tool != PhotoTool.OBJECT_REMOVE || prompt.isNotBlank()), icon = Icons.Rounded.Image)
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoToolsWelcomeDialog(dismiss: () -> Unit) {
+    val colors = StudioColors
+    val shape = RoundedCornerShape(26.dp)
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.padding(horizontal = 20.dp, vertical = 16.dp).widthIn(max = 440.dp).fillMaxWidth(),
+            shape = shape, color = colors.surface, border = studioOutline(selected = true)) {
+            Column(Modifier.background(studioPanelBrush()).verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Surface(Modifier.align(Alignment.Center).padding(horizontal = 48.dp),
+                        color = colors.selected, shape = CircleShape, border = studioOutline(selected = true)) {
+                        Text(tr("NEW ARRIVAL") + " ✦", Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium, color = colors.text,
+                            fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                    }
+                    IconButton(onClick = dismiss, modifier = Modifier.align(Alignment.CenterEnd)) {
+                        Icon(Icons.Rounded.Close, tr("Close"))
+                    }
+                }
+                StudioArtwork("photo-tools-welcome.webp", Modifier.fillMaxWidth().aspectRatio(782f / 498f)
+                    .clip(RoundedCornerShape(16.dp)), ContentScale.Fit,
+                    description = tr("Before and after rooftop photo"))
+                Text(tr("Meet Photo Tools"), style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(tr("Sharpen, restore, and transform your photos."), color = colors.muted,
+                    style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                GradientButton(tr("Explore Photo Tools"), dismiss, icon = Icons.Rounded.Image)
+                TextButton(onClick = dismiss, modifier = Modifier.fillMaxWidth()) { Text(tr("Not now")) }
             }
         }
     }

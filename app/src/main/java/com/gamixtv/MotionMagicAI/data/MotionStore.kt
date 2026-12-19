@@ -83,6 +83,13 @@ class MotionStore(context: Context) {
         commit(preferences.edit().putString(SETTINGS, json.toString()))
     }
 
+    fun photoToolsWelcomeSeen(accountId: String): Boolean =
+        preferences.getBoolean("photo_tools_welcome_${accountHash(accountId)}", false)
+
+    fun markPhotoToolsWelcomeSeen(accountId: String) {
+        preferences.edit().putBoolean("photo_tools_welcome_${accountHash(accountId)}", true).apply()
+    }
+
     @Synchronized
     fun draft(key: String = "video", accountId: String? = null): CreationDraft {
         val fallback = CreationDraft(aspect = settings().defaultAspect)
