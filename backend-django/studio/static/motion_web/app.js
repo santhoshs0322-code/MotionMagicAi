@@ -145,8 +145,10 @@
     const host=$('page-photo-tools');
     host.dataset.selected=tool?.effect||'';
     const heading=text('header','','photo-tools-heading');
+    const headingTitle=text('h1',tool?.title||'Photo Tools');
+    if(!tool)headingTitle.append(text('span','NEW','photo-tools-new'));
     heading.append(button(tool?'← Photo Tools':'← Home',()=>tool?renderPhotoTools():showPage('home'),'quiet'),
-      text('h1',tool?.title||'Photo Tools'));
+      headingTitle);
     const example=(item,labeled)=>{
       const figure=text('div','','photo-tool-example');
       const photo=document.createElement('img');

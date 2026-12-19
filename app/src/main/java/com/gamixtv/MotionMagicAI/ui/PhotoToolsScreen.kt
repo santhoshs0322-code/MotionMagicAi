@@ -1,10 +1,15 @@
 package com.gamixtv.MotionMagicAI.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.repeatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -44,13 +50,34 @@ internal fun PhotoToolsBanner(open: () -> Unit) {
             Row(Modifier.fillMaxWidth().heightIn(min = 92.dp).padding(16.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).padding(end = 24.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(tr("Photo Tools"), style = MaterialTheme.typography.titleLarge, color = Color.White)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(tr("Photo Tools"), Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.titleLarge, color = Color.White)
+                        NewPhotoToolsBadge()
+                    }
                     Text(tr("Enhance and transform your photos"), style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFE9DCFF))
                 }
                 Icon(Icons.Rounded.ChevronRight, null, tint = Color.White)
             }
         }
+    }
+}
+
+@Composable
+private fun NewPhotoToolsBadge() {
+    val pulse = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        pulse.animateTo(1.10f, repeatable(4, tween(500), RepeatMode.Reverse))
+        pulse.snapTo(1f)
+    }
+    Surface(
+        modifier = Modifier.graphicsLayer { scaleX = pulse.value; scaleY = pulse.value },
+        color = Color(0xFF6737AC),
+        shape = CircleShape,
+    ) {
+        Text(tr("NEW"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -67,7 +94,12 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = back, enabled = work == null) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
-            Text(tr(tool?.title ?: "Photo Tools"), style = MaterialTheme.typography.titleLarge)
+            Text(tr(tool?.title ?: "Photo Tools"), Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.titleLarge)
+            if(tool == null) {
+                Spacer(Modifier.width(9.dp))
+                NewPhotoToolsBadge()
+            }
         }
         key(selection) {
             Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
