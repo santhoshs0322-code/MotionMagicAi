@@ -261,6 +261,60 @@
     const sizes=[...new Set(visibleRates().filter(r=>modelId(r)===$('model').value).map(r=>r.config.resolution||r.config.image_size||'Default'))];
     options($('quality'),sizes.map(value=>[value,value]),$('quality').value);renderSettings();
   }
+  function renderImageModelPicker(){
+    const rows=visibleRates();
+    const preferredSize=$('quality').value;
+    const current=$('model').value;
+    const modelIds=[...new Set(rows.map(modelId))];
+    const models=modelIds.map(id=>{
+      const variants=rows.filter(rate=>modelId(rate)===id);
+      return variants.find(rate=>rate.config.image_size===preferredSize)||variants[0];
+    });
+    const host=$('image-model-options');
+    host.replaceChildren();
+    const appendRow=(title,rate)=>{
+      const price=rate?.credit_prices?.[1];
+      const selected=!!rate&&modelId(rate)===current;
+      const row=button('',()=>{
+        if(!rate)return;
+        if(rate.config.photo_tool)state.templateReferenceRequired=false;
+        $('model').value=modelId(rate);
+        renderQualities();
+        $('image-model-dialog').close();
+      },'priced-model-row');
+      row.disabled=!rate;
+      row.dataset.tier=price==null?'neutral':price<=15?'jade':price<=40?'blue':'bronze';
+      row.setAttribute('aria-pressed',String(selected));
+      const icon=text('span',selected?'✓':'','priced-model-icon');
+      icon.setAttribute('aria-hidden','true');
+      if(!selected){
+        const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+        const use=document.createElementNS('http://www.w3.org/2000/svg','use');
+        svg.setAttribute('class','ui-icon');
+        use.setAttribute('href','#icon-image');
+        svg.append(use);icon.append(svg);
+      }
+      const copy=text('span','','priced-model-copy');
+      copy.append(text('strong',title));
+      if(rate&&!rate.config.photo_tool&&rate.config.image_size)copy.append(text('small',rate.config.image_size));
+      const badge=price==null?(rate?'Estimate unavailable':'Unavailable'):`${new Intl.NumberFormat().format(price)} credits`;
+      row.append(icon,copy,text('span',badge,'priced-model-credit'));
+      host.append(row);
+    };
+    for(const rate of models.filter(rate=>!rate.config.photo_tool)){
+      appendRow(rate.title.replace(/\s*[·|].*$/,''),rate);
+    }
+    host.append(text('h3','Photo Tools','priced-model-group'));
+    for(const tool of photoTools){
+      const variants=models.filter(rate=>rate.config.photo_tool===tool.effect);
+      if(!variants.length)appendRow(tool.title,null);
+      else for(const rate of variants)appendRow(variants.length===1?tool.title:rate.title,rate);
+    }
+  }
+  $('open-image-model').onclick=()=>{
+    renderImageModelPicker();
+    $('image-model-dialog').showModal();
+  };
   function renderSettings(){
     $('page-create').dataset.mode=state.mode;
     $('create-title').textContent=labels[state.mode];
@@ -286,7 +340,21 @@
     $('create').disabled=!rate||state.busy||state.videoChecking;estimate();
     for(const node of document.querySelectorAll('[data-mode]'))node.classList.toggle('active',node.dataset.mode===state.mode);
   }
-  function estimate(){const rate=selectedRate();state.rate=rate;const units=state.mode==='image'?1:Number($('duration').value);const price=rate?.credit_prices?.[units];$('estimate').textContent=price==null?'Unavailable':`${price} credits`;$('create-price').textContent=price==null?'':`${price} credits`;}
+  function estimate(){
+    const rate=selectedRate();state.rate=rate;
+    const image=state.mode==='image';
+    const units=image?1:Number($('duration').value);
+    const price=rate?.credit_prices?.[units];
+    $('estimate').textContent=price==null?'Unavailable':`${price} credits`;
+    $('create-price').textContent=price==null?'':`${price} credits`;
+    $('native-model-control').classList.toggle('hidden',image);
+    $('image-model-control').classList.toggle('hidden',!image);
+    if(image){
+      const selected=$('model').selectedOptions[0];
+      const title=selected&&!selected.disabled?selected.textContent:'Choose AI model';
+      $('selected-image-model').textContent=price==null?title:`${title} · ${new Intl.NumberFormat().format(price)} credits`;
+    }
+  }
   function setMode(mode){if(state.busy){toast('Finish or cancel your upload first.');return;}state.mode=mode;state.templateReferenceRequired=false;clearMedia();$('prompt').value='';$('create-error').textContent='';renderModels();showPage('create');promptCount();}
   function clearMedia(){state.videoChoice++;state.videoChecking=false;for(const url of state.urls)URL.revokeObjectURL(url);state.urls=[];state.photos=[];state.video=null;$('photos').value='';$('video').value='';$('media-previews').replaceChildren();if(!state.busy)renderSettings();}
   function previews(){for(const url of state.urls)URL.revokeObjectURL(url);state.urls=[];$('media-previews').replaceChildren();
