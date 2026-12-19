@@ -112,7 +112,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
         SnackbarHost(snackbar, Modifier.padding(bottom = if(creating) 128.dp else 0.dp))
     },
         topBar = {
-            if(vm.screen !in listOf(Screen.HOME, Screen.TEMPLATES, Screen.PLANS, Screen.IMAGE, Screen.STORY, Screen.TEXT, Screen.REELS, Screen.CREATE_IMAGE, Screen.CREATION_SETTINGS)) CenterAlignedTopAppBar(
+            if(vm.screen !in listOf(Screen.HOME, Screen.TEMPLATES, Screen.PLANS, Screen.IMAGE, Screen.STORY, Screen.TEXT, Screen.REELS, Screen.CREATE_IMAGE, Screen.CREATION_SETTINGS, Screen.PHOTO_TOOLS)) CenterAlignedTopAppBar(
                 title = {
                     if(vm.screen == Screen.HOME) Text(buildAnnotatedString {
                         append("MotionMagic ")
@@ -165,6 +165,9 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
             screenState.SaveableStateProvider(vm.screen.name) {
             when(vm.screen) {
                 Screen.HOME -> HomeScreen(vm)
+                Screen.PHOTO_TOOLS -> PhotoToolsScreen(vm) {
+                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
                 Screen.LONG_STORY -> LongStoryScreen(vm,
                     pickVideo = { videoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                     pickPhoto = { index -> vm.activeAccountId?.let { account ->

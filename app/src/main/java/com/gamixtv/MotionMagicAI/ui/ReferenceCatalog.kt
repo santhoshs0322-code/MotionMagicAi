@@ -33,7 +33,6 @@ import com.gamixtv.MotionMagicAI.Screen
 import com.gamixtv.MotionMagicAI.data.ThemeMode
 import com.gamixtv.MotionMagicAI.data.HomeBanner
 import com.gamixtv.MotionMagicAI.cloud.CloudJob
-import com.gamixtv.MotionMagicAI.cloud.CloudRate
 import androidx.compose.ui.platform.LocalContext
 
 private data class CatalogTool(val title: String, val subtitle: String, val icon: ImageVector, val destination: Screen, val artwork: Artwork)
@@ -59,12 +58,7 @@ fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean) {
         templatePage, vm::toggleTheme, { destination -> if(destination == Screen.TEMPLATES) vm.tab(destination) else vm.go(destination) }, { preview = it },
         banners = vm.homeBanners, bannersActive = preview == null,
         activeJobs = vm.cloudJobs.filter { it.isGenerating && it.kind in setOf("image", "video") },
-        openProjects = { vm.go(Screen.PROJECTS) }, photoRates = vm.cloudRates,
-        openPhotoTool = { rate ->
-            vm.updateImageDraft(vm.imageDraft.copy(imageModelId = rate.modelId, imageQuality = rate.size,
-                aspect = rate.ratios.first(), templateId = null, requiresReference = false))
-            vm.go(Screen.CREATE_IMAGE)
-        })
+        openProjects = { vm.go(Screen.PROJECTS) })
     preview?.let { item -> TemplatePreviewSheet(item, item.mode, { preview = null }) {
         vm.useTemplate(item.art, item.name, item.promptFor(item.mode), item.mode, item.aspect, item.duration,
             item.modelId, item.resolution, item.generatedAudio, item.remoteId, item.requiresReference)
@@ -76,8 +70,7 @@ fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean) {
 internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: List<Template>, templatePage: Boolean,
     toggleTheme: () -> Unit, navigate: (Screen) -> Unit, preview: (Template) -> Unit,
     banners: List<HomeBanner>? = null, bannersActive: Boolean = true,
-    activeJobs: List<CloudJob> = emptyList(), openProjects: () -> Unit = {},
-    photoRates: List<CloudRate> = emptyList(), openPhotoTool: (CloudRate) -> Unit = {}) {
+    activeJobs: List<CloudJob> = emptyList(), openProjects: () -> Unit = {}) {
     var homeCategory by rememberSaveable { mutableStateOf("All") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -93,10 +86,8 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
             trailingIcon = { IconButton(onClick = { query = ""; searching = false }) { Icon(Icons.Rounded.Close, "Close search") } },
             shape = PanelShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         LazyColumn(Modifier.weight(1f).testTag("home-catalog"), state = listState, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            if(entries.isEmpty()) item {
-                Text("Templates are currently unavailable. Try again shortly.", color = Muted, modifier = Modifier.padding(16.dp))
-            }
             if(!templatePage && query.isBlank()) {
+                item(key = "home-photo-tools") { PhotoToolsBanner { navigate(Screen.PHOTO_TOOLS) } }
                 item(key = "home-hero") { StudioHomeHero(bannersActive && !searching) { navigate(Screen.IMAGE) } }
 
                 item {
@@ -113,9 +104,6 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
                         Modifier.padding(horizontal = 16.dp))
                 }
                 item(key = "home-long-story") { LongStoryHomeCard(Modifier.padding(horizontal = 16.dp)) { navigate(Screen.LONG_STORY) } }
-                if(photoRates.any { it.kind == "image" && it.modelId.startsWith("photo-") && it.ratios.isNotEmpty() }) {
-                    item(key = "home-photo-tools") { PhotoToolsCards(photoRates, openPhotoTool) }
-                }
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         RoundCatalogTool("Voice", Icons.Rounded.Mic) { navigate(Screen.VOICE) }
@@ -149,6 +137,9 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
                     }
                 }
             }
+            if(entries.isEmpty()) item {
+                Text("Templates are currently unavailable. Try again shortly.", color = Muted, modifier = Modifier.padding(16.dp))
+            }
             val selectedCategory = homeCategory.takeIf { value -> value == "All" || entries.any { it.category == value } } ?: "All"
             val groups = if(query.isNotBlank()) listOf("Search results" to entries.filter { it.name.contains(query, true) || it.category.contains(query, true) })
                 else if(templatePage) entries.groupBy { it.category }.toList()
@@ -176,45 +167,6 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
             }
         }
     }
-}
-
-@Composable
-private fun PhotoToolsCards(rates: List<CloudRate>, open: (CloudRate) -> Unit) {
-    val groups = listOf(
-        Triple("photo-upscale-", "Upscale", "brand-v3-photo.webp"),
-        Triple("photo-portrait-", "Restore Portrait", "brand-v3-image.webp"),
-        Triple("photo-background-", "Remove Background", "brand-v3-story.webp"),
-        Triple("photo-filter-", "AI Filters", "brand-v3-text.webp"),
-    )
-    var options by remember { mutableStateOf<List<CloudRate>>(emptyList()) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(tr("Photo Tools"), style = MaterialTheme.typography.titleLarge)
-        groups.forEach { (prefix, title, artwork) ->
-            val available = rates.filter { it.kind == "image" && it.modelId.startsWith(prefix) && it.ratios.isNotEmpty() }
-            if(available.isNotEmpty()) Surface(onClick = {
-                if(available.size == 1) open(available.first()) else options = available
-            }, shape = PanelShape, border = studioOutline(), color = Panel) {
-                Row(Modifier.fillMaxWidth().background(studioPanelBrush()).padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    StudioArtwork(artwork, Modifier.size(width = 72.dp, height = 52.dp).clip(RoundedCornerShape(10.dp)), ContentScale.Crop)
-                    Text(tr(title), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Rounded.ChevronRight, null, tint = StudioColors.primary)
-                }
-            }
-        }
-    }
-    if(options.isNotEmpty()) AlertDialog(
-        onDismissRequest = { options = emptyList() },
-        title = { Text(tr("Choose a photo tool")) },
-        text = {
-            Column {
-                options.forEach { rate ->
-                    TextButton(onClick = { options = emptyList(); open(rate) }) { Text(rate.title) }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { options = emptyList() }) { Text(tr("Cancel")) } },
-    )
 }
 
 @Composable

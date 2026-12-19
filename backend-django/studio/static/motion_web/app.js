@@ -39,7 +39,7 @@
     $('settings-name').textContent='';$('settings-email').textContent='';
     state.mode='photo';state.filter='all';state.templateReferenceRequired=false;for(const select of ['model','quality','ratio','duration'])$(select).replaceChildren();$('sound').checked=false;$('credit-count').textContent='?';
     templateCardCache.clear();$('templates').replaceChildren();$('home-templates').replaceChildren();
-    state.rates=[];renderPhotoTools();
+    state.rates=[];$('page-photo-tools').replaceChildren();
     state.epoch++;state.createRun++;for(const request of state.requests)request.abort();state.requests.clear();
     uploadRequest?.abort();uploadRequest=null;clearTimeout(pollTimer);stopHomeBanners(true);
     for(const url of state.urls)URL.revokeObjectURL(url);state.urls=[];
@@ -128,38 +128,83 @@
     if(payment){history.replaceState(null,'','/app/');showPage('credits');await checkOrder(payment);}
   }
   async function refreshWallet(){const data=await api('/api/v1/wallet');$('credit-count').textContent=new Intl.NumberFormat().format(data.available_credits);state.available=data.available_credits;state.balance=data.balance_credits??data.available_credits;}
-  async function loadCatalog(){const data=await api('/api/v1/capabilities');state.rates=data.cloud||[];renderModels();renderPhotoTools();}
-  function renderPhotoTools(){
-    const host=$('home-photo-tools');
-    const groups=[['upscale','Upscale'],['portrait','Restore Portrait'],['background','Remove Background'],['filter','AI Filters']];
-    const cards=text('div','','photo-tool-grid');
-    for(const [effect,title] of groups){
-      const rates=state.rates.filter(rate=>rate.kind==='image'&&rate.config.photo_tool===effect);
-      if(!rates.length)continue;
-      const card=text('article','','photo-tool-card');
-      card.append(text('h3',title));
-      for(const rate of rates){
-        card.append(button(rates.length===1?'Open tool':rate.title,()=>{
-          if(state.busy){toast('Finish or cancel your upload first.');return;}
-          setMode('image');
-          $('model').value=modelId(rate);
-          renderQualities();
-          $('quality').value=rate.config.image_size;
-          renderSettings();
-        },'secondary'));
+  const photoTools=[
+    {effect:'upscale',title:'Upscale',description:'Increase resolution and bring out detail.'},
+    {effect:'portrait',title:'Restore Portrait',description:'Repair and clarify old portraits.'},
+    {effect:'background',title:'Remove Background',description:'Separate your subject from its background.'},
+    {effect:'filter',title:'AI Filters',description:'Apply a film-inspired look to your photo.'},
+  ];
+  async function loadCatalog(){
+    const data=await api('/api/v1/capabilities');
+    state.rates=data.cloud||[];
+    renderModels();
+    if(state.page==='photo-tools')renderPhotoTools(photoTools.find(tool=>tool.effect===$('page-photo-tools').dataset.selected));
+  }
+  function renderPhotoTools(tool){
+    const host=$('page-photo-tools');
+    host.dataset.selected=tool?.effect||'';
+    const heading=text('header','','photo-tools-heading');
+    heading.append(button(tool?'← Photo Tools':'← Home',()=>tool?renderPhotoTools():showPage('home'),'quiet'),
+      text('h1',tool?.title||'Photo Tools'));
+    const example=(item,labeled)=>{
+      const figure=text('div','','photo-tool-example');
+      const photo=document.createElement('img');
+      photo.src=host.dataset[item.effect];
+      photo.alt=`${item.title} before and after example`;
+      photo.width=600;photo.height=595;
+      figure.append(photo);
+      if(labeled)figure.append(text('span','Before','before'),text('span','After','after'));
+      return figure;
+    };
+    if(!tool){
+      const cards=text('div','','photo-tool-grid');
+      for(const item of photoTools){
+        const card=button('',()=>renderPhotoTools(item),'photo-tool-card');
+        const copy=text('span','','photo-tool-summary');
+        copy.append(text('strong',item.title),text('small',item.description));
+        card.append(example(item,false),copy);
+        cards.append(card);
       }
-      cards.append(card);
+      host.replaceChildren(heading,cards);
+    }else{
+      const rates=state.rates.filter(rate=>rate.kind==='image'&&rate.config.photo_tool===tool.effect);
+      const detail=text('div','','panel photo-tool-detail');
+      detail.append(text('p',tool.description),example(tool,true),text('p','Example','muted'));
+      const variants=document.createElement('select');
+      if(rates.length>1){
+        const label=text('label','Tool option');
+        options(variants,rates.map(rate=>[rate.id,rate.title]),rates[0].id);
+        label.append(variants);detail.append(label);
+      }
+      const choose=button('Choose your photo',()=>{
+        if(state.busy){toast('Finish or cancel your upload first.');return;}
+        const rate=rates.find(item=>item.id===variants.value)||rates[0];
+        if(!rate)return;
+        setMode('image');
+        $('model').value=modelId(rate);
+        renderQualities();
+        $('quality').value=rate.config.image_size;
+        renderSettings();
+        $('photos').click();
+      },'primary');
+      choose.disabled=!rates.length;
+      if(choose.disabled)detail.append(text('p','This tool is currently unavailable.','muted'));
+      detail.append(choose);
+      host.replaceChildren(heading,detail);
     }
-    host.classList.toggle('hidden',!cards.childElementCount);
-    host.replaceChildren(text('h2','Photo Tools'),cards);
+    if(!host.classList.contains('hidden')){
+      window.scrollTo({top:0,behavior:'instant'});
+      const title=heading.querySelector('h1');title.tabIndex=-1;title.focus({preventScroll:true});
+    }
   }
   async function loadTemplates(){const data=await api('/api/v1/templates');state.templates=data.templates||[];templateCardCache.clear();state.banners=(data.banners||[]).filter(b=>b.image_url&&!b.bundled_image);renderTemplates();renderHomeBanners();}
   function showPage(page){
     const changed=state.page!==page;
     state.page=page;
-    for(const name of ['home','create','templates','projects','credits','settings'])$('page-'+name).classList.toggle('hidden',name!==page);
+    for(const name of ['home','create','templates','projects','credits','settings','photo-tools'])$('page-'+name).classList.toggle('hidden',name!==page);
     for(const node of document.querySelectorAll('[data-page]'))node.classList.toggle('active',node.dataset.page===page);
-    $('page-title').textContent={home:'Your creative studio',create:labels[state.mode],templates:'Your next inspiration.',projects:'Made by you.',credits:'Fuel your creativity.',settings:'Settings'}[page];
+    $('page-title').textContent={home:'Your creative studio',create:labels[state.mode],templates:'Your next inspiration.',projects:'Made by you.',credits:'Fuel your creativity.',settings:'Settings','photo-tools':'Photo Tools'}[page];
+    if(page==='photo-tools')renderPhotoTools();
     if(page==='projects')refreshProjects(false).catch(error=>$('projects-error').textContent=error.message);
     if(page==='credits')loadPacks().catch(error=>$('payment-error').textContent=error.message);
     if(page==='create')renderModels();
@@ -199,6 +244,7 @@
     const cover=$('create-cover'),source=cover.dataset[state.mode];
     if(cover.getAttribute('src')!==source)cover.src=source;
     const rate=selectedRate();state.rate=rate;
+    document.querySelector('#page-create .prompt-panel').classList.toggle('hidden',!!rate?.config.photo_tool);
     options($('ratio'),(rate?.config.aspect_ratios||[]).map(value=>[value,value]),$('ratio').value||'9:16');
     options($('duration'),(rate?.config.durations||[]).map(seconds=>[seconds,state.mode==='long'?`${seconds/60} min`:`${seconds}s`]),$('duration').value);
     $('duration-label').classList.toggle('hidden',state.mode==='image');

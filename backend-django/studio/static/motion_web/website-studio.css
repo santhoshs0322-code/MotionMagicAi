@@ -570,22 +570,70 @@ html[data-theme] :is(.mode-tabs,.home-category-filters,.project-filters) button.
   box-shadow: var(--studio-rim);
 }
 #page-create .prompt-panel textarea {min-height: 15rem}
-.home-photo-tools {margin: 0 0 26px}
-.home-photo-tools h2 {margin-bottom: 12px}
+.photo-tools-banner {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 104px;
+  padding: 16px 22px;
+  margin-bottom: 18px;
+  overflow: hidden;
+  border: 1px solid #9e70d2;
+  border-radius: 20px;
+  background: #11132c;
+  color: white;
+  text-align: left;
+}
+.photo-tools-banner img, .photo-tools-banner::after {position: absolute; inset: 0; width: 100%; height: 100%}
+.photo-tools-banner img {object-fit: cover; object-position: right center; z-index: -2}
+.photo-tools-banner::after {content: ""; background: linear-gradient(90deg,#11132c 12%,#11132cc4 45%,#11132c30); z-index: -1}
+.photo-tools-banner strong {font-size: 21px; display: block}
+.photo-tools-banner small {color: #e9dcff; display: block}
+.photo-tools-page {max-width: 1060px; margin-inline: auto}
+.photo-tools-heading {
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--studio-glass);
+}
+.photo-tools-heading h1 {font-size: clamp(27px,4vw,43px); margin: 4px 10px 8px}
 .photo-tool-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr));
+  grid-template-columns: repeat(2,minmax(0,1fr));
   gap: 12px;
 }
 .photo-tool-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
   min-width: 0;
-  padding: 14px;
+  padding: 10px;
+  text-align: left;
   border: 1px solid var(--line);
   border-radius: 16px;
 }
-.photo-tool-card h3 {margin: 0 0 8px}
-.photo-tool-card button {margin: 4px 4px 0 0; min-height: 44px; padding: 8px 12px}
-@media(max-width:600px) {
-  .photo-tool-grid {grid-template-columns: repeat(2,minmax(0,1fr))}
-  .photo-tool-card button {width: 100%; overflow-wrap: anywhere}
+.photo-tool-card:hover {border-color: var(--accent)}
+.photo-tool-summary {min-width: 0}
+.photo-tool-summary strong,.photo-tool-summary small {display: block; overflow-wrap: anywhere}
+.photo-tool-example {position: relative; overflow: hidden; border-radius: 12px; background: var(--field)}
+.photo-tool-example img {display: block; width: 100%; height: auto}
+.photo-tool-card .photo-tool-example {width: 38%; flex-shrink: 0; max-width: 142px}
+.photo-tool-detail {max-width: 620px; margin-inline: auto}
+.photo-tool-detail .photo-tool-example {max-width: 460px; margin-inline: auto}
+.photo-tool-detail .photo-tool-example span {
+  position: absolute; top: 10px; padding: 4px 9px; border-radius: 12px;
+  color: white; background: #11132cde; font-size: 12px; font-weight: 700;
+}
+.photo-tool-example .before {left: 10px}
+.photo-tool-example .after {right: 10px}
+.photo-tool-detail .primary {width: 100%; margin-top: 10px}
+.photo-tool-detail label {display: flex; flex-direction: column; gap: 6px}
+@media(max-width:720px) {
+  .photo-tool-grid {grid-template-columns: minmax(0,1fr)}
+  .photo-tools-banner {min-height: 92px; padding: 12px 14px}
 }

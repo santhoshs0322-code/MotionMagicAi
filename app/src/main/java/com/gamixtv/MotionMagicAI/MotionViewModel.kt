@@ -49,7 +49,8 @@ enum class Screen(val title: String) {
     HOME("MotionMagic AI"), IMAGE("Image to Video"), STORY("Continue Story"), LONG_STORY("Long Story"), TEXT("Text to Video"), CREATE_IMAGE("Create Image"),
     REELS("AI Reels Maker"), VOICE("AI Voice Generator"), TEMPLATES("Templates"),
     PROJECTS("My Projects"), RESULT("Video Result"),
-    PROFILE("My Account"), SETTINGS("Settings"), CREATION_SETTINGS("Video Settings"), PLANS("Add credits")
+    PROFILE("My Account"), SETTINGS("Settings"), CREATION_SETTINGS("Video Settings"), PLANS("Add credits"),
+    PHOTO_TOOLS("Photo Tools")
 }
 
 data class GenerationStartedNotice(val accountId: String, val image: Boolean)
