@@ -1,0 +1,10 @@
+{% extends 'owner/base.html' %}{% block content %}
+<h1>User feedback</h1>
+<p class="muted">Submitted from the signed-in web studio or Android app. The owner account is excluded.</p>
+<div class="toolbar"><a class="button" href="{% url 'owner-activity' %}">Back to activity</a></div>
+<div class="table-wrap"><table>
+<thead><tr><th>Submitted</th><th>Platform</th><th>User</th><th>Topic</th><th>Rating</th><th>Feedback</th></tr></thead>
+<tbody>{% for item in page %}<tr><td>{{ item.created_at|date:'Y-m-d H:i:s' }}</td><td>{{ item.get_platform_display }}</td><td>{{ item.account.email }}<br><small><code>{{ item.account_id }}</code></small></td><td>{{ item.get_topic_display }}</td><td>{{ item.rating|default:'-' }}{% if item.rating %}/5{% endif %}</td><td class="break">{{ item.message }}</td></tr>{% empty %}<tr><td colspan="6">No feedback received yet.</td></tr>{% endfor %}</tbody>
+</table></div>
+<p class="pagination">Page {{ page.number }} of {{ page.paginator.num_pages }}. {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">Previous</a>{% endif %} {% if page.has_next %}<a href="?page={{ page.next_page_number }}">Next</a>{% endif %}</p>
+{% endblock %}

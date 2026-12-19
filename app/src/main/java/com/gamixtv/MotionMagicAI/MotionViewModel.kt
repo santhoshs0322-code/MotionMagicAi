@@ -348,6 +348,20 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun submitFeedback(topic: String, rating: Int?, messageText: String) {
+        val account = activeAccountId ?: run { message("Sign in to send feedback."); return }
+        viewModelScope.launch {
+            try {
+                val session = cloud.session()
+                require(session.user.id == account && activeAccountId == account) { "Your account changed. Sign in again." }
+                cloud.request("POST", "/feedback", session, JSONObject()
+                    .put("topic", topic).put("rating", rating ?: JSONObject.NULL).put("message", messageText))
+                if(activeAccountId == account) message("Thanks for helping us improve MotionMagic AI.")
+            } catch(e: CancellationException) { throw e
+            } catch(e: Exception) { if(activeAccountId == account) message(e.message ?: "Could not send feedback. Try again.") }
+        }
+    }
+
     private val verifyingPlayPurchases = mutableSetOf<Triple<String, String, String>>()
 
     private fun verifyPlayPurchase(productId: String, token: String) {

@@ -63,6 +63,23 @@ class WebFeedback(models.Model):
         ]
 
 
+class UserFeedback(models.Model):
+    PLATFORM_CHOICES = [("web", "Web"), ("android", "Android")]
+    TOPIC_CHOICES = [("bug", "Bug"), ("idea", "Feature idea"), ("experience", "Experience"), ("other", "Other")]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    account = models.ForeignKey("Account", on_delete=models.PROTECT)
+    platform = models.CharField(max_length=8, choices=PLATFORM_CHOICES)
+    topic = models.CharField(max_length=16, choices=TOPIC_CHOICES)
+    rating = models.PositiveSmallIntegerField(null=True, blank=True)
+    message = models.CharField(max_length=2000)
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["-created_at", "platform"], name="uf_created_platform_idx"),
+                   models.Index(fields=["account", "-created_at"], name="uf_account_created_idx")]
+        constraints = [models.CheckConstraint(condition=Q(rating__isnull=True) | Q(rating__gte=1, rating__lte=5), name="user_feedback_rating_1_5")]
+
+
 class WebVisitorInterest(models.Model):
     visitor_hash = models.CharField(max_length=64, unique=True)
     outcome = models.CharField(max_length=12)

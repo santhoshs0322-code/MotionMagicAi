@@ -1,12 +1,12 @@
 {% extends 'owner/base.html' %}{% block content %}
-<h1>Web + Android activity · Last 5 days</h1>
-<p class="muted">Home, pricing, mini packs and checkout flow from the website and Android app. Events show the authenticated account ID and email. Redis expires each event after five days.</p>
+<h1>Activity by user · Last 5 days</h1>
+<p class="muted">One Redis activity record per account or anonymous browser. Actions are grouped inside that record and expire after five days. Your account is excluded. Feedback is collected separately on the Feedback page.</p>
 {% if not available %}<p class="notice">Redis activity is temporarily unavailable. The rest of the owner panel still works.</p>{% else %}
 <div class="cards">
   {% for card in cards %}
   <a class="card" href="?step={{ card.key }}&amp;platform={{ platform }}" style="color:inherit;text-decoration:none">
-    <span>{{ card.label }} · unique users</span><strong>{{ card.count }}</strong>
-    <small>{{ card.visits }} actions · Web {{ card.web_users }} users / {{ card.web_visits }} actions · Android {{ card.android_users }} users / {{ card.android_visits }} actions</small>
+    <span>{{ card.label }} · users</span><strong>{{ card.count }}</strong>
+    <small>Web {{ card.web_users }} · Android {{ card.android_users }}</small>
   </a>
   {% endfor %}
 </div>
@@ -14,14 +14,23 @@
   <a class="button" href="{% url 'owner-activity' %}?platform=all">All platforms</a>
   <a class="button" href="{% url 'owner-activity' %}?platform=web">Web</a>
   <a class="button" href="{% url 'owner-activity' %}?platform=android">Android</a>
-  <span class="muted">Showing: {{ title }} · {{ platform|title }} · newest first</span>
+  <a class="button" href="{% url 'owner-feedback' %}">User feedback</a>
+  <span class="muted">{{ title }} · {{ platform|title }} · newest users first</span>
 </div>
 <div class="table-wrap"><table>
-  <thead><tr><th>Time</th><th>Platform</th><th>Action</th><th>User ID</th><th>Email</th><th>Page</th><th>Pack</th><th>Flow</th></tr></thead>
+  <thead><tr><th>Last activity</th><th>Platform</th><th>User ID</th><th>Email / browser</th><th>Actions in this user record</th></tr></thead>
   <tbody>
-    {% for event in events %}
-    <tr><td>{{ event.created_at|date:'Y-m-d H:i:s' }}</td><td>{{ event.platform }}</td><td>{{ event.action }}</td><td><code>{{ event.user_id }}</code></td><td>{{ event.email }}</td><td>{{ event.page|default:'-' }}</td><td>{{ event.pack|default:'-' }}</td><td><code>{{ event.flow }}</code></td></tr>
-    {% empty %}<tr><td colspan="8">No matching actions in the last five days.</td></tr>{% endfor %}
+    {% for user in users %}
+    <tr>
+      <td>{{ user.last_seen|date:'Y-m-d H:i:s' }}</td>
+      <td>{{ user.platforms|join:', ' }}</td>
+      <td><code>{{ user.user_id }}</code></td>
+      <td>{{ user.email }}</td>
+      <td><details><summary>{{ user.event_count }} actions · view history</summary>
+        <ul>{% for event in user.events %}<li><strong>{{ event.time|date:'Y-m-d H:i:s' }}</strong> · {{ event.platform }} · {{ event.action }} · {{ event.page|default:'-' }}{% if event.pack %} · {{ event.pack }}{% endif %}</li>{% endfor %}</ul>
+      </details></td>
+    </tr>
+    {% empty %}<tr><td colspan="5">No matching users in the last five days.</td></tr>{% endfor %}
   </tbody>
 </table></div>
 <p class="pagination">Page {{ page.number }} of {{ page.paginator.num_pages }}.

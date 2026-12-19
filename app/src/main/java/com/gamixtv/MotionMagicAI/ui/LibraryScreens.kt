@@ -127,6 +127,10 @@ fun ProfileScreen(vm: MotionViewModel) {
 fun SettingsScreen(vm: MotionViewModel, isOwnerAccount: Boolean = false, onOpenAdminPanel: () -> Unit = {}, onNotifications: (Boolean) -> Unit) {
     var ratioDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
+    var feedbackDialog by remember { mutableStateOf(false) }
+    var feedbackTopic by remember { mutableStateOf("experience") }
+    var feedbackRating by remember { mutableIntStateOf(0) }
+    var feedbackMessage by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(tr("Preferences"), color = Muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Surface(color = Panel, shape = PanelShape, border = BorderStroke(1.dp, StudioColors.border)) {
@@ -152,6 +156,9 @@ fun SettingsScreen(vm: MotionViewModel, isOwnerAccount: Boolean = false, onOpenA
         Surface(color = Panel, shape = PanelShape, border = BorderStroke(1.dp, StudioColors.border)) {
             Column {
                 SettingRow(Icons.Rounded.SupportAgent, "Help & Support", onClick = { showHelp(vm) })
+                SettingRow(Icons.Rounded.MailOutline, "Send feedback", onClick = {
+                    feedbackTopic = "experience"; feedbackRating = 0; feedbackMessage = ""; feedbackDialog = true
+                })
                 RateUsRow(vm)
                 SettingRow(Icons.Rounded.PrivacyTip, "Privacy", onClick = { vm.notice("Your media and cloud generation", "Local projects are saved on your device. For AI creation, your chosen photo is uploaded to private cloud storage while preparing a quote. After you confirm generation, your prompt and reference photo are sent through the server to fal.ai and the selected model provider. Generated media is saved in cloud storage and downloaded to your device.\n\nGoogle sign-in shares your account ID, name, email and picture with the login server. Session tokens are encrypted with Android Keystore. Signing out clears the saved session but does not delete server records.\n\nDeleting a local project removes its local copy; cloud outputs, uploaded references and gallery copies remain. Sharing sends media to the app you choose. Device Voice uses the selected Android speech engine, whose processing depends on its installed voices and settings.") })
                 SettingRow(Icons.Rounded.Description, "About this build", onClick = { vm.notice("MotionMagic AI", "Version ${BuildConfig.VERSION_NAME}\n\nChoose an enabled AI model to create images or videos. Review the server price before confirming. Device Voice does not use AI generation credits. Use media you have permission to upload and publish.") })
@@ -161,6 +168,31 @@ fun SettingsScreen(vm: MotionViewModel, isOwnerAccount: Boolean = false, onOpenA
             }
         }
     }
+    if(feedbackDialog) AlertDialog(
+        onDismissRequest = { feedbackDialog = false },
+        title = { Text("Share feedback") },
+        text = {
+            Column(Modifier.heightIn(max = 430.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Your feedback is linked to your account.", color = Muted, fontSize = 12.sp)
+                Text("Topic", fontWeight = FontWeight.SemiBold)
+                listOf("experience" to "Experience", "bug" to "Problem", "idea" to "Feature idea", "other" to "Other").forEach { (value, label) ->
+                    FilterChip(selected = feedbackTopic == value, onClick = { feedbackTopic = value }, label = { Text(label) })
+                }
+                Text("Rating (optional)", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(selected = feedbackRating == 0, onClick = { feedbackRating = 0 }, label = { Text("Skip") })
+                    (1..5).forEach { value -> FilterChip(selected = feedbackRating == value, onClick = { feedbackRating = value }, label = { Text("$value") }) }
+                }
+                OutlinedTextField(value = feedbackMessage, onValueChange = { if(it.length <= 2000) feedbackMessage = it },
+                    modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6,
+                    label = { Text("What should we keep or improve?") })
+            }
+        },
+        confirmButton = { TextButton(enabled = feedbackMessage.trim().length >= 8, onClick = {
+            vm.submitFeedback(feedbackTopic, feedbackRating.takeIf { it > 0 }, feedbackMessage.trim()); feedbackDialog = false
+        }) { Text("Send", color = StudioColors.primary) } },
+        dismissButton = { TextButton(onClick = { feedbackDialog = false }) { Text("Cancel") } },
+        shape = RoundedCornerShape(24.dp), containerColor = Panel)
     if(languageDialog) LanguageDialog { languageDialog = false }
     if(ratioDialog) AlertDialog(onDismissRequest = { ratioDialog = false }, title = { Text(tr("Default aspect ratio")) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

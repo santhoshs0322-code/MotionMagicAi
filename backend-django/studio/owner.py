@@ -25,6 +25,7 @@ from . import finance, fal_billing
 from .registration_metrics import registration_summary
 from .models import Account, CashEntry, Job, Ledger, OwnerAudit, OwnerCreditGrant, Purchase, Rate, Wallet, WebPayment, WebVisitorDay
 from .models import WebUserProfile, WebUserDay, WebGeneration, WebFeedback, WebVisitorInterest
+from .models import UserFeedback
 from .models import AccountLifecycleEvent
 from . import account_lifecycle
 
@@ -210,8 +211,19 @@ def activity(request):
         data = web_activity.dashboard(request.GET.get("step", ""), request.GET.get("page", 1), platform=request.GET.get("platform", "all"))
         data["available"] = True
     except Exception:
-        data = {"cards": [], "events": [], "page": None, "step": "", "title": "Activity temporarily unavailable", "available": False}
+        data = {"cards": [], "users": [], "page": None, "step": "", "title": "Activity temporarily unavailable", "available": False}
     return render(request, "owner/activity.html", data)
+
+
+@owner_only
+def feedback(request):
+    from .web_activity import EXCLUDED_EMAILS
+    ignored = Q()
+    for email in EXCLUDED_EMAILS:
+        ignored |= Q(account__email__iexact=email)
+    responses = UserFeedback.objects.select_related("account").exclude(ignored).order_by("-created_at", "-id")
+    page = Paginator(responses, 50).get_page(request.GET.get("page"))
+    return render(request, "owner/feedback.html", {"page": page})
 
 
 @owner_only

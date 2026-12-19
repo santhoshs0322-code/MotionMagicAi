@@ -16,7 +16,7 @@ from rest_framework.pagination import CursorPagination
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from . import authentication, services, storage, billing, account_lifecycle
-from .models import Account, Wallet, Ledger, Revocation, RefreshSession, Job, Asset, Product, Purchase, Subscription
+from .models import Account, Wallet, Ledger, Revocation, RefreshSession, Job, Asset, Product, Purchase, Subscription, UserFeedback
 from .errors import Problem
 from .job_pagination import job_page
 from .web_auth import BrowserAuthentication
@@ -355,6 +355,27 @@ class ActivityEvent(Private):
             raise Problem("Invalid credit pack reference.", 400)
         web_activity.record(action=action, page=page, pack_id=pack_id, account=request.user, platform="android")
         return ok()
+
+class FeedbackEvent(Private):
+    """Accept signed-in Android and web feedback under the authenticated account."""
+    def post(self, request):
+        authentication.rate_limit("user-feedback:" + str(request.user.pk), 5, seconds=3600)
+        data = body(request, ("topic", "rating", "message"))
+        topic, rating, message = data.get("topic"), data.get("rating"), data.get("message")
+        if topic not in {"bug", "idea", "experience", "other"}:
+            raise Problem("Choose a feedback topic.")
+        if rating is not None and (isinstance(rating, bool) or not isinstance(rating, int) or not 1 <= rating <= 5):
+            raise Problem("Rating must be between 1 and 5.")
+        if not isinstance(message, str) or not 8 <= len(message.strip()) <= 2000:
+            raise Problem("Feedback must contain 8 to 2,000 characters.")
+        from .web_activity import EXCLUDED_EMAILS, record
+        if request.user.email.casefold() in EXCLUDED_EMAILS:
+            return ok(ignored=True)
+        platform = "web" if isinstance(request.auth, dict) and "web_session" in request.auth else "android"
+        saved = UserFeedback.objects.create(account=request.user, platform=platform, topic=topic,
+            rating=rating, message=message.strip())
+        record(action="feedback_submitted", page="feedback", account=request.user, platform=platform)
+        return ok(feedback_id=str(saved.pk))
 
 def purchase_public(purchase):
     return {"id": str(purchase.pk), "sku": purchase.product_id, "credit_paise": purchase.credit_paise, "state": purchase.state, "consumed": purchase.consumed, "created_at": purchase.created_at}

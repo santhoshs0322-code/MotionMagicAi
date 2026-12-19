@@ -1,11 +1,11 @@
-"""Five-day web funnel events stored in Redis keys with native expirations."""
+"""Five-day activity, stored once per user with an event list on that record."""
 import hashlib
 import hmac
 import json
 import logging
 import math
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timezone as dt_timezone
 from types import SimpleNamespace
 
 from django.conf import settings
@@ -13,21 +13,19 @@ from django.utils import timezone
 from django_redis import get_redis_connection
 
 from . import authentication
-from .models import WebSession
+from .models import Account, WebSession
 
 logger = logging.getLogger(__name__)
 COOKIE = "motion_activity"
 TTL_DAYS = 5
 TTL_SECONDS = TTL_DAYS * 24 * 60 * 60
+MAX_EVENTS_PER_USER = 500
 ALLOWED_CLIENT_ACTIONS = {"mini_pack_open", "mini_pack_select", "pricing_pack_select"}
 ACTION_LABELS = {
-    "home_view": "Home page visit",
-    "pricing_view": "Pricing page visit",
-    "mini_pack_open": "Mini pack opened",
-    "mini_pack_select": "Mini pack selected",
-    "pricing_pack_select": "Pricing pack selected",
-    "checkout_attempt": "Payment attempted",
-    "payment_succeeded": "Payment succeeded",
+    "home_view": "Home page visit", "pricing_view": "Pricing page visit",
+    "mini_pack_open": "Mini pack opened", "mini_pack_select": "Mini pack selected",
+    "pricing_pack_select": "Pricing pack selected", "checkout_attempt": "Payment attempted",
+    "payment_succeeded": "Payment succeeded", "feedback_submitted": "Feedback submitted",
 }
 GROUPS = {
     "home": ("Home page visits", ("home_view",)),
@@ -35,11 +33,87 @@ GROUPS = {
     "mini": ("Mini pack activity", ("mini_pack_open", "mini_pack_select")),
     "checkout": ("Payment attempts", ("pricing_pack_select", "checkout_attempt")),
     "paid": ("Successful payments", ("payment_succeeded",)),
+    "feedback": ("Feedback submitted", ("feedback_submitted",)),
 }
-ALL_ACTIONS = tuple(ACTION_LABELS)
-# Keep the existing web Redis keys so current five-day history remains visible;
-# Android gets parallel indexes in the same namespace.
-PREFIX = "motion:web-activity:v1"
+LEGACY_PREFIX = "motion:web-activity:v1"
+PREFIX = "motion:user-activity:v1"
+EXCLUDED_EMAILS = {"santhoshsam724@gmail.com", "balaji.tk@wipro.com"}
+
+# Atomically prune the record's event list, append one action, and update only
+# per-user sorted-set indexes. No Redis key is created per activity event.
+_APPEND_EVENT = r"""
+local raw = redis.call('GET', KEYS[1])
+local row = {}
+if raw then row = cjson.decode(raw) end
+local now = tonumber(ARGV[2])
+local cutoff = now - tonumber(ARGV[3])
+local incoming = cjson.decode(ARGV[1])
+local events = row.events or {}
+local retained = {}
+local duplicate = false
+for i = 1, #events do
+  local event = events[i]
+  if tonumber(event.ts or 0) >= cutoff then
+    if event.id == incoming.id then duplicate = true end
+    table.insert(retained, event)
+  end
+end
+if not duplicate then table.insert(retained, incoming) end
+while #retained > tonumber(ARGV[4]) do table.remove(retained, 1) end
+row.identity = ARGV[5]
+row.account_id = ARGV[6]
+row.email = ARGV[7]
+row.visitor_hash = ARGV[8]
+row.events = retained
+row.last_seen = math.max(tonumber(row.last_seen or 0), now)
+redis.call('SET', KEYS[1], cjson.encode(row), 'EX', tonumber(ARGV[3]))
+
+local groups = {home=false, pricing=false, mini=false, checkout=false, paid=false, feedback=false}
+local platforms = {web=false, android=false}
+local actionGroup = {
+  home_view='home', pricing_view='pricing', mini_pack_open='mini', mini_pack_select='mini',
+  pricing_pack_select='checkout', checkout_attempt='checkout', payment_succeeded='paid',
+  feedback_submitted='feedback'
+}
+local latest = {}
+for i = 1, #retained do
+  local event = retained[i]
+  local p = event.platform
+  if p == 'web' or p == 'android' then
+    platforms[p] = true
+    local g = actionGroup[event.action]
+    if g then groups[g] = true; latest[g] = math.max(latest[g] or 0, tonumber(event.ts or 0)) end
+  end
+end
+local identity = ARGV[5]
+for i = 2, 4 do
+  local p = (i == 3 and 'web') or (i == 4 and 'android') or nil
+  local enabled = p and platforms[p]
+  if enabled then redis.call('ZADD', KEYS[i], row.last_seen, identity) else redis.call('ZREM', KEYS[i], identity) end
+  redis.call('EXPIRE', KEYS[i], tonumber(ARGV[3]))
+end
+local keyIndex = 5
+for _, g in ipairs({'home','pricing','mini','checkout','paid','feedback'}) do
+  local any = groups[g]
+  if any then redis.call('ZADD', KEYS[keyIndex], latest[g], identity) else redis.call('ZREM', KEYS[keyIndex], identity) end
+  redis.call('EXPIRE', KEYS[keyIndex], tonumber(ARGV[3]))
+  keyIndex = keyIndex + 1
+  for _, p in ipairs({'web','android'}) do
+    local found = false
+    if any then
+      for j = 1, #retained do
+        local event = retained[j]
+        local eg = actionGroup[event.action]
+        if eg == g and event.platform == p then found = true; break end
+      end
+    end
+    if found then redis.call('ZADD', KEYS[keyIndex], latest[g], identity) else redis.call('ZREM', KEYS[keyIndex], identity) end
+    redis.call('EXPIRE', KEYS[keyIndex], tonumber(ARGV[3]))
+    keyIndex = keyIndex + 1
+  end
+end
+return duplicate and 0 or 1
+"""
 
 
 def _redis():
@@ -69,94 +143,82 @@ def _account_from_session(request):
     return account
 
 
-def _event_key(event_id):
-    return f"{PREFIX}:event:{event_id}"
+def _identity_key(identity):
+    return f"{PREFIX}:user:{hashlib.sha256(identity.encode()).hexdigest()}"
 
 
-def _event_index(action, platform="web"):
-    return f"{PREFIX}:events:{action}" if platform == "web" else f"{PREFIX}:events:{platform}:{action}"
+def _all_index():
+    return f"{PREFIX}:users:all"
 
 
-def _people_index(group, platform="web"):
-    return f"{PREFIX}:people:{group}" if platform == "web" else f"{PREFIX}:people:{platform}:{group}"
+def _platform_index(platform):
+    return f"{PREFIX}:users:{platform}"
 
 
-def _visitor_index(visitor_hash):
-    return f"{PREFIX}:visitor:{visitor_hash}"
+def _group_index(group, platform="all"):
+    return f"{PREFIX}:users:group:{group}:{platform}"
 
 
-def _prune(client, cutoff, force=False):
-    if not force and not client.set(f"{PREFIX}:prune-lock", "1", ex=3600, nx=True):
+def _index_keys():
+    return [_all_index(), _platform_index("web"), _platform_index("android"), *(
+        key for group in GROUPS for key in (_group_index(group), _group_index(group, "web"), _group_index(group, "android"))
+    )]
+
+
+def _remove_identity(client, identity):
+    pipe = client.pipeline(transaction=True)
+    for key in _index_keys():
+        pipe.zrem(key, identity)
+    pipe.execute()
+
+
+def _append_event(client, identity, account_id, email, visitor_hash, event):
+    now = float(event.get("ts") or timezone.now().timestamp())
+    keys = [_identity_key(identity), *_index_keys()]
+    encoded = json.dumps(event, separators=(",", ":"))
+    return client.eval(_APPEND_EVENT, len(keys), *keys, encoded, now, TTL_SECONDS,
+                       MAX_EVENTS_PER_USER, identity, account_id or "", email or "", visitor_hash or "")
+
+
+def _prune(client, cutoff):
+    if not client.set(f"{PREFIX}:prune-lock", "1", ex=900, nx=True):
         return
     pipe = client.pipeline(transaction=True)
-    for platform in ("web", "android"):
-        for action in ALL_ACTIONS:
-            pipe.zremrangebyscore(_event_index(action, platform), "-inf", cutoff)
-        all_events = f"{PREFIX}:events:all" if platform == "web" else f"{PREFIX}:events:android:all"
-        pipe.zremrangebyscore(all_events, "-inf", cutoff)
-        for group in GROUPS:
-            pipe.zremrangebyscore(_people_index(group, platform), "-inf", cutoff)
+    for key in _index_keys():
+        pipe.zremrangebyscore(key, "-inf", cutoff)
     pipe.execute()
 
 
 def record(request=None, action="", page="", pack_id="", account=None, platform="web"):
-    """Store one allowlisted event; identity is derived from the signed session or guest cookie."""
+    """Append an allowlisted event to one five-day record for this account/browser."""
     if action not in ACTION_LABELS or platform not in ("web", "android"):
         return None
     request = getattr(request, "_request", request)
     if account is None and request is not None:
         account = _account_from_session(request)
+    if account is not None and account.email.casefold() in EXCLUDED_EMAILS:
+        return None
     token = request.COOKIES.get(COOKIE, "") if request is not None else ""
     if len(token) != 32 or any(ch not in "0123456789abcdef" for ch in token):
         token = uuid.uuid4().hex if request is not None and account is None else ""
         if token:
             request._motion_activity_cookie = token
-    visitor_hash = _visitor_hash(token) if token else _visitor_hash("account:" + str(account.pk))
-    now = timezone.now()
-    score = now.timestamp()
-    cutoff = score - TTL_SECONDS
-    event_id = uuid.uuid4().hex
+    visitor_hash = _visitor_hash(token) if token else (_visitor_hash("account:" + str(account.pk)) if account else "")
     identity = f"u:{account.pk}" if account is not None else f"g:{visitor_hash}"
-    group_keys = [key for key, (_, actions) in GROUPS.items() if action in actions]
-    row = {
-        "id": event_id,
-        "created_at": now.isoformat(),
-        "action": action,
-        "platform": platform,
-        "page": page[:80],
-        "pack_id": pack_id[:64],
-        "account_id": str(account.pk) if account is not None else "",
-        "email": account.email if account is not None else "",
-        "visitor_hash": visitor_hash,
-        "identity": identity,
-    }
+    now = timezone.now()
+    event = {"id": uuid.uuid4().hex, "ts": now.timestamp(), "action": action,
+             "platform": platform, "page": str(page)[:80], "pack": str(pack_id)[:64]}
     try:
         client = _redis()
-        _prune(client, cutoff)
-        pipe = client.pipeline(transaction=True)
-        pipe.set(_event_key(event_id), json.dumps(row, separators=(",", ":")), ex=TTL_SECONDS)
-        all_events = f"{PREFIX}:events:all" if platform == "web" else f"{PREFIX}:events:android:all"
-        pipe.zadd(all_events, {event_id: score})
-        event_index = _event_index(action, platform)
-        pipe.zadd(event_index, {event_id: score})
-        pipe.expire(all_events, TTL_SECONDS)
-        pipe.expire(event_index, TTL_SECONDS)
-        for group in group_keys:
-            people = _people_index(group, platform)
-            pipe.zadd(people, {identity: score})
-            pipe.expire(people, TTL_SECONDS)
-        if account is None:
-            visitor_index = _visitor_index(visitor_hash)
-            pipe.zremrangebyscore(visitor_index, "-inf", cutoff)
-            pipe.zadd(visitor_index, {event_id: score})
-            pipe.expire(visitor_index, TTL_SECONDS)
-        pipe.execute()
+        _prune(client, now.timestamp() - TTL_SECONDS)
+        _append_event(client, identity, str(account.pk) if account else "",
+                      account.email if account else "", visitor_hash, event)
     except Exception:
         if request is not None and hasattr(request, "_motion_activity_cookie"):
             delattr(request, "_motion_activity_cookie")
         logger.warning("web_activity_redis_write_failed", exc_info=True)
         return None
-    return row
+    return event
 
 
 def attach_cookie(response, request):
@@ -168,136 +230,157 @@ def attach_cookie(response, request):
 
 
 def link_guest_history(request, account):
-    """Attach this browser's recent anonymous actions to its verified Google account."""
+    """Merge this browser's anonymous events into the one authenticated user record."""
     token = request.COOKIES.get(COOKIE, "")
     if len(token) != 32 or any(ch not in "0123456789abcdef" for ch in token):
         return
-    visitor_hash = _visitor_hash(token)
+    guest_hash = _visitor_hash(token)
+    guest_identity = f"g:{guest_hash}"
     try:
         client = _redis()
-        now = timezone.now().timestamp()
-        cutoff = now - TTL_SECONDS
-        visitor_index = _visitor_index(visitor_hash)
-        event_ids = [_text(value) for value in client.zrangebyscore(visitor_index, cutoff, "+inf")]
-        newest_by_group = {}
-        for event_id in event_ids:
-            key = _event_key(event_id)
-            raw = client.get(key)
-            if not raw:
-                continue
-            row = json.loads(_text(raw))
-            if row.get("account_id"):
-                continue
-            row["account_id"] = str(account.pk)
-            row["email"] = account.email
-            ttl = client.ttl(key)
-            if ttl <= 0:
-                continue
-            platform = row.get("platform", "web")
-            score = client.zscore(_event_index(row["action"], platform), event_id)
-            if score is None:
-                continue
-            identity = f"u:{account.pk}"
-            row["identity"] = identity
-            client.set(key, json.dumps(row, separators=(",", ":")), ex=ttl)
-            for group, (_, actions) in GROUPS.items():
-                if row["action"] in actions:
-                    newest_by_group[(group, platform)] = max(score, newest_by_group.get((group, platform), 0))
-        pipe = client.pipeline(transaction=True)
-        for (group, platform), score in newest_by_group.items():
-            people = _people_index(group, platform)
-            pipe.zrem(people, f"g:{visitor_hash}")
-            pipe.zadd(people, {f"u:{account.pk}": score})
-            pipe.expire(people, TTL_SECONDS)
-        pipe.execute()
+        guest_key = _identity_key(guest_identity)
+        raw = client.get(guest_key)
+        if not raw:
+            return
+        if account.email.casefold() in EXCLUDED_EMAILS:
+            client.delete(guest_key)
+            _remove_identity(client, guest_identity)
+            return
+        row = json.loads(_text(raw))
+        identity = f"u:{account.pk}"
+        for event in row.get("events", []):
+            event["id"] = "linked-" + event.get("id", uuid.uuid4().hex)
+            _append_event(client, identity, str(account.pk), account.email, guest_hash, event)
+        client.delete(guest_key)
+        _remove_identity(client, guest_identity)
     except Exception:
         logger.warning("web_activity_redis_link_failed", exc_info=True)
 
 
-def _union_count(client, keys, cutoff, suffix):
-    if len(keys) == 1:
-        return client.zcount(keys[0], cutoff, "+inf")
-    temporary = f"{PREFIX}:query:{suffix}:{uuid.uuid4().hex}"
-    client.zunionstore(temporary, keys, aggregate="MAX")
-    count = client.zcount(temporary, cutoff, "+inf")
-    client.delete(temporary)
+def _migrate_legacy(client, cutoff):
+    """One-time merge old per-event Redis rows into per-user activity records."""
+    if client.get(f"{PREFIX}:legacy-merged"):
+        return
+    lock = f"{PREFIX}:legacy-merge-lock"
+    if not client.set(lock, "1", ex=900, nx=True):
+        return
+    try:
+        for source in ("web", "android"):
+            source_index = f"{LEGACY_PREFIX}:events:all" if source == "web" else f"{LEGACY_PREFIX}:events:android:all"
+            ids = client.zrangebyscore(source_index, cutoff, "+inf")
+            for offset in range(0, len(ids), 200):
+                batch = [_text(value) for value in ids[offset:offset + 200]]
+                payloads = client.mget([f"{LEGACY_PREFIX}:event:{event_id}" for event_id in batch])
+                for event_id, raw in zip(batch, payloads):
+                    if not raw:
+                        continue
+                    try:
+                        old = json.loads(_text(raw))
+                        email = old.get("email") or ""
+                        if email.casefold() in EXCLUDED_EMAILS:
+                            continue
+                        account_id = old.get("account_id", "")
+                        visitor_hash = old.get("visitor_hash", "")
+                        identity = f"u:{account_id}" if account_id else f"g:{visitor_hash}"
+                        score = client.zscore(source_index, event_id) or 0
+                        event = {"id": "legacy-" + event_id, "ts": float(score),
+                                 "action": old.get("action", ""), "platform": old.get("platform", source),
+                                 "page": old.get("page", ""), "pack": old.get("pack_id", "")}
+                        if event["action"] in ACTION_LABELS:
+                            _append_event(client, identity, account_id, email, visitor_hash, event)
+                    except (TypeError, ValueError, KeyError):
+                        continue
+        client.set(f"{PREFIX}:legacy-merged", "1", ex=TTL_SECONDS)
+    finally:
+        client.delete(lock)
+
+
+def _union(client, indexes, suffix):
+    if len(indexes) == 1:
+        return indexes[0], False
+    key = f"{PREFIX}:query:{suffix}:{uuid.uuid4().hex}"
+    client.zunionstore(key, indexes, aggregate="MAX")
+    client.expire(key, 60)
+    return key, True
+
+
+def _count_users(client, indexes, ignored):
+    key, temporary = _union(client, indexes, "count")
+    if ignored:
+        client.zrem(key, *ignored)
+    count = client.zcard(key)
+    if temporary:
+        client.delete(key)
     return count
 
 
 def dashboard(step="", page_number=1, page_size=100, platform="all"):
-    """Return five-day unique-user/action cards and one bounded detail page."""
+    """Build a bounded user list; each row contains that user's recent event history."""
     client = _redis()
     now = timezone.now()
     cutoff = now.timestamp() - TTL_SECONDS
-    _prune(client, cutoff, force=True)
+    _migrate_legacy(client, cutoff)
+    _prune(client, cutoff)
     platform = platform if platform in ("all", "web", "android") else "all"
+    selected = step if step in GROUPS else ""
+    ignored = [f"u:{pk}" for pk in Account.objects.filter(email__iexact="santhoshsam724@gmail.com").values_list("pk", flat=True)]
     cards = []
-    for key, (label, actions) in GROUPS.items():
-        web_people = client.zcard(_people_index(key, "web"))
-        android_people = client.zcard(_people_index(key, "android"))
-        web_visits = sum(client.zcount(_event_index(action, "web"), cutoff, "+inf") for action in actions)
-        android_visits = sum(client.zcount(_event_index(action, "android"), cutoff, "+inf") for action in actions)
-        if platform == "web":
-            people, visits = web_people, web_visits
-        elif platform == "android":
-            people, visits = android_people, android_visits
-        else:
-            people = _union_count(client, [_people_index(key, "web"), _people_index(key, "android")], cutoff, "people")
-            visits = web_visits + android_visits
-        cards.append({"key": key, "label": label, "count": people, "visits": visits,
-                      "web_users": web_people, "web_visits": web_visits,
-                      "android_users": android_people, "android_visits": android_visits})
+    for key, (label, _) in GROUPS.items():
+        web_users = _count_users(client, [_group_index(key, "web")], ignored)
+        android_users = _count_users(client, [_group_index(key, "android")], ignored)
+        indexes = [_group_index(key, source) for source in ((platform,) if platform != "all" else ("all",))]
+        users = _count_users(client, indexes, ignored)
+        cards.append({"key": key, "label": label, "count": users,
+                      "web_users": web_users, "android_users": android_users})
 
-    selected = GROUPS.get(step)
-    title = selected[0] if selected else "All tracked activity"
-    platforms = (platform,) if platform != "all" else ("web", "android")
-    indexes = [_event_index(action, source) for action in selected[1] for source in platforms] if selected else [f"{PREFIX}:events:all" if source == "web" else f"{PREFIX}:events:android:all" for source in platforms]
-    combined_key = f"{PREFIX}:query:{uuid.uuid4().hex}"
-    if len(indexes) > 1:
-        client.zunionstore(combined_key, indexes, aggregate="MAX")
-        client.expire(combined_key, 60)
+    if selected:
+        indexes = [_group_index(selected, source) for source in ((platform,) if platform != "all" else ("all",))]
     else:
-        combined_key = indexes[0]
-    total = client.zcount(combined_key, cutoff, "+inf")
+        indexes = [_platform_index(platform)] if platform != "all" else [_all_index()]
+    index, temporary = _union(client, indexes, "users")
+    if ignored:
+        client.zrem(index, *ignored)
+    total = client.zcard(index)
     try:
         page_number = max(1, int(page_number))
     except (TypeError, ValueError):
         page_number = 1
     num_pages = max(1, math.ceil(total / page_size))
     page_number = min(page_number, num_pages)
-    start = (page_number - 1) * page_size
-    ids = [_text(value) for value in client.zrevrangebyscore(
-        combined_key, "+inf", cutoff, start=start, num=page_size
-    )]
-    if len(indexes) > 1:
-        client.delete(combined_key)
+    identities = [_text(item) for item in client.zrevrange(index, (page_number - 1) * page_size, page_number * page_size - 1)]
+    if temporary:
+        client.delete(index)
+    payloads = client.mget([_identity_key(identity) for identity in identities]) if identities else []
     rows = []
-    payloads = client.mget([_event_key(event_id) for event_id in ids]) if ids else []
-    for event_id, raw in zip(ids, payloads):
+    for identity, raw in zip(identities, payloads):
         if not raw:
             continue
         try:
-            event = json.loads(_text(raw))
-            account_id = event.get("account_id", "")
-            visitor_hash = event.get("visitor_hash", "")
+            user = json.loads(_text(raw))
+            if user.get("email", "").casefold() in EXCLUDED_EMAILS:
+                continue
+            events = [e for e in user.get("events", []) if float(e.get("ts", 0)) >= cutoff
+                      and (not selected or e.get("action") in GROUPS[selected][1])
+                      and (platform == "all" or e.get("platform") == platform)]
+            events.sort(key=lambda e: float(e.get("ts", 0)), reverse=True)
+            if selected and not events:
+                continue
+            platforms = sorted({e.get("platform", "web").title() for e in events})
             rows.append({
-                "created_at": datetime.fromisoformat(event["created_at"]),
-                "platform": event.get("platform", "web").title(),
-                "action": ACTION_LABELS.get(event.get("action"), "Activity"),
-                "page": event.get("page", ""),
-                "pack": event.get("pack_id", ""),
-                "user_id": account_id or "Guest",
-                "email": event.get("email") or "—",
-                "flow": ("user:" + account_id) if account_id else ("guest:" + visitor_hash[:10]),
+                "last_seen": datetime.fromtimestamp(float(user.get("last_seen", 0)), dt_timezone.utc),
+                "platforms": platforms,
+                "events": [{"time": datetime.fromtimestamp(float(e.get("ts", 0)), dt_timezone.utc),
+                            "action": ACTION_LABELS.get(e.get("action"), "Activity"),
+                            "platform": e.get("platform", "web").title(), "page": e.get("page", ""),
+                            "pack": e.get("pack", "")} for e in events],
+                "user_id": user.get("account_id") or "Guest",
+                "email": user.get("email") or "Guest browser",
+                "event_count": len(events),
             })
-        except (KeyError, TypeError, ValueError):
+        except (TypeError, ValueError, KeyError):
             continue
-    page = SimpleNamespace(
-        number=page_number,
-        paginator=SimpleNamespace(num_pages=num_pages),
-        has_previous=page_number > 1,
-        has_next=page_number < num_pages,
-        previous_page_number=page_number - 1,
-        next_page_number=page_number + 1,
-    )
-    return {"cards": cards, "events": rows, "page": page, "step": step if selected else "", "title": title, "platform": platform}
+    page = SimpleNamespace(number=page_number, paginator=SimpleNamespace(num_pages=num_pages),
+        has_previous=page_number > 1, has_next=page_number < num_pages,
+        previous_page_number=page_number - 1, next_page_number=page_number + 1)
+    return {"cards": cards, "users": rows, "page": page, "step": selected,
+            "title": GROUPS[selected][0] if selected else "All tracked activity", "platform": platform}

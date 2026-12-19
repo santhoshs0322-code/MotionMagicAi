@@ -596,6 +596,18 @@
   function updateSettingsTheme(){$('settings-theme').textContent=document.documentElement.dataset.theme==='light'?'Use dark theme':'Use light theme';}
   function toggleTheme(){window.MotionWebTheme.set(document.documentElement.dataset.theme==='light'?'dark':'light');updateSettingsTheme();}
   $('theme').onclick=toggleTheme;$('settings-theme').onclick=toggleTheme;
+  $('open-feedback').onclick=()=>{if(!state.user)return;$('feedback-error').textContent='';$('feedback-message').value='';$('feedback-rating').value='';$('feedback-dialog').showModal();};
+  $('cancel-feedback').onclick=()=>$('feedback-dialog').close();
+  $('feedback-form').onsubmit=async event=>{
+    event.preventDefault();if(!state.user)return;
+    const button=$('submit-feedback');button.disabled=true;$('feedback-error').textContent='';
+    try{
+      const rating=$('feedback-rating').value;
+      await api('/api/v1/feedback',{method:'POST',body:JSON.stringify({topic:$('feedback-topic').value,rating:rating?Number(rating):null,message:$('feedback-message').value})});
+      $('feedback-dialog').close();toast('Thanks for helping us improve MotionMagic AI.');
+    }catch(error){$('feedback-error').textContent=error.message;}
+    finally{button.disabled=false;}
+  };
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHomeBanners();if(!document.hidden&&state.user){if(state.page==='home')renderHomeBanners();refreshWallet().catch(()=>{});pollActive();}});
   window.addEventListener('online',()=>{if(state.user)pollActive();});
   window.addEventListener('storage',event=>{if(event.key==='motion-web-account'&&state.user&&event.newValue!==state.user.id){forgetAccount();initialize();}});
