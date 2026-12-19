@@ -459,6 +459,29 @@ dialog::backdrop{background:#080b19b8}.toast{border-color:var(--line)}
 #preview-dialog #use-template,#preview-dialog #download-result{align-self:center;flex-shrink:0;min-width:min(280px,100%)}
 @media(max-width:720px){.settings-layout{grid-template-columns:1fr;gap:16px}#preview-dialog .dialog-body{padding:12px 12px max(16px,env(safe-area-inset-bottom));gap:10px}}
 
+/* Home generation status stays compact, account-scoped, and truthful about progress. */
+#home-active-generations{margin:0 0 28px;padding:20px;border:1px solid var(--line);border-radius:20px;background:linear-gradient(125deg,var(--selected),var(--panel) 68%);box-shadow:0 14px 38px #080b1920}
+#home-active-generations.hidden{display:none}
+.home-active-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:14px}
+.home-active-heading .eyebrow{display:block;margin-bottom:4px;color:var(--accent)}
+.home-active-heading h2{margin:0;font-size:21px;letter-spacing:-.5px}
+.home-active-view-all{min-height:42px;padding:9px 14px;border:1px solid var(--line);border-radius:12px;color:var(--accent);background:var(--panel);white-space:nowrap}
+.home-active-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
+.home-active-card{display:grid;grid-template-columns:74px minmax(0,1fr);gap:8px 14px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--panel);min-width:0}
+.home-active-art{display:grid;place-items:center;grid-row:1/3;width:74px;height:74px;border-radius:13px;background:linear-gradient(145deg,#8c20db,#4544dc 56%,#12a7dc);color:white;box-shadow:inset 0 0 24px #ffffff24}
+.home-active-art.is-image{background:linear-gradient(145deg,#ad28d7,#5652e4 56%,#e4679e)}
+.home-active-art-icon{font-size:27px;text-shadow:0 2px 16px #fff8}
+.home-active-copy{min-width:0}
+.home-active-kind{display:block;margin-bottom:2px;color:var(--accent);font-size:9px;font-weight:800;letter-spacing:1.1px}
+.home-active-copy h3{margin:0;font-size:14px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.home-active-status{margin:3px 0 7px;color:var(--muted);font-size:12px;line-height:1.45}
+.home-active-card progress{display:block;width:100%;height:5px;grid-column:2;accent-color:var(--accent);border:0;border-radius:99px;overflow:hidden}
+.home-active-card progress:indeterminate{background:linear-gradient(90deg,var(--line),var(--accent),var(--line));background-size:200% 100%;animation:home-progress-shimmer 1.5s ease-in-out infinite}
+.home-active-open{grid-column:1/-1;min-height:42px;border:1px solid var(--line);border-radius:11px;background:var(--field);color:var(--accent);font-weight:700}
+@keyframes home-progress-shimmer{to{background-position:-200% 0}}
+@media(max-width:600px){#home-active-generations{margin-bottom:20px;padding:14px;border-radius:17px}.home-active-heading h2{font-size:18px}.home-active-card{grid-template-columns:62px minmax(0,1fr);gap:7px 11px;padding:10px}.home-active-art{width:62px;height:62px}.home-active-copy h3{font-size:13px}.home-active-status{font-size:11px}.home-active-open{min-height:40px}}
+@media(prefers-reduced-motion:reduce){.home-active-card progress:indeterminate{animation:none}}
+
 /* Review and accepted-job dialogs share the creation studio's visual language. */
 #quote-dialog,#generation-started-dialog{width:min(490px,calc(100vw - 32px));max-height:calc(100dvh - 32px);border:1px solid var(--line);border-radius:26px;background:var(--panel);box-shadow:0 22px 80px #080b1960}
 #quote-dialog .dialog-body,#generation-started-dialog .dialog-body{padding:26px}
@@ -500,3 +523,69 @@ dialog::backdrop{background:#080b19b8}.toast{border-color:var(--line)}
 #page-projects .project-actions button,#page-projects .project-actions a{font-size:12px;line-height:18px;min-height:44px;padding:8px 9px;flex:1;text-align:center}
 @media(max-width:960px){#page-projects .project-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}}
 @media(max-width:600px){#page-projects .project-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#page-projects .project-art{height:120px}#page-projects .project-actions button,#page-projects .project-actions a{font-size:11px;padding:8px 5px}}
+
+/* Shared studio surfaces across the public and signed-in pages. */
+html[data-theme=dark] {
+  --bg: #080d20;
+  --panel: #141c36;
+  --field: #1d2542;
+  --line: #414a72;
+  --accent: #d0aeff;
+  --selected: #302553;
+  --studio-glass: linear-gradient(140deg,#222443e8,#141c36f5 52%,#162c43e8);
+  --studio-rim: inset 0 1px #e5caff20, 0 12px 32px #02071955;
+}
+html[data-theme=light] {
+  --studio-glass: linear-gradient(140deg,#fbf6ff,#fff 52%,#eef9ff);
+  --studio-rim: inset 0 1px #fff, 0 10px 28px #19132e0c;
+}
+html[data-theme] {
+  --gradient: linear-gradient(108deg,#a51fc7,#6337c8 52%,#006d99);
+}
+html[data-theme] body {
+  background: radial-gradient(ellipse at 85% 0,#6462ef1a,transparent 54rem),var(--bg);
+}
+html[data-theme] :is(.panel,.login-card,.template-card,.project-card,.photo-tool-card,
+  .mobile-account-menu,.public-pricing-hero,.checkout-phone-dialog,#quote-dialog,
+  #generation-started-dialog,#home-active-generations,.home-active-card) {
+  background: var(--studio-glass);
+  border-color: var(--line);
+  box-shadow: var(--studio-rim);
+}
+html[data-theme] :is(.studio-shell-header,.mobile-nav) {
+  background: var(--studio-glass);
+  box-shadow: inset 0 1px #b6a4fb25;
+}
+html[data-theme] .primary {
+  background: var(--gradient);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px #ffffff45, 0 6px 20px #8445db32;
+}
+html[data-theme] :is(.mode-tabs,.home-category-filters,.project-filters) button.active {
+  background: var(--selected);
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#page-home :is(.home-motion-banner,.home-studio-hero,.home-creation-card) {
+  box-shadow: var(--studio-rim);
+}
+#page-create .prompt-panel textarea {min-height: 15rem}
+.home-photo-tools {margin: 0 0 26px}
+.home-photo-tools h2 {margin-bottom: 12px}
+.photo-tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr));
+  gap: 12px;
+}
+.photo-tool-card {
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.photo-tool-card h3 {margin: 0 0 8px}
+.photo-tool-card button {margin: 4px 4px 0 0; min-height: 44px; padding: 8px 12px}
+@media(max-width:600px) {
+  .photo-tool-grid {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .photo-tool-card button {width: 100%; overflow-wrap: anywhere}
+}

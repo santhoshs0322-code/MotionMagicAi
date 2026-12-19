@@ -139,7 +139,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
             )
         },
         bottomBar = {
-            if(vm.screen in roots) NavigationBar(containerColor = Ink, tonalElevation = 0.dp) {
+            if(vm.screen in roots) NavigationBar(containerColor = Panel, tonalElevation = 0.dp) {
                 listOf(Triple(Screen.HOME, Icons.Rounded.Home, "Home"),
                     Triple(Screen.IMAGE, Icons.Rounded.Add, "Create"),
                     Triple(Screen.TEMPLATES, Icons.Rounded.CollectionsBookmark, "Templates"),
@@ -157,7 +157,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                             }
                         },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = StudioColors.primary, selectedTextColor = StudioColors.primary,
-                            indicatorColor = Color.Transparent, unselectedTextColor = Muted, unselectedIconColor = Muted))
+                            indicatorColor = StudioColors.selected, unselectedTextColor = Muted, unselectedIconColor = Muted))
                 }
             }
         }) { padding ->

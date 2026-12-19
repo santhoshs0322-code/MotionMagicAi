@@ -55,5 +55,14 @@ html[data-theme=light] #packs .featured-pack,html[data-theme=light] .public-pack
 .checkout-phone-dialog .error{font-size:12px;line-height:1.7;margin:12px 0 0}.checkout-phone-dialog .error:empty{display:none}
 .checkout-phone-actions{display:flex;flex-direction:column;gap:9px;margin-top:22px}
 .checkout-phone-actions button{width:100%;min-height:48px;white-space:normal;font-size:13px;border-radius:13px;padding:12px}
-.checkout-phone-actions .primary{background:linear-gradient(110deg,#a613cf,#6b30d8,#1461cf);color:#fff}
+.checkout-phone-actions .primary,
+#packs .pack-card .primary,
+.public-pack-grid .pack-card .pack-link {
+  background: var(--gradient);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px #ffffff38, 0 5px 16px #8445db28;
+}
+#packs .pack-card,.public-pack-grid .pack-card {
+  background: radial-gradient(ellipse at 100% 0,rgba(var(--pack-rgb),.25),transparent 66%),var(--studio-glass,var(--panel));
+}
 @media(max-width:380px){.checkout-phone-dialog{padding:20px}.checkout-phone-summary{padding:14px;flex-wrap:wrap}.checkout-phone-header h2{font-size:22px}}

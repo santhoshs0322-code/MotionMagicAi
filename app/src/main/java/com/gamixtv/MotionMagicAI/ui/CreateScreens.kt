@@ -110,7 +110,7 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
                     Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); Text("Use a saved video")
                 }
             } else if(mode != CreationMode.TEXT_TO_VIDEO) ReferencePhotoInput(vm, still, onPickPhoto) { focus.clearFocus(); gallery = true }
-            PromptEditor(draft.prompt, { update(draft.copy(prompt = it)) },
+            if(!photoTool) PromptEditor(draft.prompt, { update(draft.copy(prompt = it)) },
                 editorKey = "${vm.activeAccountId}:${vm.screen}",
                 placeholder = if(still) "Describe your image, style and light…"
                     else if(draft.modelId == "kling-o3-edit") "Replace the subject in @Video1 using @Image1. Keep the camera movement…"
@@ -121,7 +121,7 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
                     else "Create a new scene guided by @Video1. Keep the visual style consistent, with natural movement and cinematic lighting."
                 } else templates.first().promptFor(mode))) })
             Surface(onClick = { focus.clearFocus(); vm.openCreationSettings(mode) }, color = colors.surface, shape = PanelShape,
-                border = BorderStroke(1.dp, colors.border), modifier = Modifier.fillMaxWidth().testTag("settings-toggle")) {
+                border = studioOutline(), modifier = Modifier.fillMaxWidth().testTag("settings-toggle")) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.Settings, null, Modifier.size(20.dp))
@@ -201,7 +201,7 @@ private fun ReferencePhotoInput(vm: MotionViewModel, still: Boolean, pickPhoto: 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Image, null, Modifier.size(20.dp))
             Text(tr("Reference Image"), Modifier.padding(start = 8.dp), fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            Text(if(still && vm.imageDraft.requiresReference) "  (Your photo required)" else if(still) "  (Optional)" else "  (Starting Frame)", fontSize = 10.sp, color = colors.muted)
+            Text(if(still && (vm.imageDraft.requiresReference || vm.imageDraft.imageModelId.startsWith("photo-"))) "  (Your photo required)" else if(still) "  (Optional)" else "  (Starting Frame)", fontSize = 10.sp, color = colors.muted)
         }
         if(photo != null) {
             Image(photo.asImageBitmap(), "Selected reference image",
@@ -234,7 +234,7 @@ private fun ReferencePhotoInput(vm: MotionViewModel, still: Boolean, pickPhoto: 
 private fun CreationButton(still: Boolean, price: Long?, enabled: Boolean, create: () -> Unit) {
     Surface(color = Ink, modifier = Modifier.fillMaxWidth()) {
         Button(onClick = create, enabled = enabled,
-            modifier = Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 56.dp).background(if(enabled) MagicGradient else Brush.horizontalGradient(listOf(StudioColors.field, StudioColors.field)), RoundedCornerShape(16.dp)).testTag("create-button"),
+            modifier = Modifier.padding(16.dp).fillMaxWidth().heightIn(min = 56.dp).studioAction(RoundedCornerShape(16.dp), enabled).testTag("create-button"),
             shape = RoundedCornerShape(16.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 15.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
                 contentColor = Color.White, disabledContentColor = StudioColors.muted)) {
@@ -343,7 +343,9 @@ private fun ReferenceSettings(draft: CreationDraft, still: Boolean, update: (Cre
                 }
                 DropdownMenu(choosing, { choosing = false }, containerColor = colors.surface,
                     modifier = Modifier.width((LocalConfiguration.current.screenWidthDp - 32).dp).heightIn(max = 380.dp)) {
-                    val options = if(still) ImageModelCatalog.models.map { it.id to it.title } else VideoModelCatalog.forWorkflow(storyModelsOnly).map { it.id to it.title }
+                    val options = if(still) rates.filter { it.kind == "image" }.distinctBy { it.modelId }.map { rate ->
+                        rate.modelId to rate.title.replace(Regex("\\s+(720p|1080p|1K|2K)$"), "")
+                    } else VideoModelCatalog.forWorkflow(storyModelsOnly).map { it.id to it.title }
                     val enabled = options.filter { (modelId, _) -> rates.any { it.modelId == modelId && it.kind == (if(still) "image" else "video") } }
                     enabled.forEach { (modelId, name) ->
                         DropdownMenuItem(text = { Text(name, fontSize = 13.sp) }, modifier = Modifier.testTag("model-option-$name"),
@@ -419,8 +421,8 @@ private fun SettingTile(title: String, subtitle: String, icon: ImageVector, sele
     showIcon: Boolean = true, click: () -> Unit) {
     val colors = StudioColors
     Surface(onClick = click, enabled = enabled, color = if(selected) colors.selected else colors.surface, shape = RoundedCornerShape(15.dp),
-        border = BorderStroke(if(selected) 1.5.dp else 1.dp, if(selected) colors.primary else colors.border), modifier = modifier) {
-        Box {
+        border = studioOutline(selected), modifier = modifier) {
+        Box(Modifier.background(studioPanelBrush(selected))) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 7.dp, vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 if(showIcon) Icon(icon, null, Modifier.size(23.dp), tint = if(enabled) colors.text else colors.muted)
                 Text(title, fontSize = 12.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
@@ -438,8 +440,8 @@ private fun RatioSquare(ratio: String, selected: Boolean, modifier: Modifier = M
     val values = ratio.split(":").map(String::toFloat)
     val factor = values[0] / values[1]
     Surface(onClick = choose, color = if(selected) colors.selected else colors.surface, shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(if(selected) 1.5.dp else 1.dp, if(selected) colors.primary else colors.border), modifier = modifier.testTag("ratio-$ratio")) {
-        Column(Modifier.padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        border = studioOutline(selected), modifier = modifier.testTag("ratio-$ratio")) {
+        Column(Modifier.background(studioPanelBrush(selected)).padding(vertical = 10.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Box(Modifier.size(25.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(if(factor >= 1) 22.dp else (22 * factor).dp, if(factor <= 1) 22.dp else (22 / factor).dp)
                     .drawBehind { drawRoundRect(if(selected) colors.primary else colors.text, cornerRadius = CornerRadius(2.dp.toPx()), style = Stroke(1.6.dp.toPx())) })

@@ -61,11 +61,14 @@ internal fun SquareCreditPack(sku: String, amount: Long, state: CreditPacksState
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(tr("Credits never expire"), color = colors.muted, fontSize = 11.sp, lineHeight = 14.sp)
-                    Button(buy, enabled = state.ready && !state.busy && price != null && state.products.any { it.first == sku },
+                    val purchasable = state.ready && !state.busy && price != null && state.products.any { it.first == sku }
+                    Button(buy, enabled = purchasable,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("buy-$sku")
+                            .studioAction(RoundedCornerShape(12.dp), purchasable)
                             .semantics { contentDescription = buyDescription },
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF18182A))) {
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
+                            contentColor = Color.White, disabledContentColor = colors.muted)) {
                         if(opening) { CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp); Spacer(Modifier.width(8.dp)) }
                         BasicText(if(opening) tr("Opening Play\u2026") else price ?: tr(if(state.loading) "Loading price\u2026" else "Not available yet"),
                             style = MaterialTheme.typography.labelLarge.copy(color = LocalContentColor.current, fontWeight = FontWeight.Bold),

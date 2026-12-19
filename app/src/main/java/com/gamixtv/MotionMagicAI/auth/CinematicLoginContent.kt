@@ -1,6 +1,7 @@
 package com.gamixtv.MotionMagicAI.auth
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -111,8 +112,10 @@ internal fun CinematicLoginContent(state: AuthUiState, notice: String?, noticeCo
                 // Cover fractional texture-view edges so there is no separator at the fade.
                 Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp).background(colors.background))
             }
-            Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 24.dp)
-                .padding(top = 26.dp, bottom = 24.dp).testTag("login-card"),
+            val signInShape = RoundedCornerShape(24.dp)
+            Column(Modifier.widthIn(max = 440.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp)
+                .background(studioPanelBrush(), signInShape).border(studioOutline(), signInShape)
+                .padding(horizontal = 16.dp, vertical = 22.dp).testTag("login-card"),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Surface(onClick = signIn, enabled = state.configured && !state.busy,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).testTag("google-sign-in"),

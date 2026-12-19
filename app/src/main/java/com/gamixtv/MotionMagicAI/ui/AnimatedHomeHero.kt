@@ -40,9 +40,9 @@ internal fun AnimatedHomeHero(active: Boolean = true, open: () -> Unit) {
                     lineHeight = 27.sp, fontWeight = FontWeight.Bold)
               }
               Button(onClick = open, modifier = Modifier.align(Alignment.Start)
-                .heightIn(min = 44.dp).testTag("home-hero-create"), shape = RoundedCornerShape(13.dp),
+                .heightIn(min = 44.dp).studioAction(RoundedCornerShape(13.dp)).testTag("home-hero-create"), shape = RoundedCornerShape(13.dp),
                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFBC8AFF), contentColor = Color(0xFF19132E))) {
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White)) {
                 Text(tr("Start creating"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
               }
             }

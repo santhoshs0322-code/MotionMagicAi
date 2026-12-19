@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,8 +40,30 @@ val Violet: Color @Composable get() = StudioColors.primary
 val Pink: Color @Composable get() = StudioColors.primary
 val Blue = Color(0xFF198DFF)
 // White labels retain contrast across every stop in both themes.
-val MagicGradient = Brush.horizontalGradient(listOf(Color(0xFFA613CF), Color(0xFF6B30D8), Color(0xFF1461CF)))
+val MagicGradient = Brush.horizontalGradient(listOf(Color(0xFFA51FC7), Color(0xFF6337C8), Color(0xFF006D99)))
 val PanelShape = RoundedCornerShape(20.dp)
+
+@Composable
+internal fun studioPanelBrush(selected: Boolean = false): Brush {
+    val colors = StudioColors
+    return Brush.linearGradient(listOf(
+        if(selected) colors.selected else lerp(colors.surface, colors.primary, if(colors.dark) .09f else .035f),
+        colors.surface,
+        lerp(colors.surface, Color(0xFF269CC8), if(colors.dark) .12f else .045f),
+    ))
+}
+
+@Composable
+internal fun studioOutline(selected: Boolean = false): BorderStroke {
+    val colors = StudioColors
+    return if(selected && colors.dark) BorderStroke(1.5.dp, Brush.linearGradient(listOf(colors.primary, Color(0xFF61D5F4))))
+    else BorderStroke(1.dp, if(selected) colors.primary else colors.border)
+}
+
+@Composable
+internal fun Modifier.studioAction(shape: RoundedCornerShape, enabled: Boolean = true): Modifier =
+    clip(shape).background(if(enabled) MagicGradient else Brush.linearGradient(listOf(StudioColors.field, StudioColors.field)))
+        .border(BorderStroke(1.dp, if(enabled) Color.White.copy(alpha = .28f) else StudioColors.border), shape)
 
 data class StudioTone(val start: Color, val end: Color, val accent: Color) {
     val gradient: Brush get() = Brush.linearGradient(listOf(start, end))
@@ -145,8 +168,7 @@ fun Art(artwork: Artwork, modifier: Modifier = Modifier, description: String? = 
 fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
                    enabled: Boolean = true, icon: ImageVector = Icons.Rounded.AutoFixHigh) {
     Button(onClick = onClick, enabled = enabled,
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
-            .background(if (enabled) MagicGradient else Brush.horizontalGradient(listOf(Panel, Panel))),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).studioAction(RoundedCornerShape(16.dp), enabled),
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
             contentColor = Color.White, disabledContentColor = StudioColors.muted),

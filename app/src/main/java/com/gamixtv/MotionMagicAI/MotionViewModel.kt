@@ -165,6 +165,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
     private val cloudPollLock = Mutex()
     private var cloudJobMonitor: Job? = null
     private var cloudMonitorGeneration = 0
+    private var lastHomeActiveRefreshAt = 0L
     private val observedActiveJobIds = mutableSetOf<String>()
     var cloudJobs by mutableStateOf<List<CloudJob>>(emptyList()); private set
     var projectPageLoading by mutableStateOf(false); private set
@@ -894,6 +895,14 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         if(screen == Screen.PROJECTS && !cloudWork && !projectHistoryLoaded && !projectPageLoading) activeAccountId?.let {
             startCloudMonitor(it, includeRecentOnStart = true)
         }
+    }
+    fun refreshHomeActiveJobs() {
+        val account = activeAccountId ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if(now - lastHomeActiveRefreshAt < 30_000L) return
+        if(cloudJobMonitor?.isActive == true) return
+        lastHomeActiveRefreshAt = now
+        startCloudMonitor(account)
     }
     fun open(project: Project) {
         if(!ownsProject(project)) { failure = "This project does not belong to the signed-in account."; return }

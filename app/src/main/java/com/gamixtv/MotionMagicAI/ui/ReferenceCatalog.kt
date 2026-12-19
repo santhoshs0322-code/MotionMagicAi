@@ -32,6 +32,8 @@ import com.gamixtv.MotionMagicAI.MotionViewModel
 import com.gamixtv.MotionMagicAI.Screen
 import com.gamixtv.MotionMagicAI.data.ThemeMode
 import com.gamixtv.MotionMagicAI.data.HomeBanner
+import com.gamixtv.MotionMagicAI.cloud.CloudJob
+import com.gamixtv.MotionMagicAI.cloud.CloudRate
 import androidx.compose.ui.platform.LocalContext
 
 private data class CatalogTool(val title: String, val subtitle: String, val icon: ImageVector, val destination: Screen, val artwork: Artwork)
@@ -45,6 +47,9 @@ private val mainCatalogTools = listOf(
 @Composable
 fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean) {
     ObserveTemplateCatalogue(vm)
+    LaunchedEffect(vm.activeAccountId, templatePage) {
+        if(!templatePage) vm.refreshHomeActiveJobs()
+    }
     var preview by remember { mutableStateOf<Template?>(null) }
     if(!templatePage) ReviewPromptHost(vm, enabled = preview == null)
     LaunchedEffect(vm.showcaseTemplates) {
@@ -52,7 +57,14 @@ fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean) {
     }
     ReferenceCatalogContent(vm.walletCredits, vm.settings.themeMode, vm.showcaseTemplates,
         templatePage, vm::toggleTheme, { destination -> if(destination == Screen.TEMPLATES) vm.tab(destination) else vm.go(destination) }, { preview = it },
-        banners = vm.homeBanners, bannersActive = preview == null)
+        banners = vm.homeBanners, bannersActive = preview == null,
+        activeJobs = vm.cloudJobs.filter { it.isGenerating && it.kind in setOf("image", "video") },
+        openProjects = { vm.go(Screen.PROJECTS) }, photoRates = vm.cloudRates,
+        openPhotoTool = { rate ->
+            vm.updateImageDraft(vm.imageDraft.copy(imageModelId = rate.modelId, imageQuality = rate.size,
+                aspect = rate.ratios.first(), templateId = null, requiresReference = false))
+            vm.go(Screen.CREATE_IMAGE)
+        })
     preview?.let { item -> TemplatePreviewSheet(item, item.mode, { preview = null }) {
         vm.useTemplate(item.art, item.name, item.promptFor(item.mode), item.mode, item.aspect, item.duration,
             item.modelId, item.resolution, item.generatedAudio, item.remoteId, item.requiresReference)
@@ -63,7 +75,9 @@ fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean) {
 @Composable
 internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: List<Template>, templatePage: Boolean,
     toggleTheme: () -> Unit, navigate: (Screen) -> Unit, preview: (Template) -> Unit,
-    banners: List<HomeBanner>? = null, bannersActive: Boolean = true) {
+    banners: List<HomeBanner>? = null, bannersActive: Boolean = true,
+    activeJobs: List<CloudJob> = emptyList(), openProjects: () -> Unit = {},
+    photoRates: List<CloudRate> = emptyList(), openPhotoTool: (CloudRate) -> Unit = {}) {
     var homeCategory by rememberSaveable { mutableStateOf("All") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -94,7 +108,14 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
                         }
                     }
                 }
+                if(activeJobs.isNotEmpty()) item(key = "home-active-generation") {
+                    ActiveGenerationCard(activeJobs.first(), activeJobs.size, openProjects,
+                        Modifier.padding(horizontal = 16.dp))
+                }
                 item(key = "home-long-story") { LongStoryHomeCard(Modifier.padding(horizontal = 16.dp)) { navigate(Screen.LONG_STORY) } }
+                if(photoRates.any { it.kind == "image" && it.modelId.startsWith("photo-") && it.ratios.isNotEmpty() }) {
+                    item(key = "home-photo-tools") { PhotoToolsCards(photoRates, openPhotoTool) }
+                }
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                         RoundCatalogTool("Voice", Icons.Rounded.Mic) { navigate(Screen.VOICE) }
@@ -158,6 +179,45 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
 }
 
 @Composable
+private fun PhotoToolsCards(rates: List<CloudRate>, open: (CloudRate) -> Unit) {
+    val groups = listOf(
+        Triple("photo-upscale-", "Upscale", "brand-v3-photo.webp"),
+        Triple("photo-portrait-", "Restore Portrait", "brand-v3-image.webp"),
+        Triple("photo-background-", "Remove Background", "brand-v3-story.webp"),
+        Triple("photo-filter-", "AI Filters", "brand-v3-text.webp"),
+    )
+    var options by remember { mutableStateOf<List<CloudRate>>(emptyList()) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(tr("Photo Tools"), style = MaterialTheme.typography.titleLarge)
+        groups.forEach { (prefix, title, artwork) ->
+            val available = rates.filter { it.kind == "image" && it.modelId.startsWith(prefix) && it.ratios.isNotEmpty() }
+            if(available.isNotEmpty()) Surface(onClick = {
+                if(available.size == 1) open(available.first()) else options = available
+            }, shape = PanelShape, border = studioOutline(), color = Panel) {
+                Row(Modifier.fillMaxWidth().background(studioPanelBrush()).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    StudioArtwork(artwork, Modifier.size(width = 72.dp, height = 52.dp).clip(RoundedCornerShape(10.dp)), ContentScale.Crop)
+                    Text(tr(title), Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.ChevronRight, null, tint = StudioColors.primary)
+                }
+            }
+        }
+    }
+    if(options.isNotEmpty()) AlertDialog(
+        onDismissRequest = { options = emptyList() },
+        title = { Text(tr("Choose a photo tool")) },
+        text = {
+            Column {
+                options.forEach { rate ->
+                    TextButton(onClick = { options = emptyList(); open(rate) }) { Text(rate.title) }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { options = emptyList() }) { Text(tr("Cancel")) } },
+    )
+}
+
+@Composable
 internal fun CatalogHeader(credits: Long?, theme: ThemeMode, toggleTheme: () -> Unit, addCredits: () -> Unit, search: () -> Unit) {
     val colors = StudioColors
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -192,6 +252,46 @@ private fun RoundCatalogTool(title: String, icon: ImageVector, action: () -> Uni
             Box(contentAlignment = Alignment.Center) { Icon(icon, null, Modifier.size(23.dp), tint = if(title == "Projects") colors.primary else colors.text) }
         }
         Text(title, color = colors.text, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun ActiveGenerationCard(job: CloudJob, activeCount: Int, openProjects: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = StudioColors
+    Surface(onClick = openProjects, color = colors.surface, shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, colors.border), modifier = modifier.fillMaxWidth().testTag("home-active-generation")) {
+        Column(Modifier.fillMaxWidth().background(studioPanelBrush()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.size(29.dp).clip(RoundedCornerShape(9.dp)).background(colors.selected), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Rounded.AutoAwesome, null, tint = colors.primary, modifier = Modifier.size(17.dp))
+                }
+                Text("CREATING NOW", color = colors.primary, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Spacer(Modifier.weight(1f))
+                if(activeCount > 1) Text("${activeCount} active", color = colors.muted, fontSize = 10.sp)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                ProjectThumbnail(job.previewPath, job.kind == "video", modifier = Modifier.size(76.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(job.title.ifBlank { if(job.kind == "image") "Your image" else "Your video" },
+                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(job.statusLabel, color = colors.muted, fontSize = 11.sp, lineHeight = 15.sp,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(if(job.kind == "image") "AI image" else "AI video", color = colors.primary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            if(job.storyScenesTotal > 0) {
+                LinearProgressIndicator(progress = { job.storyScenesDone.toFloat() / job.storyScenesTotal.coerceAtLeast(1) },
+                    modifier = Modifier.fillMaxWidth().height(4.dp), color = colors.primary, trackColor = colors.border)
+            } else {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp), color = colors.primary, trackColor = colors.border)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(if(job.storyScenesTotal > 0) "${job.storyScenesDone} of ${job.storyScenesTotal} scenes ready" else "You can keep creating while this runs",
+                    Modifier.weight(1f), color = colors.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("View projects", color = colors.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary, modifier = Modifier.size(18.dp))
+            }
+        }
     }
 }
 
