@@ -25,6 +25,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -84,13 +86,21 @@ internal fun PhotoToolsBanner(open: () -> Unit) {
 private fun NewPhotoToolsBadge() {
     val progress = rememberInfiniteTransition(label = "Photo Tools new badge").animateFloat(
         initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing)), label = "Badge glow")
+        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing)), label = "Badge glow")
     Box(Modifier.graphicsLayer {
         val glow = sin(PI * progress.value).toFloat()
-        val scale = 1f + .09f * glow
+        val scale = 1f + .12f * glow
         scaleX = scale
         scaleY = scale
     }.background(Brush.horizontalGradient(listOf(Color(0xFF8429C6), Color(0xFF414BAF))), CircleShape)
+        .drawWithContent {
+            drawRoundRect(
+                color = Color(0xFFDEA5FF),
+                cornerRadius = CornerRadius(size.height / 2f),
+                alpha = .30f * sin(PI * progress.value).toFloat(),
+            )
+            drawContent()
+        }
         .border(1.dp, Color(0xFFDCC4FF).copy(alpha = .68f), CircleShape)) {
         Text("✦ " + tr("NEW"), Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
             color = Color.White, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
@@ -100,22 +110,20 @@ private fun NewPhotoToolsBadge() {
 @Composable
 private fun PhotoToolsShowcase(back: () -> Unit) {
     Surface(shape = PanelShape, color = Color(0xFF0C1026), border = studioOutline()) {
-        Box(Modifier.fillMaxWidth().heightIn(min = 174.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 76.dp), contentAlignment = Alignment.CenterStart) {
             StudioArtwork("photo-tools-hero.webp", Modifier.matchParentSize(), ContentScale.Crop,
                 alignment = Alignment.CenterEnd)
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
                 listOf(Color(0xE60C1026), Color(0xA00C1026), Color(0x140C1026)))))
-            Column(Modifier.fillMaxWidth().padding(start = 10.dp, end = 12.dp, top = 6.dp, bottom = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 IconButton(onClick = back) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back"), tint = Color.White)
                 }
-                Row(Modifier.padding(start = 7.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                    Text(tr("Photo Tools"), Modifier.weight(1f, fill = false), color = Color.White,
-                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                    NewPhotoToolsBadge()
-                }
+                Text(tr("Photo Tools"), Modifier.weight(1f, fill = false), color = Color.White,
+                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                NewPhotoToolsBadge()
             }
         }
     }
@@ -155,11 +163,16 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                             row.forEach { option ->
                                 Surface(onClick = { selection = option.key; editPrompt = ""; background = photoBackgrounds.first().second }, shape = PanelShape,
                                     modifier = Modifier.weight(1f), color = Panel, border = studioOutline()) {
-                                    Column(Modifier.fillMaxWidth().background(studioPanelBrush())) {
-                                        PhotoExample(option, Modifier.fillMaxWidth().aspectRatio(1f), labeled = true, compact = true)
-                                        Text(tr(option.title), Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                            minLines = if(columns == 2) 2 else 1,
-                                            style = MaterialTheme.typography.titleSmall, color = colors.text)
+                                    Box(Modifier.fillMaxWidth().aspectRatio(if(columns == 2) 1.46f else 2f),
+                                        contentAlignment = Alignment.BottomStart) {
+                                        StudioArtwork("photo-example-${option.key}.webp", Modifier.matchParentSize(),
+                                            ContentScale.Crop, alignment = Alignment.TopCenter)
+                                        Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                                            0.34f to Color.Transparent, 1f to Color(0xF5080B1D))))
+                                        Text(tr(option.title), Modifier.fillMaxWidth()
+                                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold, color = Color.White)
                                     }
                                 }
                             }
@@ -169,7 +182,7 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                     Text(tr(tool.description), color = colors.muted)
                     val photo = vm.photo
                     if(photo == null) {
-                        PhotoExample(tool, Modifier.fillMaxWidth().aspectRatio(1f), labeled = true)
+                        PhotoExample(tool, Modifier.fillMaxWidth().aspectRatio(1f))
                         Text(tr("Example"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
                     } else {
                         Image(photo.asImageBitmap(), tr("Selected photo"), Modifier.fillMaxWidth().heightIn(max = 260.dp)
@@ -252,15 +265,15 @@ private fun PhotoToolsWelcomeDialog(dismiss: () -> Unit) {
 }
 
 @Composable
-private fun PhotoExample(tool: PhotoTool, modifier: Modifier, labeled: Boolean, compact: Boolean = false) {
+private fun PhotoExample(tool: PhotoTool, modifier: Modifier) {
     Box(modifier.clip(RoundedCornerShape(13.dp)).background(StudioColors.field)) {
         StudioArtwork("photo-example-${tool.key}.webp", Modifier.matchParentSize(), ContentScale.FillBounds,
             description = "${tool.title} before and after example")
-        if(labeled) Row(Modifier.fillMaxWidth().padding(if(compact) 4.dp else 10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             listOf("Before", "After").forEach { label ->
                 Text(tr(label), Modifier.background(Color(0xCC131629), RoundedCornerShape(16.dp))
-                    .padding(horizontal = if(compact) 5.dp else 9.dp, vertical = 4.dp), color = Color.White,
-                    style = if(compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                    .padding(horizontal = 9.dp, vertical = 4.dp), color = Color.White,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold)
             }
         }

@@ -187,7 +187,7 @@
       const figure=text('div','','photo-tool-example');
       const photo=document.createElement('img');
       photo.src=host.getAttribute('data-'+item.effect);
-      photo.alt=`${item.title} before and after example`;
+      photo.alt=labeled?`${item.title} before and after example`:'';
       photo.width=600;photo.height=600;
       figure.append(photo);
       if(labeled)figure.append(text('span','Before','before'),text('span','After','after'));
@@ -198,8 +198,8 @@
       for(const item of photoTools){
         const card=button('',()=>renderPhotoTools(item),'photo-tool-card');
         const copy=text('span','','photo-tool-summary');
-        copy.append(text('strong',item.title),text('span','›','photo-tool-arrow'));
-        card.append(example(item,true),copy);
+        copy.append(text('strong',item.title));
+        card.append(example(item,false),copy);
         cards.append(card);
       }
       host.replaceChildren(heading,cards);
