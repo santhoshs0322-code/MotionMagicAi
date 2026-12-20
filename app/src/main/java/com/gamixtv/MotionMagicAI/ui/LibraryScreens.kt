@@ -76,7 +76,9 @@ val templates = listOf(Template("Cinematic", Artwork.Cinematic, "Reels"), Templa
     Template("Birthday", Artwork.Birthday, "Birthday"), Template("3D Cartoon", Artwork.Cartoon, "Reels"))
 
 @Composable
-fun HomeScreen(vm: MotionViewModel) = ReferenceCatalogScreen(vm, templatePage = false)
+fun HomeScreen(vm: MotionViewModel, onEnableDailyInspiration: (() -> Unit)? = null, promptBlocked: Boolean = false) =
+    ReferenceCatalogScreen(vm, templatePage = false, onEnableDailyInspiration = onEnableDailyInspiration,
+        promptBlocked = promptBlocked)
 
 @Composable
 fun TemplatesScreen(vm: MotionViewModel) = ReferenceCatalogScreen(vm, templatePage = true)

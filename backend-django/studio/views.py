@@ -17,6 +17,7 @@ from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from . import authentication, services, storage, billing, account_lifecycle
 from .models import Account, Wallet, Ledger, Revocation, RefreshSession, Job, Asset, Product, Purchase, Subscription, UserFeedback
+from .models import DailyInspirationInstallation, DailyInspirationSchedule
 from .errors import Problem
 from .job_pagination import job_page
 from .web_auth import BrowserAuthentication
@@ -182,6 +183,38 @@ class Capabilities(Public):
             "credit_prices": {str(units): services.price(r.unit_cost_paise * units + r.overhead_paise + r.config.get("plan_cost", 0))
                               for units in (r.config.get("durations", [5]) if r.kind == "video" else [1])},
         } for r in rates], deferred_input_quotes=True, billing=settings.PLAY_ENABLED and bool(rates), subscriptions=settings.PLAY_ENABLED and settings.SUBSCRIPTIONS_ENABLED, currency="CREDITS", credit_value_usd_cents=0.5, markup_bps=settings.MARKUP_BPS)
+
+class DailyInspirationOfferConfig(Private):
+    def get(self, request):
+        return ok(offer_enabled=DailyInspirationSchedule.objects.filter(pk=1, offer_enabled=True).exists())
+
+
+class DailyInspirationRegistration(Private):
+    def post(self, request):
+        data = body(request, ("installation_id", "enabled", "revision"))
+        raw_id, enabled, revision = data.get("installation_id"), data.get("enabled"), data.get("revision")
+        if not isinstance(raw_id, str) or len(raw_id) != 36 or type(enabled) is not bool or type(revision) is not int or not 0 < revision < 2**63:
+            raise Problem("Invalid notification registration.")
+        try:
+            identifier = uuid.UUID(raw_id)
+        except ValueError:
+            raise Problem("Invalid notification installation.") from None
+        if identifier.version != 4:
+            raise Problem("Invalid notification installation.")
+        authentication.rate_limit("daily-inspiration-registration:" + str(request.user.pk), 30, seconds=60)
+        # The app keeps this random identifier private. Its latest report owns the
+        # installation so signing in as another user cannot count the phone twice.
+        with transaction.atomic():
+            installation, created = DailyInspirationInstallation.objects.select_for_update().get_or_create(
+                pk=identifier, defaults={"account": request.user, "enabled": enabled, "revision": revision},
+            )
+            if not created and revision > installation.revision:
+                installation.account = request.user
+                installation.enabled = enabled
+                installation.revision = revision
+                installation.save(update_fields=["account", "enabled", "revision", "last_reported_at"])
+        return ok()
+
 
 class WalletView(Private):
     def get(self, request):

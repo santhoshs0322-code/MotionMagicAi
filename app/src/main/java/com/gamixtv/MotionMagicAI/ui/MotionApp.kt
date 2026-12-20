@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.gamixtv.MotionMagicAI.MotionViewModel
 import com.gamixtv.MotionMagicAI.Screen
 import com.gamixtv.MotionMagicAI.auth.LoginGate
@@ -96,10 +98,27 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
         if (!granted) vm.message("Notifications are off. You can enable them in Android Settings.")
     }
     var dailyInspiration by remember { mutableStateOf(DailyInspiration.enabled(context)) }
+    LifecycleResumeEffect(vm, vm.activeAccountId, dailyInspiration) {
+        vm.syncDailyInspirationRegistration()
+        onPauseOrDispose { }
+    }
+    var dailyPermissionPending by rememberSaveable { mutableStateOf(false) }
     val dailyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        dailyPermissionPending = false
         DailyInspiration.setEnabled(context, granted)
         dailyInspiration = granted
         if(!granted) vm.message("Allow Android notifications to receive daily inspiration.")
+    }
+    val changeDailyInspiration: (Boolean) -> Unit = { enabled ->
+        vm.dismissDailyInspirationOffer()
+        if(enabled && Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            dailyPermissionPending = true
+            dailyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            DailyInspiration.setEnabled(context, enabled)
+            dailyInspiration = enabled
+        }
     }
     val export: (Project) -> Unit = { project ->
         if (project.kind == MediaKind.VIDEO && Build.VERSION.SDK_INT >= 29) vm.exportToGallery(project)
@@ -176,7 +195,9 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
         Box(Modifier.fillMaxSize().padding(padding)) {
             screenState.SaveableStateProvider(vm.screen.name) {
             when(vm.screen) {
-                Screen.HOME -> HomeScreen(vm)
+                Screen.HOME -> HomeScreen(vm,
+                    onEnableDailyInspiration = if(dailyInspiration) null else ({ changeDailyInspiration(true) }),
+                    promptBlocked = menu || dailyPermissionPending)
                 Screen.PHOTO_TOOLS -> PhotoToolsScreen(vm) {
                     photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }
@@ -210,14 +231,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                 Screen.PLANS -> PlansScreen(vm)
                 Screen.SETTINGS -> SettingsScreen(vm, isOwnerAccount = accountEmail.equals("santhoshsam724@gmail.com", ignoreCase = true),
                     dailyInspiration = dailyInspiration.takeIf { DailyInspiration.available(context) },
-                    onDailyInspiration = { enabled ->
-                        if(enabled && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                            dailyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        } else {
-                            DailyInspiration.setEnabled(context, enabled)
-                            dailyInspiration = enabled
-                        }
-                    }, onOpenAdminPanel = {
+                    onDailyInspiration = changeDailyInspiration, onOpenAdminPanel = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://motionmagicai.in/owner/login/"))) }
                         .onFailure { vm.notice("Could not open the admin sign-in page", "Try again after checking your connection.") }
                 }) { enabled ->

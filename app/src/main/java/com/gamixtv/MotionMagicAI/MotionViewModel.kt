@@ -26,6 +26,8 @@ import org.json.JSONObject
 import com.gamixtv.MotionMagicAI.media.DeviceVoiceEngine
 import com.gamixtv.MotionMagicAI.media.LocalMediaEngine
 import com.gamixtv.MotionMagicAI.media.MediaAccess
+import com.gamixtv.MotionMagicAI.notifications.DailyInspiration
+import com.gamixtv.MotionMagicAI.notifications.DailyInspirationRoute
 import com.gamixtv.MotionMagicAI.ui.ArtRepository
 import com.gamixtv.MotionMagicAI.ui.Artwork
 import com.gamixtv.MotionMagicAI.ui.Template
@@ -62,9 +64,15 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
     private val app = application
     private val store = MotionStore(app)
     private val reviewStore = com.gamixtv.MotionMagicAI.reviews.ReviewStore(app)
+    private val dailyInspirationRegistrationLock = Mutex()
     private var reviewPending = false
     private var reviewAccountRevision = 0L
     var reviewOpportunity by mutableLongStateOf(0L); private set
+    var dailyInspirationOfferPending by mutableStateOf(false); private set
+    var dailyInspirationTemplate by mutableStateOf<Template?>(null); private set
+    var dailyInspirationPhotoTool by mutableStateOf<String?>(null); private set
+    private var pendingDailyInspirationRoute: DailyInspirationRoute? = null
+    private var dailyTemplateJob: Job? = null
     private val history = mutableListOf<Screen>()
     var screen by mutableStateOf(Screen.HOME); private set
     var projects by mutableStateOf<List<Project>>(emptyList()); private set
@@ -428,6 +436,93 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         activeAccountId?.let(store::markPhotoToolsWelcomeSeen)
     }
 
+    fun dismissDailyInspirationOffer() {
+        DailyInspiration.dismissOffer(app)
+        dailyInspirationOfferPending = false
+    }
+
+    internal fun hasPendingDailyInspirationRoute() = pendingDailyInspirationRoute != null
+
+    internal fun openDailyInspiration(route: DailyInspirationRoute) {
+        pendingDailyInspirationRoute = route
+        openPendingDailyInspiration()
+    }
+
+    private fun openPendingDailyInspiration() {
+        val account = activeAccountId ?: return
+        val route = pendingDailyInspirationRoute ?: return
+        pendingDailyInspirationRoute = null
+        dismissDailyInspirationTemplate()
+        dailyInspirationPhotoTool = route.photoTool
+        tab(route.screen)
+        val templateId = route.templateId ?: return
+        dailyTemplateJob = viewModelScope.launch {
+            try {
+                val response = cloud.request("GET", "/templates/$templateId")
+                val rows = JSONArray().put(response.getJSONObject("template"))
+                val template = com.gamixtv.MotionMagicAI.ui.ImageTemplateCatalogue.parse(rows).firstOrNull()
+                if(activeAccountId == account && screen == Screen.TEMPLATES) dailyInspirationTemplate = template
+            } catch(e: CancellationException) {
+                throw e
+            } catch(_: Exception) {
+                if(activeAccountId == account && screen == Screen.TEMPLATES) {
+                    message("This template is unavailable. Explore the available templates.")
+                }
+            }
+        }
+    }
+
+    fun dismissDailyInspirationTemplate() {
+        dailyTemplateJob?.cancel()
+        dailyTemplateJob = null
+        dailyInspirationTemplate = null
+    }
+
+    fun consumeDailyInspirationPhotoTool() {
+        dailyInspirationPhotoTool = null
+    }
+
+    internal suspend fun dailyInspirationOfferEnabled(account: String): Boolean = try {
+        withTimeoutOrNull(5_000L) {
+            val session = cloud.session()
+            if(session.user.id != account || activeAccountId != account) return@withTimeoutOrNull false
+            val response = cloud.request("GET", "/daily-inspiration", session)
+            activeAccountId == account && response.optBoolean("offer_enabled")
+        } ?: false
+    } catch(e: CancellationException) {
+        throw e
+    } catch(_: Exception) {
+        false
+    }
+
+    fun syncDailyInspirationRegistration() {
+        val account = activeAccountId ?: return
+        viewModelScope.launch {
+            dailyInspirationRegistrationLock.withLock {
+                if(activeAccountId != account) return@withLock
+                val accountKey = accountHash(account)
+                val report = withContext(Dispatchers.IO) {
+                    DailyInspiration.pendingRegistration(app, accountKey)
+                } ?: return@withLock
+                try {
+                    withTimeoutOrNull(8_000L) {
+                        val session = cloud.session()
+                        if(activeAccountId != account || session.user.id != account) return@withTimeoutOrNull
+                        cloud.request("POST", "/daily-inspiration/registration", session, JSONObject()
+                            .put("installation_id", report.installationId)
+                            .put("enabled", report.enabled)
+                            .put("revision", report.revision))
+                        DailyInspiration.recordRegistrationSent(app, accountKey, report)
+                    }
+                } catch(e: CancellationException) {
+                    throw e
+                } catch(_: Exception) {
+                    // Reporting is optional. Retry when the app next resumes.
+                }
+            }
+        }
+    }
+
     fun preparePhotoTool(rateId: String, editPrompt: String = "") {
         if(screen != Screen.PHOTO_TOOLS || work.value != null) return
         val rate = cloudRates.firstOrNull {
@@ -729,7 +824,12 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
                 job.isReady && (job.kind == "image" || job.kind == "video") &&
                     (job.id in previouslyActive || job.id in previews)
             }.map { it.id }
-            if(completedCreations.isNotEmpty()) updateReviewMilestone(account, completedCreations)
+            if(completedCreations.isNotEmpty()) {
+                if(activeAccountId == account && !dailyInspirationOfferPending) {
+                    dailyInspirationOfferPending = DailyInspiration.recordSuccessfulCreation(app, accountHash(account))
+                }
+                updateReviewMilestone(account, completedCreations)
+            }
             for(job in latest.filter { it.state in setOf("succeeded", "failed", "cancelled") && it.id in previouslyActive }) {
                 terminalChanged = true
                 if(job.state == "succeeded") {
@@ -905,6 +1005,8 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         if (activeAccountId == accountId) return
         reviewAccountRevision++
         reviewPending = false
+        dismissDailyInspirationTemplate()
+        dailyInspirationPhotoTool = null
         foreground.cancel()
         activeDownload = null
         billingRefreshJob?.cancel(); walletRefreshJob?.cancel()
@@ -920,6 +1022,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         photoRevision++
         removeReferenceVideo()
         activeAccountId = accountId
+        dailyInspirationOfferPending = accountId?.let { DailyInspiration.hasPendingOffer(app, accountHash(it)) } == true
         photo = null; photoName = ""; referenceVideoPath = null; referenceVideoName = ""; referenceVideoHasAudio = null; storyRoot = null; storyPart = 0; cloudQuote = null
         referencePhotoPaths = emptyList(); referenceVideoDurationMs = null
         selectedProject = null; selectedArt = Artwork.Garden; failure = null; info = null
@@ -954,6 +1057,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
                     photo = restored; photoName = "Your photo"
                 }
             }
+            openPendingDailyInspiration()
         }
     }
 
@@ -979,6 +1083,8 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
     }
     fun back() { screen = if (history.isEmpty()) Screen.HOME else history.removeAt(history.lastIndex); alignVideoWorkflow(screen); refreshProjectsOnEntry() }
     private fun refreshProjectsOnEntry() {
+        if(screen != Screen.TEMPLATES) dismissDailyInspirationTemplate()
+        if(screen != Screen.PHOTO_TOOLS) dailyInspirationPhotoTool = null
         if(screen == Screen.PROJECTS && !cloudWork && !projectHistoryLoaded && !projectPageLoading) activeAccountId?.let {
             startCloudMonitor(it, includeRecentOnStart = true)
         }

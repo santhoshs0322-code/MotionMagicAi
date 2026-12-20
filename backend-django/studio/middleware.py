@@ -10,7 +10,9 @@ class ApiHeaders:
         web_access.track(request, response)
         if blocked is not None:
             response["Cache-Control"] = "no-store, private"
-        public_catalogue = request.path == "/api/v1/templates" or request.path.startswith("/api/v1/templates/artwork/")
+        public_catalogue = request.path == "/api/v1/templates" or request.path.startswith(
+            ("/api/v1/templates/artwork/", "/api/v1/daily-inspiration/artwork/"),
+        )
         if request.path.startswith(("/api/", "/auth/")) and not (public_catalogue and response.status_code in (200, 304)):
             response["Cache-Control"] = "no-store"
         if request.path == "/" or request.path.startswith("/app/"):

@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from . import storage
+from .errors import Problem
 from .models import OwnerAudit, Rate, ShowcaseTemplate, ShowcaseBanner
 from .owner import owner_only
 from . import bundled_templates, banner_media
@@ -233,6 +234,43 @@ def unpublish_template(request, identifier):
     return redirect("owner-templates")
 
 
+def published_templates():
+    rows = ShowcaseTemplate.objects.select_related("rate").filter(
+        published=True, rate__enabled=True, poster_key__gt="",
+    ).filter(Q(mode="create_image") | ~Q(video_key=""))
+    if not settings.S3_BUCKET:
+        rows = rows.filter(poster_key__startswith="builtin:", video_key="", example_input_key="")
+    return rows
+
+
+def public_template(row, s3=None):
+    config = row.rate.config if isinstance(row.rate.config, dict) else {}
+    return {
+        "id": str(row.pk), "title": row.title, "category": row.category, "prompt": row.prompt,
+        "mode": row.mode, "aspect_ratio": row.aspect_ratio, "duration": row.duration,
+        "model_id": config.get("app_model_id", ""),
+        "resolution": config.get("resolution", config.get("image_size", "")),
+        "generated_audio": config.get("generated_audio", False),
+        "featured": row.featured, "updated_at": row.updated_at.isoformat(),
+        "requires_reference": row.requires_reference,
+        "bundled_poster": bundled_templates.poster(row.poster_key),
+        "poster_url": media_url(row.poster_key, s3), "video_url": media_url(row.video_key, s3),
+        "example_input_url": media_url(row.example_input_key, s3),
+    }
+
+
+class ShowcaseTemplateDetail(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def get(self, request, identifier):
+        row = published_templates().filter(pk=identifier).first()
+        if row is None:
+            raise Problem("Template unavailable.", 404)
+        s3 = storage.client() if not row.poster_key.startswith("builtin:") or row.video_key or row.example_input_key else None
+        return Response({"ok": True, "template": public_template(row, s3)})
+
+
 class ShowcaseFeed(APIView):
     authentication_classes = []
     permission_classes = [AllowAny]
@@ -243,29 +281,9 @@ class ShowcaseFeed(APIView):
             response = Response({"ok": True, **cached})
             response["Cache-Control"] = "public, max-age=30"
             return response
-        rows = ShowcaseTemplate.objects.select_related("rate").filter(
-            published=True, rate__enabled=True, poster_key__gt="",
-        ).filter(Q(mode="create_image") | ~Q(video_key=""))
-        if not settings.S3_BUCKET:
-            rows = rows.filter(poster_key__startswith="builtin:", video_key="", example_input_key="")
-        rows = rows.order_by("position", "-created_at")[:MAX_SHOWCASE_TEMPLATES]
-        rows = list(rows)
+        rows = list(published_templates().order_by("position", "-created_at")[:MAX_SHOWCASE_TEMPLATES])
         s3 = storage.client() if any((row.poster_key and not row.poster_key.startswith("builtin:")) or row.video_key or row.example_input_key for row in rows) else None
-        data = []
-        for row in rows:
-            config = row.rate.config if isinstance(row.rate.config, dict) else {}
-            data.append({
-                "id": str(row.pk), "title": row.title, "category": row.category, "prompt": row.prompt,
-                "mode": row.mode, "aspect_ratio": row.aspect_ratio, "duration": row.duration,
-                "model_id": config.get("app_model_id", ""),
-                "resolution": config.get("resolution", config.get("image_size", "")),
-                "generated_audio": config.get("generated_audio", False),
-                "featured": row.featured, "updated_at": row.updated_at.isoformat(),
-                "requires_reference": row.requires_reference,
-                "bundled_poster": bundled_templates.poster(row.poster_key),
-                "poster_url": media_url(row.poster_key, s3), "video_url": media_url(row.video_key, s3),
-                "example_input_url": media_url(row.example_input_key, s3),
-            })
+        data = [public_template(row, s3) for row in rows]
         catalogue = {"templates": data, "banners": banner_rows()}
         cache.set(FEED_CACHE_KEY, catalogue, 30)
         response = Response({"ok": True, **catalogue})

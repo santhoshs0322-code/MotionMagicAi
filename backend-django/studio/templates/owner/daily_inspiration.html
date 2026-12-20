@@ -1,9 +1,15 @@
 {% extends "owner/base.html" %}{% block content %}
 <h1>Daily inspiration</h1>
-<p class="muted">Send one message per day to Android devices with Daily inspiration enabled.</p>
+<p class="muted">Manage the Android opt-in prompt and send one daily message to devices that have enabled Daily inspiration.</p>
+<div class="cards">
+  <div class="card"><strong>{{ opt_ins.accounts }}</strong><span>Accounts with Daily inspiration on</span></div>
+  <div class="card"><strong>{{ opt_ins.devices }}</strong><span>Android devices with Daily inspiration on</span></div>
+</div>
+<p class="muted">Counts include devices that reported enabled notifications in the last {{ report_days }} days. Updated Android apps report when signed in.</p>
 {% if not configured %}<p class="notice">Configure Firebase Cloud Messaging on the server before enabling the schedule.</p>{% endif %}
 {% if schedule.last_attempt_on %}<p>Last attempt on {{ schedule.last_attempt_on }} · {{ schedule.last_status }}</p>{% endif %}
-<form method="post" class="panel form-page">
+{% if schedule.artwork_id %}<p><img src="{% url 'daily-inspiration-artwork' schedule.artwork_id %}" alt="Current notification image" style="display:block;width:min(320px,100%);height:auto;border-radius:12px"></p>{% endif %}
+<form method="post" enctype="multipart/form-data" class="panel form-page">
   {% csrf_token %}
   {{ form.as_p }}
   <button type="submit">Save schedule</button>

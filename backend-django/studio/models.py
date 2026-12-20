@@ -329,16 +329,46 @@ class CreationShare(models.Model):
 
 
 class DailyInspirationSchedule(models.Model):
+    DESTINATIONS = [
+        ("home", "Home"), ("templates", "Templates"), ("template", "Selected template"),
+        ("create_image", "Create Image"), ("image_to_video", "Image to Video"),
+        ("text_to_video", "Text to Video"), ("continue_story", "Continue Story"), ("long_story", "Long Story"),
+        ("projects", "My Projects"), ("photo_tools", "Photo Tools"),
+        ("tool_upscale", "Photo Tools / Upscale"), ("tool_portrait", "Photo Tools / Restore Portrait"),
+        ("tool_background", "Photo Tools / Remove Background"), ("tool_filter", "Photo Tools / AI Filters"),
+        ("tool_object_remove", "Photo Tools / Remove Object"),
+        ("tool_background_change", "Photo Tools / Change Background"),
+    ]
+    IMAGE_SOURCES = [("none", "Text only"), ("template", "Use selected template preview"), ("upload", "Upload an image")]
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     enabled = models.BooleanField(default=False)
+    offer_enabled = models.BooleanField(default=False)
     send_time = models.TimeField(default="19:00")
     title = models.CharField(max_length=80, default="Try something new with MotionMagic AI")
     message = models.CharField(max_length=180, default="Pick a photo or a prompt and turn it into your next creation.")
+    destination = models.CharField(max_length=30, choices=DESTINATIONS, default="home")
+    template = models.ForeignKey(ShowcaseTemplate, on_delete=models.SET_NULL, null=True, blank=True)
+    image_source = models.CharField(max_length=8, choices=IMAGE_SOURCES, default="none")
+    artwork_id = models.UUIDField(null=True, editable=False)
+    artwork = models.BinaryField(null=True, editable=False)
     last_attempt_on = models.DateField(null=True, editable=False)
     last_status = models.CharField(max_length=12, blank=True, editable=False)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=Q(pk=1), name="one_daily_inspiration_schedule")]
+
+
+class DailyInspirationInstallation(models.Model):
+    id = models.UUIDField(primary_key=True, editable=False)
+    account = models.ForeignKey(Account, on_delete=models.CASCADE)
+    enabled = models.BooleanField(default=False)
+    revision = models.PositiveBigIntegerField()
+    last_reported_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["last_reported_at"], condition=Q(enabled=True), name="daily_inspiration_active_idx"),
+        ]
 
 
 class StoryWorkSlot(models.Model):

@@ -12,7 +12,7 @@ MAX_PIXELS = 24_000_000
 KEY_MARKER = "/banner/optimized-v1-"
 
 
-def optimize_banner(file):
+def optimize_banner(file, *, max_dimensions=(1500, 500)):
     try:
         file.seek(0)
         raw = file.read(MAX_UPLOAD + 1)
@@ -29,7 +29,7 @@ def optimize_banner(file):
                 if getattr(source, "n_frames", 1) != 1:
                     raise forms.ValidationError("Use a still image; banners rotate automatically.")
                 image = ImageOps.exif_transpose(source)
-                image.thumbnail((1500, 500), Image.Resampling.LANCZOS)
+                image.thumbnail(max_dimensions, Image.Resampling.LANCZOS)
                 converted = image.convert("RGBA" if "A" in image.getbands() or "transparency" in source.info else "RGB")
                 image.close()
         try:

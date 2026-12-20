@@ -136,6 +136,16 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
     var variant by rememberSaveable { mutableStateOf<String?>(null) }
     var editPrompt by rememberSaveable { mutableStateOf("") }
     var background by rememberSaveable { mutableStateOf(photoBackgrounds.first().second) }
+    LaunchedEffect(vm.dailyInspirationPhotoTool) {
+        val key = vm.dailyInspirationPhotoTool ?: return@LaunchedEffect
+        if(key != selection) {
+            selection = PhotoTool.entries.firstOrNull { it.key == key }?.key
+            variant = null
+            editPrompt = ""
+            background = photoBackgrounds.first().second
+        }
+        vm.consumeDailyInspirationPhotoTool()
+    }
     val tool = PhotoTool.entries.firstOrNull { it.key == selection }
     val back: () -> Unit = { if(tool == null) vm.back() else { selection = null; variant = null } }
     val work by vm.work.collectAsState()

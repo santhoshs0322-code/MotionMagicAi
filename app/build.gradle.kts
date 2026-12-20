@@ -100,6 +100,7 @@ kotlin {
 
 dependencies {
     implementation("com.google.firebase:firebase-messaging:26.0.3")
+    implementation("androidx.work:work-runtime-ktx:2.10.2")
     constraints {
         implementation("com.google.guava:guava:33.7.2-android") {
             because("CVE-2026-102554: bound collection deserialization allocations in the Media3 transitive dependency")

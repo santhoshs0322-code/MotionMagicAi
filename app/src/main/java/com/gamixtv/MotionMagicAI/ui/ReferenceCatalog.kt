@@ -44,16 +44,33 @@ private val mainCatalogTools = listOf(
 )
 
 @Composable
-fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean) {
+@OptIn(ExperimentalLayoutApi::class)
+fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean, onEnableDailyInspiration: (() -> Unit)? = null,
+                           promptBlocked: Boolean = false) {
     ObserveTemplateCatalogue(vm)
     LaunchedEffect(vm.activeAccountId, templatePage) {
         if(!templatePage) vm.refreshHomeActiveJobs()
     }
     var preview by remember { mutableStateOf<Template?>(null) }
+    val linkedPreview = if(templatePage) vm.dailyInspirationTemplate else null
+    val visiblePreview = linkedPreview ?: preview
     var showPhotoToolsWelcome by rememberSaveable(vm.activeAccountId, templatePage) {
         mutableStateOf(!templatePage && vm.shouldShowPhotoToolsWelcome())
     }
-    if(!templatePage) ReviewPromptHost(vm, enabled = preview == null && !showPhotoToolsWelcome)
+    val work by vm.work.collectAsState()
+    val homeClear = !templatePage && visiblePreview == null && !showPhotoToolsWelcome && !promptBlocked
+    val account = vm.activeAccountId
+    val canCheckDailyOffer = onEnableDailyInspiration != null && homeClear && work == null &&
+        !WindowInsets.isImeVisible && vm.dailyInspirationOfferPending && account?.let(vm::reviewPromptAllowed) == true
+    var dailyOfferAllowed by remember(account, canCheckDailyOffer) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(account, canCheckDailyOffer) {
+        if(account != null && canCheckDailyOffer) dailyOfferAllowed = vm.dailyInspirationOfferEnabled(account)
+    }
+    val enableDailyOffer = onEnableDailyInspiration?.takeIf { canCheckDailyOffer && dailyOfferAllowed == true }
+    if(!templatePage) ReviewPromptHost(vm, enabled = homeClear && (!canCheckDailyOffer || dailyOfferAllowed == false))
+    enableDailyOffer?.let { enable ->
+        DailyInspirationOfferDialog(onEnable = enable, onDismiss = vm::dismissDailyInspirationOffer)
+    }
     if(showPhotoToolsWelcome) {
         val dismiss = {
             vm.dismissPhotoToolsWelcome()
@@ -69,13 +86,17 @@ fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean) {
     }
     ReferenceCatalogContent(vm.walletCredits, vm.settings.themeMode, vm.showcaseTemplates,
         templatePage, vm::toggleTheme, { destination -> if(destination == Screen.TEMPLATES) vm.tab(destination) else vm.go(destination) }, { preview = it },
-        banners = vm.homeBanners, bannersActive = preview == null && !showPhotoToolsWelcome,
+        banners = vm.homeBanners, bannersActive = visiblePreview == null && !showPhotoToolsWelcome && enableDailyOffer == null,
         activeJobs = vm.cloudJobs.filter { it.isGenerating && it.kind in setOf("image", "video") },
         openProjects = { vm.go(Screen.PROJECTS) })
-    preview?.let { item -> TemplatePreviewSheet(item, item.mode, { preview = null }) {
+    val dismissPreview = {
+        preview = null
+        if(linkedPreview != null) vm.dismissDailyInspirationTemplate()
+    }
+    visiblePreview?.let { item -> TemplatePreviewSheet(item, item.mode, dismissPreview) {
+        dismissPreview()
         vm.useTemplate(item.art, item.name, item.promptFor(item.mode), item.mode, item.aspect, item.duration,
             item.modelId, item.resolution, item.generatedAudio, item.remoteId, item.requiresReference)
-        preview = null
     } }
 }
 
