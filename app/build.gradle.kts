@@ -9,6 +9,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // Use the stable API domain so later EC2 address changes only require DNS updates.
 // Keep an explicit HTTPS override available for isolated test deployments.
 val motionMagicApiBaseUrl = providers.gradleProperty("motionAiApiBaseUrl")
@@ -95,6 +99,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
     constraints {
         implementation("com.google.guava:guava:33.7.2-android") {
             because("CVE-2026-102554: bound collection deserialization allocations in the Media3 transitive dependency")

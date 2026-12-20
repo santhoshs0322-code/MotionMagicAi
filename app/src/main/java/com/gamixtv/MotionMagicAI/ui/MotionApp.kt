@@ -40,6 +40,7 @@ import com.gamixtv.MotionMagicAI.auth.LoginGate
 import com.gamixtv.MotionMagicAI.data.MediaKind
 import com.gamixtv.MotionMagicAI.data.Project
 import com.gamixtv.MotionMagicAI.data.VideoModelCatalog
+import com.gamixtv.MotionMagicAI.notifications.DailyInspiration
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -93,6 +94,12 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         vm.saveSettings(vm.settings.copy(notifications = granted))
         if (!granted) vm.message("Notifications are off. You can enable them in Android Settings.")
+    }
+    var dailyInspiration by remember { mutableStateOf(DailyInspiration.enabled(context)) }
+    val dailyPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        DailyInspiration.setEnabled(context, granted)
+        dailyInspiration = granted
+        if(!granted) vm.message("Allow Android notifications to receive daily inspiration.")
     }
     val export: (Project) -> Unit = { project ->
         if (project.kind == MediaKind.VIDEO && Build.VERSION.SDK_INT >= 29) vm.exportToGallery(project)
@@ -201,7 +208,16 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                 })
                 Screen.PROFILE -> ProfileScreen(vm)
                 Screen.PLANS -> PlansScreen(vm)
-                Screen.SETTINGS -> SettingsScreen(vm, isOwnerAccount = accountEmail.equals("santhoshsam724@gmail.com", ignoreCase = true), onOpenAdminPanel = {
+                Screen.SETTINGS -> SettingsScreen(vm, isOwnerAccount = accountEmail.equals("santhoshsam724@gmail.com", ignoreCase = true),
+                    dailyInspiration = dailyInspiration.takeIf { DailyInspiration.available(context) },
+                    onDailyInspiration = { enabled ->
+                        if(enabled && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                            dailyPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            DailyInspiration.setEnabled(context, enabled)
+                            dailyInspiration = enabled
+                        }
+                    }, onOpenAdminPanel = {
                     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://motionmagicai.in/owner/login/"))) }
                         .onFailure { vm.notice("Could not open the admin sign-in page", "Try again after checking your connection.") }
                 }) { enabled ->

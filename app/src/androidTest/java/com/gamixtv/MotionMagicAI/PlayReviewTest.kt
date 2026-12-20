@@ -29,16 +29,16 @@ class PlayReviewTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    @Test fun milestonePersistsAndDownloadedCopiesCannotCountTwice() {
+    @Test fun twoDistinctCompletionsPersistAcrossRestarts() {
         val name = "reviews_test_${UUID.randomUUID()}"
         val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
         try {
             var store = ReviewStore(prefs) { 1_800_000_000_000L }
-            assertFalse(store.recordViewed("account-a", "first"))
+            assertFalse(store.recordCompleted("account-a", listOf("first")))
             store = ReviewStore(prefs) { 1_800_000_000_000L }
-            assertFalse(store.recordViewed("account-a", "cloud_first"))
-            assertFalse(store.recordViewed("account-a", "second"))
-            assertTrue(store.recordViewed("account-a", "third"))
+            assertFalse(store.recordCompleted("account-a", listOf("first", "cloud_first")))
+            assertTrue(store.recordCompleted("account-a", listOf("second")))
+            assertTrue(ReviewStore(prefs) { 1_800_000_000_000L }.recordCompleted("account-a", emptyList()))
             assertFalse(store.claimAttempt("account-b"))
             assertTrue(store.claimAttempt("account-a"))
             assertFalse(ReviewStore(prefs) { 1_800_000_000_000L }.claimAttempt("account-a"))
@@ -52,12 +52,13 @@ class PlayReviewTest {
         var now = 1_800_000_000_000L
         try {
             val store = ReviewStore(prefs) { now }
-            listOf("one", "two", "three").forEach { store.recordViewed("a", it) }
+            assertTrue(store.recordCompleted("a", listOf("one", "two")))
             assertTrue(store.claimAttempt("a"))
-            listOf("one", "two", "three").forEach { assertFalse(store.recordViewed("b", it)) }
+            assertFalse(store.recordCompleted("b", listOf("one", "two")))
             assertFalse(ReviewStore(prefs) { now }.claimAttempt("b"))
             now += ReviewPolicy.COOLDOWN_MILLIS
             assertTrue(ReviewStore(prefs) { now }.claimAttempt("b"))
+            now += ReviewPolicy.COOLDOWN_MILLIS
             assertFalse(store.claimAttempt("a"))
         } finally { context.deleteSharedPreferences(name) }
     }
@@ -67,7 +68,7 @@ class PlayReviewTest {
         val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
         try {
             val store = ReviewStore(prefs) { 1_800_000_000_000L }
-            listOf("one", "two", "three").forEach { store.recordViewed("a", it) }
+            store.recordCompleted("a", listOf("one", "two"))
             store.recordStoreVisit()
             assertFalse(store.claimAttempt("a"))
         } finally { context.deleteSharedPreferences(name) }

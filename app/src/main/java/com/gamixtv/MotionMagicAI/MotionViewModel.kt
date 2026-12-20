@@ -725,6 +725,11 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
                 projectHistoryLoaded = true
             }
             var terminalChanged = false
+            val completedCreations = latest.filter { job ->
+                job.isReady && (job.kind == "image" || job.kind == "video") &&
+                    (job.id in previouslyActive || job.id in previews)
+            }.map { it.id }
+            if(completedCreations.isNotEmpty()) updateReviewMilestone(account, completedCreations)
             for(job in latest.filter { it.state in setOf("succeeded", "failed", "cancelled") && it.id in previouslyActive }) {
                 terminalChanged = true
                 if(job.state == "succeeded") {
@@ -799,6 +804,54 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             finally { if(activeAccountId == account) projectPageLoading = false }
+        }
+    }
+
+    internal suspend fun sharingRequest(account: String, method: String, path: String, body: JSONObject? = null): JSONObject {
+        val session = cloud.session()
+        require(activeAccountId == account && session.user.id == account) { "Your account changed." }
+        return cloud.request(method, path, session, body).also {
+            require(activeAccountId == account) { "Your account changed." }
+        }
+    }
+
+    internal fun downloadSharedCreation(assetId: String, title: String) {
+        val account = activeAccountId ?: return
+        val id = "shared_${UUID.fromString(assetId)}"
+        projects.firstOrNull { it.id == id && File(it.path).isFile }?.let { open(it); return }
+        startWork("Opening shared creation", "Downloading your saved copy.") {
+            val session = cloud.session()
+            require(session.user.id == account && activeAccountId == account) { "Your account changed." }
+            val directory = projectDir(account)
+            val temporary = File(directory, "$id.part")
+            val output = File(directory, "$id.media")
+            try {
+                val mime = cloud.download(assetId, session, temporary) { bytes, total ->
+                    withContext(Dispatchers.Main.immediate) {
+                        if(activeAccountId == account) work.value = work.value?.copy(progress = bytes.toFloat() / total)
+                    }
+                }
+                currentCoroutineContext().ensureActive()
+                require(activeAccountId == account) { "Your account changed." }
+                val image = mime.startsWith("image/")
+                val duration = withContext(Dispatchers.IO) {
+                    val millis = if(image) 0L else {
+                        val retriever = MediaMetadataRetriever()
+                        try {
+                            retriever.setDataSource(temporary.path)
+                            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        } finally { retriever.release() }
+                    }
+                    if(output.exists() && !output.delete()) throw IOException("Could not replace an incomplete download.")
+                    if(!temporary.renameTo(output)) throw IOException("Could not save the shared creation.")
+                    millis
+                }
+                val project = Project(id = id, title = title, path = output.path,
+                    kind = if(image) MediaKind.IMAGE else MediaKind.VIDEO, duration = (duration / 1000).toInt(),
+                    durationMs = duration, aspect = "", mimeType = mime)
+                persistProject(account, project)
+                if(activeAccountId == account) open(project)
+            } finally { withContext(NonCancellable + Dispatchers.IO) { temporary.delete() } }
         }
     }
 
@@ -881,6 +934,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         longStoryDraft = if(savedLong?.modelId == "long-story") savedLong else CreationDraft(modelId = "long-story", resolution = "1080p", duration = 60, generatedAudio = true)
         voiceText = accountId?.let { store.draft("voice", it).prompt }.orEmpty()
         if (accountId != null) {
+            updateReviewMilestone(accountId, emptyList())
             refreshCloudCatalog()
             refreshBilling(recoverPurchases = false)
             playBilling.recover()
@@ -946,17 +1000,12 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         selectedProject = project
         go(Screen.RESULT)
     }
-    fun recordViewedProject(project: Project) {
-        if(project.kind != MediaKind.AUDIO && ownsProject(project)) recordReviewCreation(project.id)
-    }
-    fun recordViewedCloudCreation(jobId: String) {
-        if(cloudJobs.any { it.id == jobId && it.isReady && it.kind in setOf("image", "video") }) recordReviewCreation(jobId)
-    }
-    private fun recordReviewCreation(id: String) {
-        val account = activeAccountId ?: return
+    private fun updateReviewMilestone(account: String, completedCreations: List<String>) {
         val revision = reviewAccountRevision
         viewModelScope.launch {
-            val eligible = withContext(Dispatchers.IO) { runCatching { reviewStore.recordViewed(account, id) }.getOrDefault(false) }
+            val eligible = withContext(Dispatchers.IO) {
+                runCatching { reviewStore.recordCompleted(account, completedCreations) }.getOrDefault(false)
+            }
             if(eligible && activeAccountId == account && revision == reviewAccountRevision) {
                 reviewPending = true
                 reviewOpportunity++
@@ -964,7 +1013,8 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
     fun reviewPromptAllowed(account: String): Boolean = activeAccountId == account && screen == Screen.HOME &&
-        work.value == null && cloudQuote == null && failure == null && info == null && completedJobNotice == null && !billingBusy
+        work.value == null && cloudQuote == null && failure == null && info == null &&
+        generationStartedNotice == null && completedJobNotice == null && !billingBusy
 
     suspend fun claimAutomaticReview(account: String): Boolean {
         if(!reviewPending || !reviewPromptAllowed(account)) return false

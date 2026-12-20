@@ -45,6 +45,8 @@ fun ProjectsScreen(vm: MotionViewModel) {
     var filter by rememberSaveable(account, vm.projectViewRevision) { mutableStateOf(ProjectFilter.ALL) }
     var selectedKey by remember(account, vm.projectViewRevision) { mutableStateOf<String?>(null) }
     var deletion by remember(account) { mutableStateOf<Project?>(null) }
+    var sharing by remember(account) { mutableStateOf<String?>(null) }
+    var sharedInbox by remember(account) { mutableStateOf(false) }
     val local = remember(vm.projects) { vm.projects.distinctBy { it.id }.sortedByDescending { it.createdAt } }
     val localPage = remember(local, limit) { local.take(limit) }
     val available = remember(localPage) { localPage.filter { File(it.path).isFile }.map { it.id }.toSet() }
@@ -56,13 +58,10 @@ fun ProjectsScreen(vm: MotionViewModel) {
         onRefresh = vm::resumeCloudGeneration,
         onLoadMore = { limit += 30; vm.loadMoreProjects() },
         onOpen = { item -> if(item is LibraryItem.Device) vm.open(item.project) else selectedKey = item.key },
-        onOptions = { selectedKey = it.key }, onCreate = { vm.go(Screen.IMAGE) })
+        onOptions = { selectedKey = it.key }, onCreate = { vm.go(Screen.IMAGE) },
+        onShared = { sharedInbox = true })
 
     entries.firstOrNull { it.key == selectedKey }?.let { item ->
-        val viewedJob = (item as? LibraryItem.Cloud)?.job
-        LaunchedEffect(account, viewedJob?.id, viewedJob?.isReady) {
-            if(viewedJob?.isReady == true) vm.recordViewedCloudCreation(viewedJob.id)
-        }
         Dialog(onDismissRequest = { selectedKey = null }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(Modifier.fillMaxSize(), color = Ink) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -99,22 +98,33 @@ fun ProjectsScreen(vm: MotionViewModel) {
                         OutlinedButton(onClick = { selectedKey = null }, modifier = Modifier.fillMaxWidth()) { Text("Back to projects") }
                     }
                 }
+                val shareJob = if(job?.isReady == true) job.id else project?.id?.takeIf { it.startsWith("cloud_") }?.removePrefix("cloud_")
+                if(shareJob != null) OutlinedButton(onClick = {
+                    selectedKey = null
+                    sharing = shareJob
+                }, modifier = Modifier.fillMaxWidth()) { Text("Share to MotionMagic") }
             }
             }
         }
     }
     deletion?.let { project -> DeleteDialog(project.title, { deletion = null }) { deletion = null; vm.delete(project) } }
+    if(sharedInbox) SharedCreationsDialog(vm, dismiss = { sharedInbox = false })
+    sharing?.let { jobId -> SendCreationDialog(vm, jobId, dismiss = { sharing = null }) }
 }
 
 @Composable
 internal fun ProjectLibraryGrid(items: List<LibraryItem>, query: String, changeQuery: (String) -> Unit,
     filter: ProjectFilter, changeFilter: (ProjectFilter) -> Unit, account: String?, active: Int, loading: Boolean,
     error: String?, hasMore: Boolean, onRefresh: () -> Unit, onLoadMore: () -> Unit,
-    onOpen: (LibraryItem) -> Unit, onOptions: (LibraryItem) -> Unit, onCreate: () -> Unit) {
+    onOpen: (LibraryItem) -> Unit, onOptions: (LibraryItem) -> Unit, onCreate: () -> Unit,
+    onShared: (() -> Unit)? = null) {
     val colors = StudioColors
     val columns = if(LocalConfiguration.current.screenWidthDp >= 600) 3 else 2
     LazyVerticalGrid(GridCells.Fixed(columns), modifier = Modifier.fillMaxSize().testTag("projects-grid"),
         contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        if(onShared != null) item(span = { GridItemSpan(maxLineSpan) }) {
+            OutlinedButton(onClick = onShared, modifier = Modifier.fillMaxWidth()) { Text("Shared with me") }
+        }
         item(span = { GridItemSpan(maxLineSpan) }) {
             val compact = LocalConfiguration.current.screenWidthDp < 360 || LocalConfiguration.current.fontScale > 1.2f
             val heading: @Composable (Modifier) -> Unit = { modifier ->

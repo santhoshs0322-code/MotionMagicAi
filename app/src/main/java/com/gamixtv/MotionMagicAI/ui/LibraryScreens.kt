@@ -124,7 +124,8 @@ fun ProfileScreen(vm: MotionViewModel) {
 }
 
 @Composable
-fun SettingsScreen(vm: MotionViewModel, isOwnerAccount: Boolean = false, onOpenAdminPanel: () -> Unit = {}, onNotifications: (Boolean) -> Unit) {
+fun SettingsScreen(vm: MotionViewModel, isOwnerAccount: Boolean = false, onOpenAdminPanel: () -> Unit = {},
+                   dailyInspiration: Boolean? = null, onDailyInspiration: (Boolean) -> Unit = {}, onNotifications: (Boolean) -> Unit) {
     var ratioDialog by remember { mutableStateOf(false) }
     var languageDialog by remember { mutableStateOf(false) }
     var feedbackDialog by remember { mutableStateOf(false) }
@@ -145,6 +146,10 @@ fun SettingsScreen(vm: MotionViewModel, isOwnerAccount: Boolean = false, onOpenA
                 SettingRow(Icons.Rounded.NotificationsNone, "Notifications", onClick = { onNotifications(!vm.settings.notifications) }, trailing = {
                     Switch(vm.settings.notifications, onNotifications)
                 })
+                if(dailyInspiration != null) SettingRow(Icons.Rounded.AutoAwesome, "Daily inspiration",
+                    onClick = { onDailyInspiration(!dailyInspiration) }, trailing = {
+                        Switch(dailyInspiration, onDailyInspiration)
+                    })
                 SettingRow(Icons.Rounded.SaveAlt, "Auto Save to Gallery", if(Build.VERSION.SDK_INT < 29) "Use Download on Android 8–9" else null,
                     onClick = { if(Build.VERSION.SDK_INT >= 29) vm.saveSettings(vm.settings.copy(autoSave = !vm.settings.autoSave))
                     else vm.notice("Save using Download", "On this Android version, use Download to choose where each video is saved.") }, trailing = {

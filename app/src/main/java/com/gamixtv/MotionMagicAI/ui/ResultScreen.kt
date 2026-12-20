@@ -97,12 +97,12 @@ fun MediaPreview(project: Project, modifier: Modifier = Modifier, onError: (Stri
 fun ResultScreen(vm: MotionViewModel, onDownload: (Project) -> Unit, onShare: (Project) -> Unit) {
     val project = vm.selectedProject
     var deleting by remember { mutableStateOf(false) }
+    var sharing by remember(vm.activeAccountId, project?.id) { mutableStateOf(false) }
     var playbackError by remember(project?.id) { mutableStateOf<String?>(null) }
     if(project == null) {
         EmptyState(Icons.Rounded.MovieCreation, "Nothing to preview yet", "Create or open a project to see it here.", "Open projects") { vm.tab(Screen.PROJECTS) }
         return
     }
-    LaunchedEffect(vm.activeAccountId, project.id) { vm.recordViewedProject(project) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(17.dp)) {
         if(project.kind == MediaKind.AUDIO) {
             Box(Modifier.fillMaxWidth().height(180.dp).clip(PanelShape).background(MagicGradient), contentAlignment = Alignment.Center) {
@@ -124,6 +124,11 @@ fun ResultScreen(vm: MotionViewModel, onDownload: (Project) -> Unit, onShare: (P
         OutlinedButton(onClick = { onShare(project) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Icon(Icons.Rounded.Share, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Share"))
         }
+        if(project.id.startsWith("cloud_")) {
+            OutlinedButton(onClick = { sharing = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Share to MotionMagic")
+            }
+        }
         if(project.kind == MediaKind.VIDEO) OutlinedButton(onClick = { vm.continueStory(project) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Icon(Icons.Rounded.VideoLibrary, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Continue story"))
         }
@@ -131,6 +136,7 @@ fun ResultScreen(vm: MotionViewModel, onDownload: (Project) -> Unit, onShare: (P
             Icon(Icons.Rounded.DeleteOutline, null, Modifier.size(18.dp)); Spacer(Modifier.width(7.dp)); Text(tr("Delete local copy"), color = StudioColors.error)
         }
         OutlinedButton(onClick = { vm.tab(Screen.PROJECTS) }, Modifier.fillMaxWidth()) { Text(tr("My Projects")) }
+        if(sharing) SendCreationDialog(vm, project.id.removePrefix("cloud_"), dismiss = { sharing = false })
     }
     if(deleting) DeleteDialog(project.title, { deleting = false }) { deleting = false; vm.delete(project) }
 }
