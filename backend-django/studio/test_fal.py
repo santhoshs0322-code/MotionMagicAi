@@ -49,6 +49,8 @@ class ContractTests(SimpleTestCase):
             video = "resolution" in config
             sources = ("https://test-bucket.s3.amazonaws.com/source.mp4",) if config.get("reference_video") else (
                 None, "https://test-bucket.s3.amazonaws.com/source.jpg")
+            if model["family"] == "photo_tool":
+                sources = ("https://test-bucket.s3.amazonaws.com/source.jpg",)
             for source in sources:
                 with self.subTest(slug=slug, source=bool(source)):
                     payload = {"model": "fal:" + config["app_model_id"], "prompt": "A landscape", "aspect_ratio": "9:16",
@@ -56,7 +58,14 @@ class ContractTests(SimpleTestCase):
                                "config": {**config, "enable_safety_checker": False, "safety_tolerance": "6"}}
                     if video:
                         payload.update(units=config["durations"][0], generated_audio=config["generated_audio"])
-                    _, body = fal_catalog.request(payload, source)
+                    endpoint, body = fal_catalog.request(payload, source)
+                    self.assertIn(fal_catalog.queue_root(endpoint), fal_catalog.QUEUE_ROOTS)
+                    if model["family"] == "photo_tool":
+                        if config["photo_tool"] in ("object-remove", "background-change"):
+                            self.assertEqual(body["safety_tolerance"], "1")
+                        elif config["photo_tool"] == "upscale":
+                            self.assertIs(body["enable_safety_checker"], True)
+                        continue
                     if model["family"] == "nano":
                         self.assertEqual(body["safety_tolerance"], "1")
                         self.assertNotIn("enable_safety_checker", body)  # Not accepted by this endpoint.
@@ -66,7 +75,7 @@ class ContractTests(SimpleTestCase):
 
     def test_every_image_model_has_text_and_reference_contracts_and_one_output(self):
         for slug, model, config, _ in fal_catalog.variants():
-            if "resolution" in config: continue
+            if "resolution" in config or model["family"] == "photo_tool": continue
             for ratio in config["aspect_ratios"]:
                 for source in (None, "https://test-bucket.s3.amazonaws.com/signed-source"):
                     with self.subTest(slug=slug, ratio=ratio, source=bool(source)):
@@ -75,7 +84,7 @@ class ContractTests(SimpleTestCase):
                         self.assertEqual(body["num_images"], 1)
                         self.assertFalse(body["sync_mode"])
                         if source:
-                            self.assertEqual(body.get("image_url") or body.get("image_urls"), source if model["family"] == "qwen" else [source])
+                            self.assertEqual(body.get("image_url") or body.get("image_urls"), source if model["family"] in ("qwen", "zimage") else [source])
                         size = body.get("image_size")
                         if size and model["family"] in ("gpt", "seedream_pro", "seedream_lite", "seedream_45"):
                             area = size["width"] * size["height"]
@@ -332,6 +341,51 @@ class FalFlowTests(TestCase):
         self.assertFalse(worker.run_one())
         self.assertNotIn("headers", get.call_args.kwargs)  # No credentials on media GET.
         self.assertEqual(Ledger.objects.filter(kind="charge").count(), 1)
+
+    @patch("studio.fal.requests.post")
+    @patch("studio.fal.requests.get")
+    @patch("studio.fal.storage.client")
+    @patch("studio.fal.storage.existing_generated_image", return_value=None)
+    @patch("studio.fal.storage.put_generated_stream")
+    @patch("studio.worker.storage.provider_output")
+    @patch("studio.worker.thumbnails.generate")
+    def test_photo_edits_fetch_and_save_completed_jpeg(self, thumbnail, saved_asset, stream, existing, s3, get, post):
+        source = Asset.objects.create(account=self.account, key=f"accounts/{self.account.pk}/image/uploaded/source",
+                                      mime="image/jpeg", size=5, ready=True)
+        s3.return_value.generate_presigned_url.return_value = "https://test-bucket.s3.amazonaws.com/source"
+        for service in ("photo-object-remove", "photo-background-change"):
+            with self.subTest(service=service):
+                quote = services.create_quote(self.account, {
+                    "service": service, "prompt": "Edit the photo", "input_kind": "image", "asset_id": str(source.pk),
+                })
+                job, _ = services.submit_job(self.account, quote.pk, service + "-result")
+                request_id = service + "-fal-id"
+                post.reset_mock()
+                get.reset_mock()
+                post.return_value = Response({"request_id": request_id}, status=202)
+                worker.run_one()
+                job.refresh_from_db()
+                self.assertEqual((job.state, job.provider_id), ("running", request_id))
+                self.assertEqual(job.provider_context["root"], "fal-ai/image-editing")
+
+                key = storage.generated_key(job, "image/jpeg")
+                asset = Asset.objects.create(account=self.account, key=key, mime="image/jpeg", size=5, ready=True)
+                saved_asset.return_value = asset
+                stream.return_value = {"key": key, "mime": "image/jpeg", "size": 5}
+                media = Response()
+                media.headers["Content-Type"] = "image/jpeg"
+                url = "https://v3b.fal.media/fixture.jpg"
+                get.side_effect = [Response({"status": "COMPLETED"}),
+                    Response({"images": [{"url": url, "content_type": "image/jpeg", "file_size": None, "file_name": None}]}),
+                    media]
+                Job.objects.filter(pk=job.pk).update(next_attempt_at=timezone.now())
+                worker.run_one()
+                job.refresh_from_db()
+                self.assertEqual((job.state, job.output_id), ("succeeded", asset.pk))
+                self.assertGreater(job.charged_paise, 0)
+                base = f"https://queue.fal.run/fal-ai/image-editing/requests/{request_id}"
+                self.assertEqual([call.args[0] for call in get.call_args_list], [base + "/status", base, url])
+                post.assert_called_once()
 
     def test_success_cannot_settle_without_a_ready_saved_output(self):
         job = self.job()

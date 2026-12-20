@@ -290,7 +290,8 @@ def create_quote(account, data):
         actual_kind = "video" if asset.mime == "video/mp4" else "image"
         if input_kind is not None and input_kind != actual_kind:
             raise Problem("Source media differs from the quoted input type.")
-        payload["input_kind"] = actual_kind
+        input_kind = actual_kind
+        payload["input_kind"] = input_kind
         payload["input_key"] = asset.key
         payload["asset_id"] = str(asset.pk)
     if rate_config.get("photo_tool") and (payload.get("input_kind") != "image" or not payload.get("config", {}).get("photo_tool")):

@@ -157,7 +157,7 @@ def submit(job):
             log.warning("fal_submit_invalid_response job_id=%s endpoint=%s reason=missing_or_invalid_request_id", job.pk, endpoint)
             return terminal(job)
         # Save before any result fetch. Reconciliation uses this ID after a worker restart.
-        root = "/".join(endpoint.split("/")[:2])
+        root = fal_catalog.queue_root(endpoint)
         saved = Job.objects.filter(pk=job.pk, lease_id=job.lease_id).update(provider_id=identifier, provider_context={**job.provider_context, "root": root, "endpoint": endpoint})
         if not saved:
             raise ValueError("Worker lease was lost")
@@ -209,8 +209,8 @@ def reconcile(job):
     if not job.provider_id or job.created_at < timezone.now() - timedelta(hours=24):
         return terminal(job)
     root = job.provider_context.get("root")
-    allowed = {"fal-ai/kling-video", "fal-ai/pixverse", "fal-ai/qwen-image", "fal-ai/qwen-image-edit", "fal-ai/nano-banana", "fal-ai/bytedance", "openai/gpt-image-2.5", "openai/gpt-image-2", "bytedance/seedream", "fal-ai/z-image", "fal-ai/seedvr", "fal-ai/codeformer", "fal-ai/imageutils", "fal-ai/image-apps-v2"}
-    if root not in allowed or not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", job.provider_id):
+    if not isinstance(root, str) or root not in fal_catalog.QUEUE_ROOTS or not re.fullmatch(r"[A-Za-z0-9_-]{1,160}", job.provider_id):
+        log.warning("fal_queue_identity_invalid job_id=%s", job.pk)
         return terminal(job)
     base = f"{QUEUE}/{root}/requests/{job.provider_id}"
     headers = {"Authorization": f"Key {settings.FAL_KEY}"}

@@ -6,6 +6,9 @@ Safety controls verified against all 24 endpoint schemas on 2026-11-06.
 """
 import math
 
+KLING_ROOT = "fal-ai/kling-video"
+PIXVERSE_ROOT = "fal-ai/pixverse"
+
 RATIOS = ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"]
 MODELS = {
     "qwen-image": dict(title="Qwen Image", text="fal-ai/qwen-image", edit="fal-ai/qwen-image-edit", sizes=["720p", "1080p"], family="qwen"),
@@ -36,6 +39,19 @@ PHOTO_TOOLS = {
 }
 PROVIDER_MODELS = {"fal:" + name for name in MODELS | PHOTO_TOOLS}
 LAUNCH_MODELS = PROVIDER_MODELS - {"fal:nano-banana"}
+
+
+def queue_root(endpoint):
+    return "/".join(endpoint.split("/", 2)[:2])
+
+
+# fal looks up queued requests on the app root. Build the allowlist from the
+# same pinned routes used at submission so new image tools can be reconciled.
+QUEUE_ROOTS = frozenset(
+    {KLING_ROOT, PIXVERSE_ROOT}
+    | {queue_root(model[mode]) for model in MODELS.values() for mode in ("text", "edit") if mode in model}
+    | {queue_root(tool["endpoint"]) for tool in PHOTO_TOOLS.values()}
+)
 
 
 def variants():
@@ -116,7 +132,7 @@ def request(payload, source_url=None, reference_urls=None):
         if family in ("kling_reference", "kling_edit"):
             if not source_url:
                 raise ValueError("Kling story reference needs a video")
-            endpoint = "fal-ai/kling-video/o3/pro/video-to-video/" + ("edit" if family == "kling_edit" else "reference")
+            endpoint = KLING_ROOT + "/o3/pro/video-to-video/" + ("edit" if family == "kling_edit" else "reference")
             body.update(video_url=source_url, keep_audio=sound)
             if family == "kling_reference":
                 body.update(duration=str(duration), aspect_ratio=ratio)
@@ -124,10 +140,10 @@ def request(payload, source_url=None, reference_urls=None):
                 body["image_urls"] = reference_urls
         elif family == "kling":
             tier = "standard" if size == "720p" else "pro"
-            endpoint = f"fal-ai/kling-video/o3/{tier}/{mode}"
+            endpoint = f"{KLING_ROOT}/o3/{tier}/{mode}"
             body.update(duration=str(duration), generate_audio=sound)
         else:
-            endpoint = f"fal-ai/pixverse/v6/{mode}"
+            endpoint = f"{PIXVERSE_ROOT}/v6/{mode}"
             body.update(duration=duration, resolution=size, generate_audio_switch=sound, generate_multi_clip_switch=False)
         # Both providers derive I2V geometry from the input image, not a ratio parameter.
         if source_url and family not in ("kling_reference", "kling_edit"):
