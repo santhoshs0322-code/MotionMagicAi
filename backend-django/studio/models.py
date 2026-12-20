@@ -343,6 +343,8 @@ class DailyInspirationSchedule(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     enabled = models.BooleanField(default=False)
     offer_enabled = models.BooleanField(default=False)
+    rotate_presets = models.BooleanField(default=False)
+    next_preset_number = models.PositiveSmallIntegerField(default=1, editable=False)
     send_time = models.TimeField(default="19:00")
     title = models.CharField(max_length=80, default="Try something new with MotionMagic AI")
     message = models.CharField(max_length=180, default="Pick a photo or a prompt and turn it into your next creation.")

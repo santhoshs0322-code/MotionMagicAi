@@ -12,7 +12,7 @@ from PIL import Image
 
 from .authentication import issue_token
 from . import bundled_templates
-from .daily_inspiration import ScheduleForm, send_due
+from .daily_inspiration import PRESET_SEQUENCE, ScheduleForm, send_due
 from .models import Account, DailyInspirationInstallation, DailyInspirationSchedule, Rate, ShowcaseTemplate
 
 
@@ -90,6 +90,58 @@ class DailyInspirationAttachmentTests(TestCase):
 
     def save(self, **changes):
         return self.client.post(self.endpoint, {**self.fields, **changes})
+
+    @patch("studio.daily_inspiration.send_to_firebase", return_value=True)
+    def test_rotation_delivers_twenty_presets_then_starts_at_one(self, deliver):
+        self.assertRedirects(self.save(enabled="on", rotate_presets="on"), self.endpoint)
+        due = datetime(2026, 12, 20, 13, 30, tzinfo=timezone.utc)
+        self.assertEqual(len(PRESET_SEQUENCE), 20)
+        for day, preset in enumerate((*PRESET_SEQUENCE, PRESET_SEQUENCE[0])):
+            with self.subTest(day=day):
+                self.assertTrue(send_due(due + timedelta(days=day)))
+                self.assertFalse(send_due(due + timedelta(days=day, minutes=20)))
+                self.assertEqual(deliver.call_args.args[1:3], (preset["title"], preset["message"]))
+                self.assertEqual(deliver.call_args.kwargs["attachment"], {
+                    "destination": preset["destination"], "artwork_id": str(preset["artwork_id"]),
+                })
+        self.assertEqual(deliver.call_count, 21)
+        self.assertEqual(self.client.get(self.endpoint).context["next_preset"]["number"], 2)
+        self.assertRedirects(self.save(enabled="on", rotate_presets="on", rotation_start="20"), self.endpoint)
+        self.assertEqual(self.client.get(self.endpoint).context["next_preset"]["number"], 20)
+        self.assertFalse(send_due(due + timedelta(days=20, hours=1)))
+
+    def test_owner_can_preview_and_save_a_fixed_preset_with_all_fields(self):
+        preset = PRESET_SEQUENCE[5]
+        page = self.client.get(self.endpoint)
+        self.assertContains(page, "Use as fixed campaign", count=20)
+        response = self.save(use_preset=preset["slug"], rotate_presets="on")
+        item = DailyInspirationSchedule.objects.get()
+        self.assertIsNone(item.artwork_id)
+        self.assertEqual(response.context["selected_preset"], preset)
+        form = response.context["form"]
+        self.assertRedirects(self.save(**{
+            name: form[name].value() for name in ("title", "message", "destination", "image_source", "selected_preset")
+        }), self.endpoint)
+        item.refresh_from_db()
+        self.assertEqual((item.title, item.message, item.destination),
+                         (preset["title"], preset["message"], preset["destination"]))
+        self.assertFalse(item.rotate_presets)
+        self.assertTrue(item.artwork_id)
+        preview = self.client.get(f"/api/v1/daily-inspiration/artwork/{preset['artwork_id']}")
+        self.assertEqual(preview.status_code, 200)
+        self.assertEqual(bytes(item.artwork), b"".join(preview.streaming_content))
+
+    def test_all_preset_images_fit_android_delivery_limits(self):
+        for preset in PRESET_SEQUENCE:
+            with self.subTest(preset=preset["slug"]):
+                response = self.client.get(f"/api/v1/daily-inspiration/artwork/{preset['artwork_id']}")
+                self.assertEqual(response["Content-Type"], "image/webp")
+                data = b"".join(response.streaming_content)
+                self.assertLessEqual(len(data), 300 * 1024)
+                with Image.open(io.BytesIO(data)) as image:
+                    self.assertEqual(image.format, "WEBP")
+                    self.assertLessEqual(image.width, 1200)
+                    self.assertLessEqual(image.height, 900)
 
     def test_upload_is_bounded_published_and_can_be_reused_then_removed(self):
         original = io.BytesIO()

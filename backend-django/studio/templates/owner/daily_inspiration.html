@@ -1,4 +1,17 @@
 {% extends "owner/base.html" %}{% block content %}
+<style>
+  .campaign-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,245px),1fr));gap:14px;margin:16px 0 24px}
+  .campaign-card{display:flex;flex-direction:column;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+  .campaign-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:var(--ink)}
+  .campaign-copy{display:flex;flex:1;flex-direction:column;align-items:flex-start;padding:14px;gap:8px}
+  .campaign-copy h3,.campaign-copy p{margin:0}
+  .campaign-copy button{margin-top:auto}
+  .campaign-copy button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  .campaign-preview{display:block;width:min(320px,100%);height:auto;border-radius:12px}
+  .schedule-section{border:0;padding:0;margin:18px 0;min-width:0}
+  .schedule-section legend{font-size:17px;font-weight:700}
+  .schedule-field{margin:14px 0}
+</style>
 <h1>Daily inspiration</h1>
 <p class="muted">Manage the Android opt-in prompt and send one daily message to devices that have enabled Daily inspiration.</p>
 <div class="cards">
@@ -8,10 +21,54 @@
 <p class="muted">Counts include devices that reported enabled notifications in the last {{ report_days }} days. Updated Android apps report when signed in.</p>
 {% if not configured %}<p class="notice">Configure Firebase Cloud Messaging on the server before enabling the schedule.</p>{% endif %}
 {% if schedule.last_attempt_on %}<p>Last attempt on {{ schedule.last_attempt_on }} · {{ schedule.last_status }}</p>{% endif %}
-{% if schedule.artwork_id %}<p><img src="{% url 'daily-inspiration-artwork' schedule.artwork_id %}" alt="Current notification image" style="display:block;width:min(320px,100%);height:auto;border-radius:12px"></p>{% endif %}
-<form method="post" enctype="multipart/form-data" class="panel form-page">
+<form id="schedule-editor" method="post" enctype="multipart/form-data" class="panel form-page">
   {% csrf_token %}
-  {{ form.as_p }}
+  {{ form.non_field_errors }}
+  {{ form.selected_preset }}
+  {{ form.selected_preset.errors }}
+  <fieldset class="schedule-section">
+    <legend>Schedule and rotation</legend>
+    <div class="schedule-field">{{ form.enabled.as_field_group }}</div>
+    <div class="schedule-field">{{ form.send_time.as_field_group }}</div>
+    <div class="schedule-field">{{ form.rotate_presets.as_field_group }}</div>
+    <p class="muted">Next in rotation <strong>{{ next_preset.number }}. {{ next_preset.title }}</strong></p>
+    <div class="schedule-field">{{ form.rotation_start.as_field_group }}</div>
+    <div class="schedule-field">{{ form.offer_enabled.as_field_group }}</div>
+  </fieldset>
+  <fieldset class="schedule-section">
+    <legend>Fixed campaign</legend>
+    <p><a href="#campaign-presets">Browse all 20 presets</a></p>
+    {% if selected_preset %}
+      <img class="campaign-preview" src="{% url 'daily-inspiration-artwork' selected_preset.artwork_id %}" alt="">
+      <p class="notice">Preset {{ selected_preset.number }} loaded. Edit the details if needed, then save the schedule.</p>
+    {% elif schedule.artwork_id %}
+      <img class="campaign-preview" src="{% url 'daily-inspiration-artwork' schedule.artwork_id %}" alt="Saved fixed campaign image">
+    {% endif %}
+    <div class="schedule-field">{{ form.title.as_field_group }}</div>
+    <div class="schedule-field">{{ form.message.as_field_group }}</div>
+    <div class="schedule-field">{{ form.destination.as_field_group }}</div>
+    <div class="schedule-field">{{ form.template.as_field_group }}</div>
+    <div class="schedule-field">{{ form.image_source.as_field_group }}</div>
+    <div class="schedule-field">{{ form.image_upload.as_field_group }}</div>
+  </fieldset>
   <button type="submit">Save schedule</button>
 </form>
+<section id="campaign-presets" aria-labelledby="campaign-presets-title">
+  <h2 id="campaign-presets-title">Campaign presets</h2>
+  <div class="campaign-grid">
+    {% for preset in presets %}
+      <article class="campaign-card">
+        <img src="{% url 'daily-inspiration-artwork' preset.artwork_id %}" alt="" width="320" height="180" loading="lazy">
+        <div class="campaign-copy">
+          <small>Open on tap · {{ preset.destination_label }}</small>
+          <h3>{{ preset.number }}. {{ preset.title }}</h3>
+          <p>{{ preset.message }}</p>
+          <button type="submit" name="use_preset" value="{{ preset.slug }}" form="schedule-editor" formnovalidate
+                  formaction="{% url 'owner-daily-inspiration' %}#schedule-editor"
+                  aria-label="Use preset {{ preset.number }} as the fixed campaign">Use as fixed campaign</button>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+</section>
 {% endblock %}

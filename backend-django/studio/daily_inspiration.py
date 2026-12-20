@@ -1,5 +1,7 @@
 from datetime import datetime, time, timedelta
 import io
+import json
+from pathlib import Path
 import uuid
 from zoneinfo import ZoneInfo
 
@@ -8,7 +10,7 @@ from django import forms
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Count
-from django.http import Http404, HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
@@ -23,6 +25,19 @@ from .owner import owner_only
 TOPIC = "motionmagic_daily_inspiration_v1"
 INDIA_TIME = ZoneInfo("Asia/Kolkata")
 RECENT_REPORT_DAYS = 30
+PRESET_DIRECTORY = Path(__file__).with_name("daily_inspiration_presets")
+PRESETS = json.loads((PRESET_DIRECTORY / "catalogue.json").read_text(encoding="utf-8"))
+DESTINATION_LABELS = dict(DailyInspirationSchedule.DESTINATIONS)
+for number, preset in enumerate(PRESETS.values(), 1):
+    preset["number"] = number
+    preset["artwork_id"] = uuid.uuid5(uuid.NAMESPACE_URL, f"motionmagicai.in/daily-inspiration/{preset['slug']}")
+    preset["destination_label"] = DESTINATION_LABELS[preset["destination"]]
+PRESET_SEQUENCE = tuple(PRESETS.values())
+PRESETS_BY_ARTWORK = {preset["artwork_id"]: preset for preset in PRESET_SEQUENCE}
+
+
+def preset_at(number):
+    return PRESET_SEQUENCE[(number - 1) % len(PRESET_SEQUENCE)]
 
 
 def configured():
@@ -71,11 +86,22 @@ def send_due(now=None):
             return False
         current.last_attempt_on = day
         current.last_status = "sending"
-        current.save(update_fields=["last_attempt_on", "last_status"])
+        fields = ["last_attempt_on", "last_status"]
+        preset = None
+        if current.rotate_presets:
+            preset = preset_at(current.next_preset_number)
+            current.next_preset_number = preset["number"] % len(PRESET_SEQUENCE) + 1
+            fields.append("next_preset_number")
+        current.save(update_fields=fields)
     tomorrow = datetime.combine(day + timedelta(days=1), time.min, INDIA_TIME)
     ttl = max(0, int((tomorrow - local).total_seconds()))
     try:
-        sent = send_to_firebase(day, current.title, current.message, ttl, attachment=delivery_attachment(current))
+        if preset:
+            sent = send_to_firebase(day, preset["title"], preset["message"], ttl, attachment={
+                "destination": preset["destination"], "artwork_id": str(preset["artwork_id"]),
+            })
+        else:
+            sent = send_to_firebase(day, current.title, current.message, ttl, attachment=delivery_attachment(current))
     except Exception:
         # An interrupted HTTP request may have reached FCM. Keep the claim for this date.
         sent = False
@@ -109,18 +135,26 @@ class ScheduleForm(forms.ModelForm):
     send_time = forms.TimeField(input_formats=["%H:%M"], widget=forms.TimeInput(format="%H:%M", attrs={"type": "time"}),
                                 label="Send time in India (IST)")
     template = NotificationTemplateChoice(queryset=ShowcaseTemplate.objects.none(), required=False)
+    rotation_start = forms.TypedChoiceField(required=False, coerce=int, empty_value=None, label="Set the next preset",
+        choices=[("", "Keep the current position")] + [
+            (preset["number"], f"{preset['number']}. {preset['title']}") for preset in PRESET_SEQUENCE
+        ])
+    selected_preset = forms.ChoiceField(required=False, widget=forms.HiddenInput,
+        choices=[(slug, preset["title"]) for slug, preset in PRESETS.items()])
     image_upload = forms.FileField(required=False, label="Notification image upload",
         help_text="JPG, PNG or WebP up to 5 MB. The image is resized for Android. Use artwork intended for all subscribers.",
         widget=forms.ClearableFileInput(attrs={"accept": "image/jpeg,image/png,image/webp"}))
 
     class Meta:
         model = DailyInspirationSchedule
-        fields = ["enabled", "send_time", "title", "message", "destination", "template", "image_source",
-                  "image_upload", "offer_enabled"]
+        fields = ["enabled", "send_time", "rotate_presets", "rotation_start", "title", "message",
+                  "destination", "template", "image_source", "image_upload", "offer_enabled", "selected_preset"]
         labels = {"enabled": "Send daily notifications", "offer_enabled": "Show the Android opt-in prompt",
-                  "destination": "Open on tap", "image_source": "Notification image"}
+                  "destination": "Open on tap", "image_source": "Notification image",
+                  "rotate_presets": "Rotate through all 20 presets automatically"}
         help_texts = {
             "offer_enabled": "Ask once after a successful creation. This controls the popup. Existing subscribers can still receive scheduled messages.",
+            "rotate_presets": "Advance after each scheduled attempt and return to preset 1 after preset 20. Turn off rotation to use the fixed campaign below.",
         }
 
     def __init__(self, *args, **kwargs):
@@ -133,6 +167,7 @@ class ScheduleForm(forms.ModelForm):
     def clean(self):
         data = super().clean()
         choice, template, upload = data.get("image_source"), data.get("template"), data.get("image_upload")
+        preset = PRESETS.get(data.get("selected_preset"))
         if (choice == "template" or data.get("destination") == "template") and template is None:
             if "template" not in self.errors:
                 self.add_error("template", "Select a published template for the destination or image.")
@@ -140,11 +175,17 @@ class ScheduleForm(forms.ModelForm):
         if upload and choice != "upload":
             self.add_error("image_upload", "Choose Upload an image to attach this file.")
             return data
-        if choice == "upload" and not upload and not self.can_keep_upload:
+        if choice == "upload" and not upload and not preset and not self.can_keep_upload:
             self.add_error("image_upload", "Choose an image to upload.")
             return data
         if choice == "none":
             self.replace_artwork = True
+        elif choice == "upload" and preset and not upload:
+            try:
+                self.image_data = (PRESET_DIRECTORY / f"{preset['slug']}.webp").read_bytes()
+                self.replace_artwork = True
+            except OSError:
+                self.add_error("image_upload", "This preset image could not be loaded. Choose another preset or upload an image.")
         elif upload or choice == "template":
             try:
                 file = upload if upload else io.BytesIO(template_image(template))
@@ -168,11 +209,24 @@ class ScheduleForm(forms.ModelForm):
 def schedule(request):
     current, _ = DailyInspirationSchedule.objects.defer("artwork").get_or_create(pk=1)
     if request.method == "POST":
-        form = ScheduleForm(request.POST, request.FILES, instance=current)
-        if form.is_valid():
+        draft = request.POST.copy()
+        picked = PRESETS.get(draft.get("use_preset"))
+        if "use_preset" in draft and not picked:
+            raise Http404()
+        if picked:
+            draft.update({"title": picked["title"], "message": picked["message"], "destination": picked["destination"],
+                          "image_source": "upload", "template": "", "selected_preset": picked["slug"], "rotate_presets": ""})
+            form = ScheduleForm(draft, instance=current)
+        else:
+            form = ScheduleForm(draft, request.FILES, instance=current)
+        if "use_preset" not in draft and form.is_valid():
             # Saving the schedule must not overwrite a worker's newly claimed send date.
             updated = form.save(commit=False)
-            fields = [f for f in ScheduleForm.Meta.fields if f != "image_upload"]
+            fields = ["enabled", "send_time", "rotate_presets", "title", "message",
+                      "destination", "template", "image_source", "offer_enabled"]
+            if form.cleaned_data["rotation_start"] is not None:
+                updated.next_preset_number = form.cleaned_data["rotation_start"]
+                fields.append("next_preset_number")
             if form.replace_artwork:
                 updated.artwork = form.image_data
                 updated.artwork_id = uuid.uuid4() if form.image_data else None
@@ -188,11 +242,22 @@ def schedule(request):
     return render(request, "owner/daily_inspiration.html", {
         "form": form, "schedule": current, "configured": configured(),
         "opt_ins": opt_ins, "report_days": RECENT_REPORT_DAYS,
+        "presets": PRESET_SEQUENCE, "next_preset": preset_at(current.next_preset_number),
+        "selected_preset": PRESETS.get(form["selected_preset"].value()),
     })
 
 
 @require_http_methods(["GET", "HEAD"])
 def artwork(request, identifier):
+    preset = PRESETS_BY_ARTWORK.get(identifier)
+    if preset:
+        try:
+            source = (PRESET_DIRECTORY / f"{preset['slug']}.webp").open("rb")
+        except FileNotFoundError as error:
+            raise Http404() from error
+        response = FileResponse(source, content_type="image/webp")
+        response["Cache-Control"] = "public, max-age=86400"
+        return response
     row = DailyInspirationSchedule.objects.filter(pk=1, artwork_id=identifier).values(
         "artwork", "image_source", "template_id",
     ).first()

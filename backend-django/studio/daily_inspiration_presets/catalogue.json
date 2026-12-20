@@ -1,0 +1,122 @@
+{
+  "01-floating-palace": {
+    "slug": "01-floating-palace",
+    "title": "A little inspiration to start",
+    "message": "Step into MotionMagic AI and find something new to create.",
+    "destination": "home"
+  },
+  "02-emerald-portrait": {
+    "slug": "02-emerald-portrait",
+    "title": "Create a cinematic portrait",
+    "message": "Try this idea: emerald silk, a midnight backdrop, and a splash of magenta light.",
+    "destination": "create_image"
+  },
+  "03-rising-lantern": {
+    "slug": "03-rising-lantern",
+    "title": "Give a still photo motion",
+    "message": "Upload a photo and describe one simple movement, like a lantern drifting into the sky.",
+    "destination": "image_to_video"
+  },
+  "04-neon-rain": {
+    "slug": "04-neon-rain",
+    "title": "Make a scene from a sentence",
+    "message": "Try a slow camera glide through a neon-lit street after the rain.",
+    "destination": "text_to_video"
+  },
+  "05-coastal-drive": {
+    "slug": "05-coastal-drive",
+    "title": "What happens in the next scene?",
+    "message": "Start with a reference clip and describe where the story goes next.",
+    "destination": "continue_story"
+  },
+  "06-sharper-details": {
+    "slug": "06-sharper-details",
+    "title": "Bring out the finer details",
+    "message": "Try Upscale on a small photo you want to use at a larger size.",
+    "destination": "tool_upscale"
+  },
+  "07-portrait-restoration": {
+    "slug": "07-portrait-restoration",
+    "title": "Give an old portrait a second look",
+    "message": "Try Restore Portrait on a faded family photo.",
+    "destination": "tool_portrait"
+  },
+  "08-clean-cutout": {
+    "slug": "08-clean-cutout",
+    "title": "Make your subject stand out",
+    "message": "Try Remove Background to create a cutout for another design.",
+    "destination": "tool_background"
+  },
+  "09-golden-hour": {
+    "slug": "09-golden-hour",
+    "title": "Give your photo a golden-hour glow",
+    "message": "Try the Golden Hour filter on a street or travel photo.",
+    "destination": "tool_filter"
+  },
+  "10-clean-garden": {
+    "slug": "10-clean-garden",
+    "title": "Clear a distraction from your photo",
+    "message": "Upload a photo and describe the object you want removed.",
+    "destination": "tool_object_remove"
+  },
+  "11-alpine-backdrop": {
+    "slug": "11-alpine-backdrop",
+    "title": "Take your portrait somewhere new",
+    "message": "Try swapping the backdrop for a mountain lake at sunrise.",
+    "destination": "tool_background_change"
+  },
+  "12-mars-astronaut": {
+    "slug": "12-mars-astronaut",
+    "title": "Your first portrait on Mars",
+    "message": "Explore the Mars Astronaut template and recreate it with your own photo.",
+    "destination": "templates"
+  },
+  "13-cherry-blossom-anime": {
+    "slug": "13-cherry-blossom-anime",
+    "title": "Try an anime portrait",
+    "message": "Explore Anime Transformation and use your photo as the reference.",
+    "destination": "templates"
+  },
+  "14-rooftop-hero": {
+    "slug": "14-rooftop-hero",
+    "title": "Give yourself a superhero look",
+    "message": "Try the Superhero Transformation template with your own photo.",
+    "destination": "templates"
+  },
+  "15-wedding-portrait": {
+    "slug": "15-wedding-portrait",
+    "title": "Create a wedding-inspired portrait",
+    "message": "Explore the Traditional Wedding Look template with warm, elegant lighting.",
+    "destination": "templates"
+  },
+  "16-woodland-story": {
+    "slug": "16-woodland-story",
+    "title": "One idea, a whole story",
+    "message": "Imagine a traveler meeting a talking fox. Use that idea to start a Long Story.",
+    "destination": "long_story"
+  },
+  "17-alpine-train": {
+    "slug": "17-alpine-train",
+    "title": "Direct your own opening shot",
+    "message": "Try a wide camera shot following a train across a mountain bridge at sunrise.",
+    "destination": "text_to_video"
+  },
+  "18-twilight-arch": {
+    "slug": "18-twilight-arch",
+    "title": "Revisit something you made",
+    "message": "Open My Projects to find your saved images and videos.",
+    "destination": "projects"
+  },
+  "19-clay-observatory": {
+    "slug": "19-clay-observatory",
+    "title": "Try a handmade clay look",
+    "message": "Create a tiny observatory from colorful clay beneath a star-filled sky.",
+    "destination": "create_image"
+  },
+  "20-canyon-flight": {
+    "slug": "20-canyon-flight",
+    "title": "Turn a photo into a sweeping shot",
+    "message": "Pick an outdoor photo and describe a slow camera sweep through the scene.",
+    "destination": "image_to_video"
+  }
+}
