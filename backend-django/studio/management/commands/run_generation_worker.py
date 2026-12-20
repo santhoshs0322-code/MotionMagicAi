@@ -6,7 +6,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
 from django.core.cache import cache
-from studio import fal_billing
+from studio import daily_inspiration, fal_billing
 from studio.worker import run_one
 from studio.provider import configured
 
@@ -34,6 +34,7 @@ class Command(BaseCommand):
         signal.signal(signal.SIGTERM, stop)
         signal.signal(signal.SIGINT, stop)
         last_cost_sync = 0
+        last_notification_check = 0
         while not stopping:
             close_old_connections()
             try:
@@ -56,6 +57,12 @@ class Command(BaseCommand):
                 worked = False
             if options["once"]:
                 break
+            if daily_inspiration.configured() and time.monotonic() - last_notification_check >= 60:
+                last_notification_check = time.monotonic()
+                try:
+                    daily_inspiration.send_due()
+                except Exception as exc:
+                    self.stderr.write(f"Daily inspiration check failed ({type(exc).__name__}).")
             if fal_billing.configured() and time.monotonic() - last_cost_sync >= 300:
                 last_cost_sync = time.monotonic()
                 try:

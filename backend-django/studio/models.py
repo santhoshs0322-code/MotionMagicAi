@@ -309,6 +309,38 @@ class Job(models.Model):
                    models.Index(fields=["next_attempt_at", "lease_until"], name="job_claim_pending_idx",
                                 condition=Q(state__in=("queued", "submitting", "running", "uncertain")))]
 
+class ShareIdentity(models.Model):
+    account = models.OneToOneField(Account, on_delete=models.CASCADE, primary_key=True)
+    code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+
+
+class CreationShare(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    sender = models.ForeignKey(Account, on_delete=models.CASCADE, related_name="+")
+    recipient = models.ForeignKey(Account, null=True, on_delete=models.CASCADE, related_name="+")
+    source = models.ForeignKey(Asset, on_delete=models.PROTECT, related_name="+")
+    received_asset = models.OneToOneField(Asset, null=True, on_delete=models.PROTECT, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    dismissed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["recipient", "-created_at", "-id"], name="creation_share_inbox_idx")]
+
+
+class DailyInspirationSchedule(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    enabled = models.BooleanField(default=False)
+    send_time = models.TimeField(default="19:00")
+    title = models.CharField(max_length=80, default="Try something new with MotionMagic AI")
+    message = models.CharField(max_length=180, default="Pick a photo or a prompt and turn it into your next creation.")
+    last_attempt_on = models.DateField(null=True, editable=False)
+    last_status = models.CharField(max_length=12, blank=True, editable=False)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(pk=1), name="one_daily_inspiration_schedule")]
+
+
 class StoryWorkSlot(models.Model):
     """Database-wide limits, independent of worker count and customer account."""
     name = models.CharField(primary_key=True, max_length=80)

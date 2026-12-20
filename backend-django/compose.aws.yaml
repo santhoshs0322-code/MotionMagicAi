@@ -43,6 +43,7 @@ services:
         condition: service_completed_successfully
     volumes:
       - ./secrets/google-play.json:/run/secrets/google-play.json:ro
+      - ./secrets/firebase:/run/firebase:ro
     restart: unless-stopped
 
   web:

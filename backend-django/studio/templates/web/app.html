@@ -40,6 +40,40 @@
     <button type="submit" class="quiet wide">Not now</button>
   </form>
 </dialog>
+<dialog id="share-send-dialog" aria-labelledby="share-send-heading">
+  <form id="share-send-form" class="dialog-body">
+    <h2 id="share-send-heading">Share to MotionMagic</h2>
+    <p class="muted">The recipient can find their share code in My Projects → Shared with me.</p>
+    <label>Recipient share code<input id="share-recipient-code" maxlength="40" required autocomplete="off"></label>
+    <label id="share-link-result" class="hidden">One-use link · valid for 7 days<input id="share-created-link" readonly></label>
+    <p id="share-send-status" role="status"></p>
+    <div class="dialog-actions">
+      <button type="button" id="share-send-close" class="quiet">Close</button>
+      <button type="button" id="share-create-link" class="secondary">Create link</button>
+      <button type="button" id="share-copy-link" class="secondary hidden">Copy link</button>
+      <button type="submit" class="primary">Send invitation</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="share-inbox-dialog" aria-labelledby="share-inbox-heading">
+  <div class="dialog-body">
+    <h2 id="share-inbox-heading">Shared with me</h2>
+    <p class="muted">Give your share code to someone so they can send you a creation.</p>
+    <label>Your share code<input id="share-own-code" readonly></label>
+    <div><button id="share-copy-code" class="secondary" type="button">Copy share code</button></div>
+    <form id="share-accept-form">
+      <label>Invitation link<input id="share-paste-link" maxlength="512" required autocomplete="off"></label>
+      <button type="submit" class="secondary">Accept link</button>
+    </form>
+    <p id="share-inbox-status" role="status"></p>
+    <div id="share-inbox-items"></div>
+    <div class="dialog-actions">
+      <button type="button" id="share-inbox-close" class="quiet">Close</button>
+      <button type="button" id="share-inbox-refresh" class="secondary">Refresh</button>
+      <button type="button" id="share-inbox-more" class="secondary hidden">Load more</button>
+    </div>
+  </div>
+</dialog>
 {% include 'web/search_intro.html' %}
 <footer class="site-footer"><div><a class="public-brand" href="/app/"><img src="{{ files.logo_webp }}" alt=""><span>MotionMagic <em>AI</em></span></a><p>Your imagination. Your creative studio.</p><small>&#169; {% now "Y" %} Gamixtv. All rights reserved.</small></div><nav aria-label="Legal links"><a href="/app/pricing/">Pricing</a><a href="https://gamixtv.in/terms" target="_blank" rel="noopener">Terms of Service</a><a href="https://gamixtv.in/privacy" target="_blank" rel="noopener">Privacy Policy</a><a href="https://gamixtv.in" target="_blank" rel="noopener">About Gamixtv</a></nav></footer>
 

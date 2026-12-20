@@ -1,0 +1,11 @@
+{% extends "owner/base.html" %}{% block content %}
+<h1>Daily inspiration</h1>
+<p class="muted">Send one message per day to Android devices with Daily inspiration enabled.</p>
+{% if not configured %}<p class="notice">Configure Firebase Cloud Messaging on the server before enabling the schedule.</p>{% endif %}
+{% if schedule.last_attempt_on %}<p>Last attempt on {{ schedule.last_attempt_on }} · {{ schedule.last_status }}</p>{% endif %}
+<form method="post" class="panel form-page">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Save schedule</button>
+</form>
+{% endblock %}

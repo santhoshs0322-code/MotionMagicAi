@@ -42,6 +42,7 @@
     templateCardCache.clear();$('templates').replaceChildren();$('home-templates').replaceChildren();
     state.rates=[];$('page-photo-tools').replaceChildren();
     state.epoch++;state.createRun++;for(const request of state.requests)request.abort();state.requests.clear();
+    clearSharing();
     uploadRequest?.abort();uploadRequest=null;clearTimeout(pollTimer);stopHomeBanners(true);
     for(const url of state.urls)URL.revokeObjectURL(url);state.urls=[];
     state.user=null;state.startedJob=null;state.recovery=null;state.accountDeleting=false;state.photos=[];state.video=null;state.videoChoice++;state.videoChecking=false;state.jobs.clear();state.submission=null;state.quote=null;
@@ -122,7 +123,7 @@
     const params=new URLSearchParams(location.search);
     const payment=params.get('payment');
     $('account-name').textContent=state.user.name;try{localStorage.setItem('motion-web-account',state.user.id);}catch(_){}
-    showPage(payment||params.get('page')==='credits'?'credits':'home');
+    if(!openLinkedInvitation())showPage(payment||params.get('page')==='credits'?'credits':'home');
     try{state.submission=JSON.parse(savedStore.getItem('motion-submit:'+state.user.id)||'null');}catch(_){state.submission=null;}
     $('recover-create').classList.toggle('hidden',!state.submission);
     const results=await Promise.allSettled([refreshWallet(),loadCatalog(),loadTemplates()]);
@@ -590,7 +591,11 @@
       }
       art.append(text('small',status,'project-status'));card.append(art,text('h3',job.title||'Your creation'));
       const actions=text('div','','project-actions');
-      if(job.state==='succeeded'&&job.output_asset_id){actions.append(button('Preview',()=>previewResult(job)));const link=text('a','Download','quiet');link.href='/app/media/'+job.output_asset_id+'/';link.download='';actions.append(link);}
+      if(job.state==='succeeded'&&job.output_asset_id){
+        actions.append(button('Preview',()=>previewResult(job)));
+        const link=text('a','Download','quiet');link.href='/app/media/'+job.output_asset_id+'/';link.download='';actions.append(link);
+        actions.append(button('Share to MotionMagic',()=>openShareSender(job.id)));
+      }
       if(job.state==='queued')actions.append(button('Cancel',async()=>{try{const result=await api('/api/v1/jobs/'+job.id,{method:'DELETE'});state.jobs.set(job.id,result);renderProjects();renderHomeActiveGenerations();await refreshWallet();}catch(error){toast(error.message);}}));
       if(job.error_code==='content_policy_violation')card.append(text('p','Try a different photo or prompt.'));
       card.append(actions);$('projects').append(card);
@@ -598,6 +603,152 @@
     if(!rows.length)$('projects').append(text('p','Your cloud creations will appear here.','muted'));
     $('more-projects').classList.toggle('hidden',!state.next);
   }
+  let shareJob, shareNext, sendPending=false, inboxPending=false;
+  const shareCodePattern=/^(?:[0-9a-f]{32}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+  const linkCode=value=>{
+    const trimmed=value.trim();
+    const match=trimmed.match(/#share=([^#]+)$/);
+    const code=match?match[1]:trimmed;
+    if(!shareCodePattern.test(code))throw Error('Enter a valid MotionMagic invitation link.');
+    return code;
+  };
+  function clearShareFragment(){
+    if(location.hash.startsWith('#share='))history.replaceState(history.state,'',location.pathname+location.search);
+  }
+  function clearSharing(){
+    shareJob=null;shareNext=null;sendPending=false;inboxPending=false;
+    for(const id of ['share-own-code','share-recipient-code','share-paste-link','share-created-link'])$(id).value='';
+    for(const id of ['share-send-status','share-inbox-status','share-inbox-items'])$(id).replaceChildren();
+    clearShareFragment();
+  }
+  function openShareSender(jobId){
+    if(!state.user)return;
+    shareJob=jobId;
+    $('share-recipient-code').value='';
+    $('share-created-link').value='';
+    $('share-link-result').classList.add('hidden');
+    $('share-copy-link').classList.add('hidden');
+    $('share-send-status').textContent='';
+    $('share-send-dialog').showModal();
+  }
+  async function sendShare(recipientCode){
+    if(!shareJob||sendPending)return;
+    const epoch=state.epoch;
+    sendPending=true;
+    $('share-send-status').textContent=recipientCode?'Sending invitation…':'Creating link…';
+    try{
+      const payload={job_id:shareJob};
+      if(recipientCode)payload.recipient_code=recipientCode;
+      const result=await api('/api/v1/shares',{method:'POST',body:JSON.stringify(payload)});
+      if(recipientCode){
+        $('share-recipient-code').value='';
+        $('share-send-status').textContent='Invitation sent to Shared with me.';
+      }else{
+        const field=$('share-created-link');
+        field.value=result.link;
+        $('share-link-result').classList.remove('hidden');
+        $('share-copy-link').classList.remove('hidden');
+        field.select();
+        $('share-send-status').textContent='Copy this link and send it to one recipient.';
+      }
+    }catch(error){
+      if(epoch===state.epoch)$('share-send-status').textContent=error.message;
+    }finally{if(epoch===state.epoch)sendPending=false;}
+  }
+  function renderSharedItem(item){
+    const card=text('article','','panel');
+    const kind=item.kind==='video'?'Video':'Image';
+    const title=kind+' from '+item.sender;
+    card.append(text('h3',title));
+    const actions=text('div','','project-actions');
+    if(item.asset_id){
+      actions.append(button('Preview',()=>{
+        $('share-inbox-dialog').close();
+        previewResult({output_asset_id:item.asset_id,kind:item.kind,title});
+      }));
+      const link=text('a','Download','quiet');
+      link.href='/app/media/'+item.asset_id+'/';link.download='';actions.append(link);
+    }else{
+      actions.append(button('Accept',()=>updateInbox(()=>acceptShare(item.id)),'primary'));
+      actions.append(button('Decline',()=>updateInbox(async()=>{
+        await api('/api/v1/shares/'+item.id,{method:'DELETE'});
+        await refreshInbox();
+      })));
+    }
+    card.append(actions);
+    return card;
+  }
+  async function refreshInbox(next=null){
+    const data=await api(next||'/api/v1/shares');
+    $('share-own-code').value=data.share_code;
+    const items=$('share-inbox-items');
+    if(!next)items.replaceChildren();
+    for(const item of data.results)items.append(renderSharedItem(item));
+    if(!items.childElementCount)items.append(text('p','No shared creations yet.','muted'));
+    shareNext=data.next;
+    $('share-inbox-more').classList.toggle('hidden',!shareNext);
+  }
+  async function updateInbox(action){
+    if(inboxPending||!state.user)return;
+    const epoch=state.epoch;
+    inboxPending=true;
+    $('share-inbox-status').textContent='Working…';
+    try{
+      const message=await action();
+      $('share-inbox-status').textContent=message||'';
+    }catch(error){
+      if(epoch===state.epoch)$('share-inbox-status').textContent=error.message;
+    }finally{if(epoch===state.epoch)inboxPending=false;}
+  }
+  async function acceptShare(code){
+    await api('/api/v1/shares/accept',{method:'POST',body:JSON.stringify({code})});
+    if(location.hash==='#share='+code)clearShareFragment();
+    $('share-paste-link').value='';
+    await refreshInbox();
+    return 'Creation saved to Shared with me.';
+  }
+  function openShareInbox(invitation=''){
+    if(!$('share-inbox-dialog').open)$('share-inbox-dialog').showModal();
+    if(invitation)$('share-paste-link').value=invitation;
+    updateInbox(()=>refreshInbox());
+  }
+  function openLinkedInvitation(){
+    if(!state.user||!location.hash.startsWith('#share='))return false;
+    showPage('projects');
+    openShareInbox(location.href);
+    return true;
+  }
+  $('project-filters').insertAdjacentElement('afterend',button('Shared with me',()=>openShareInbox(),'secondary'));
+  $('share-send-form').onsubmit=event=>{
+    event.preventDefault();
+    const code=$('share-recipient-code').value.trim();
+    if(shareCodePattern.test(code))sendShare(code);
+    else $('share-send-status').textContent='Enter the recipient’s MotionMagic share code.';
+  };
+  $('share-create-link').onclick=()=>sendShare();
+  async function copyShareField(fieldId,statusId,message){
+    const field=$(fieldId);
+    if(!field.value)return;
+    const epoch=state.epoch;
+    try{
+      await navigator.clipboard.writeText(field.value);
+      if(epoch===state.epoch)$(statusId).textContent=message;
+    }catch(_){if(epoch===state.epoch)field.select();}
+  }
+  $('share-copy-link').onclick=()=>copyShareField('share-created-link','share-send-status','Invitation link copied.');
+  $('share-send-close').onclick=()=>{if(!sendPending)$('share-send-dialog').close();};
+  $('share-send-dialog').addEventListener('cancel',event=>{if(sendPending)event.preventDefault();});
+  $('share-accept-form').onsubmit=event=>{
+    event.preventDefault();
+    updateInbox(()=>acceptShare(linkCode($('share-paste-link').value)));
+  };
+  $('share-copy-code').onclick=()=>copyShareField('share-own-code','share-inbox-status','Share code copied.');
+  $('share-inbox-close').onclick=()=>{if(!inboxPending)$('share-inbox-dialog').close();};
+  $('share-inbox-dialog').addEventListener('cancel',event=>{if(inboxPending)event.preventDefault();});
+  $('share-inbox-refresh').onclick=()=>updateInbox(()=>refreshInbox());
+  $('share-inbox-more').onclick=()=>{if(shareNext)updateInbox(()=>refreshInbox(shareNext));};
+  window.addEventListener('hashchange',openLinkedInvitation);
+
   function renderHomeActiveGenerations(){
     const host=$('home-active-generations');if(!host)return;
     host.replaceChildren();

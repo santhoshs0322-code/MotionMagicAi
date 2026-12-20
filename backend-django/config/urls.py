@@ -6,6 +6,8 @@ from studio import owner_credits
 from studio import webapp, web_auth
 from studio import web_feedback
 from studio import search_indexing
+from studio import sharing
+from studio import daily_inspiration
 
 from studio.experience import public_context
 
@@ -35,6 +37,7 @@ urlpatterns = [
     path("owner/visitors/", owner.visitors, name="owner-visitors"),
     path("owner/activity/", owner.activity, name="owner-activity"),
     path("owner/feedback/", owner.feedback, name="owner-feedback"),
+    path("owner/daily-inspiration/", daily_inspiration.schedule, name="owner-daily-inspiration"),
     path("owner/credits/", owner_credits.grant_credits, name="owner-credit-grant"),
     path("owner/credits/<uuid:identifier>/", owner_credits.receipt, name="owner-credit-receipt"),
     path("owner/showcase/", showcase.owner_templates, name="owner-templates"),
@@ -64,6 +67,9 @@ urlpatterns = [
     path("api/v1/wallet", v.WalletView.as_view()), path("api/v1/transactions", v.Transactions.as_view()),
     path("api/v1/activity", v.ActivityEvent.as_view()),
     path("api/v1/feedback", v.FeedbackEvent.as_view()),
+    path("api/v1/shares", sharing.Shares.as_view()),
+    path("api/v1/shares/accept", sharing.AcceptShare.as_view()),
+    path("api/v1/shares/<uuid:identifier>", sharing.RemoveShare.as_view()),
     path("api/v1/quotes", v.Quotes.as_view()), path("api/v1/jobs", v.Jobs.as_view()), path("api/v1/jobs/<uuid:identifier>", v.JobDetail.as_view()),
     path("api/v1/assets", v.Assets.as_view()), path("api/v1/assets/<uuid:identifier>", v.AssetDetail.as_view()),
     path("api/v1/assets/<uuid:identifier>/thumbnail", v.AssetThumbnail.as_view()),
