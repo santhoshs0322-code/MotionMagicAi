@@ -6,13 +6,16 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from botocore.exceptions import ClientError, ReadTimeoutError
+from botocore.session import get_session
+from botocore.validate import validate_parameters
 from django.apps import apps
 from django.core.management import call_command, CommandError
 from django.db import connection
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from . import long_story, services, story_slots
+from . import long_story, services, storage, story_slots
 from .models import Account, Job, Ledger, StoryWorkSlot, Wallet
 
 
@@ -119,6 +122,124 @@ class ParallelStoryTests(TestCase):
         self.assertEqual(assemble.call_args.args[1], [{"scene": i} for i in range(4)])
         self.assertIsNone(StoryWorkSlot.objects.get(pk="assembly").job_id)
         self.assertFalse(Ledger.objects.filter(kind="charge").exists())
+
+    def completed_scenes(self, job):
+        steps = []
+        for index in (3, 1, 0, 2):
+            identifier = str(uuid.uuid4())
+            key = f"accounts/{job.account_id}/video/generated/{identifier}/generated.mp4"
+            steps.append(dict(kind="scene", state="done", scene_index=index, asset_job_id=identifier,
+                              output={"key": key, "size": 100, "mime": "video/mp4"}))
+        job.provider_context["steps"] += steps
+        job.provider_context.update(scenes_done=4, spent_allowance=1820)
+        long_story.save(job)
+        return sorted(steps, key=lambda step: step["scene_index"])
+
+    @override_settings(MEDIACONVERT_ENABLED=True, MEDIACONVERT_ROLE_ARN="arn:aws:iam::123456789012:role/story-export")
+    @patch("studio.story_mediaconvert.storage.existing_generated_video")
+    @patch("studio.story_mediaconvert.client")
+    @patch("studio.story_mediaconvert.probe_scene", return_value=True)
+    def test_mediaconvert_exports_once_validates_output_and_resumes_after_flag_is_disabled(self, probe, aws, existing):
+        job = self.job()
+        scenes = self.completed_scenes(job)
+        remote = aws.return_value
+        remote.create_job.return_value = {"Job": {"Id": "aws-job-1"}}
+        submitted = timezone.now()
+        remote.get_job.side_effect = [
+            {"Job": {"Status": "PROGRESSING"}},
+            {"Job": {"Status": "COMPLETE", "OutputGroupDetails": [{"OutputDetails": [{"DurationInMs": 60000}]}],
+                     "Warnings": [{"Code": 230001, "Count": 2}, {"Code": 240000, "Count": 1}],
+                     "Timing": {"SubmitTime": submitted, "FinishTime": submitted + timedelta(seconds=19)}}},
+        ]
+        existing.return_value = {"key": storage.generated_key(job, "video/mp4"), "size": 200, "mime": "video/mp4"}
+        for _ in scenes:
+            self.assertEqual(long_story.advance(job)["state"], "running")
+            job.refresh_from_db()
+        self.assertEqual(probe.call_count, 4)
+        self.assertEqual(long_story.advance(job)["id"], "aws-job-1")
+        remote.create_job.assert_called_once()
+        request = remote.create_job.call_args.kwargs
+        shape = get_session().get_service_model("mediaconvert").operation_model("CreateJob").input_shape
+        validate_parameters(request, shape)
+        self.assertEqual([item["FileInput"] for item in request["Settings"]["Inputs"]],
+                         [f"s3://bucket/{step['output']['key']}" for step in scenes])
+        destination = request["Settings"]["OutputGroups"][0]["OutputGroupSettings"]["FileGroupSettings"]["Destination"]
+        self.assertEqual(destination + ".mp4", "s3://bucket/" + existing.return_value["key"])
+        output = request["Settings"]["OutputGroups"][0]["Outputs"][0]
+        self.assertEqual(output["AudioDescriptions"][0]["CodecSettings"]["AacSettings"]["Bitrate"], 96_000)
+        existing.assert_not_called()
+        with override_settings(MEDIACONVERT_ENABLED=False):
+            job.refresh_from_db()
+            self.assertEqual(long_story.advance(job)["state"], "running")
+            existing.assert_not_called()
+            self.assertEqual(long_story.advance(job)["state"], "succeeded")
+        remote.create_job.assert_called_once()
+        existing.assert_called_once()
+        job.refresh_from_db()
+        self.assertEqual(job.provider_context["media_convert"]["warning_codes"], [230001, 240000])
+        self.assertEqual(job.provider_context["media_convert"]["export_seconds"], 19)
+
+    @override_settings(MEDIACONVERT_ENABLED=True)
+    @patch("studio.story_mediaconvert.client")
+    @patch("studio.long_story.storage.existing_generated_video", return_value=None)
+    @patch("studio.story_assembly.assemble")
+    @patch("studio.story_mediaconvert.probe_scene", return_value=False)
+    def test_mediaconvert_incompatible_scene_uses_existing_assembly(self, probe, assemble, existing, aws):
+        job = self.job()
+        scenes = self.completed_scenes(job)
+        assemble.return_value = {"key": "final", "size": 100, "mime": "video/mp4"}
+        self.assertEqual(long_story.advance(job)["state"], "succeeded")
+        self.assertEqual(job.provider_context["media_convert"]["state"], "local")
+        assemble.assert_called_once_with(job, [step["output"] for step in scenes])
+        aws.assert_not_called()
+
+    @override_settings(MEDIACONVERT_ENABLED=True)
+    @patch("studio.story_mediaconvert.client")
+    @patch("studio.long_story.storage.existing_generated_video", return_value=None)
+    @patch("studio.story_assembly.assemble")
+    def test_definitive_aws_rejection_keeps_the_earned_scenes_and_uses_local_export(self, assemble, existing, aws):
+        job = self.job()
+        scenes = self.completed_scenes(job)
+        assemble.return_value = None
+        job.provider_context["media_convert"] = {"state": "checking", "checked": 4}
+        long_story.save(job)
+        aws.return_value.create_job.side_effect = ClientError({
+            "Error": {"Code": "BadRequestException"}, "ResponseMetadata": {"HTTPStatusCode": 400},
+        }, "CreateJob")
+        self.assertEqual(long_story.advance(job)["state"], "running")
+        self.assertEqual(job.provider_context["media_convert"]["state"], "local")
+        assemble.assert_called_once_with(job, [step["output"] for step in scenes])
+        long_story.advance(job)
+        aws.return_value.create_job.assert_called_once()
+
+    @override_settings(MEDIACONVERT_ENABLED=True)
+    @patch("studio.long_story.storage.client")
+    @patch("studio.story_mediaconvert.client")
+    def test_uncertain_mediaconvert_submission_is_never_repeated_and_keeps_inputs(self, aws, s3):
+        job = self.job()
+        self.completed_scenes(job)
+        job.provider_context["media_convert"] = {"state": "checking", "checked": 4}
+        long_story.save(job)
+        aws.return_value.create_job.side_effect = ReadTimeoutError(endpoint_url="https://mediaconvert.example")
+        self.assertEqual(long_story.advance(job)["state"], "failed")
+        job.refresh_from_db()
+        self.assertEqual(job.provider_context["media_convert"]["state"], "posting")
+        self.assertEqual(long_story.advance(job)["state"], "failed")
+        aws.return_value.create_job.assert_called_once()
+        Job.objects.filter(pk=job.pk).update(state="failed")
+        long_story.cleanup(job)
+        s3.assert_not_called()
+
+    @override_settings(MEDIACONVERT_ENABLED=True)
+    @patch("studio.story_mediaconvert.client")
+    @patch("studio.story_mediaconvert.probe_scene")
+    def test_mediaconvert_rejects_any_scene_outside_the_story_owners_storage(self, probe, aws):
+        job = self.job()
+        scenes = self.completed_scenes(job)
+        scenes[0]["output"]["key"] = f"accounts/{uuid.uuid4()}/video/generated/{scenes[0]['asset_job_id']}/generated.mp4"
+        self.assertEqual(long_story.advance(job)["state"], "failed")
+        probe.assert_not_called()
+        aws.assert_not_called()
 
     def test_single_assembly_permit_and_old_worker_cannot_release_new_owner(self):
         first, second = self.job(), self.job()

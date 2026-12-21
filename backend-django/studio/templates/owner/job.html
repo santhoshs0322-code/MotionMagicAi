@@ -3,7 +3,13 @@
 {% if job.quote.payload.model == 'motion:long-story' %}
 <section class="panel"><h2>Long Story</h2><p>Scenes saved: {{ job.provider_context.scenes_done|default:0 }}. Final length: {{ job.quote.payload.units }} seconds. Planning model: {{ job.quote.payload.config.planner_model }}.</p>
 <p>OpenAI token usage: {{ job.provider_context.planner_usage|default:'Pending' }}.</p>
-<p>fal video subtotal (USD): {{ job.provider_context.fal_billed_usd|default:'Pending billing sync' }}. Enter the combined OpenAI + fal statement cost to reconcile the whole film.</p>
+<p>fal video subtotal (USD): {{ job.provider_context.fal_billed_usd|default:'Pending billing sync' }}. Enter the combined provider costs to reconcile the whole film.</p>
+{% with export=job.provider_context.media_convert %}
+{% if export %}
+<p>MediaConvert export: {{ export.state }}{% if export.id %} · AWS job {{ export.id }}{% endif %}{% if export.export_seconds != None %} · {{ export.export_seconds }} seconds from submission to completion{% endif %}.</p>
+{% if export.warning_codes %}<p>AWS warning codes: {{ export.warning_codes|join:", " }}.</p>{% endif %}
+{% endif %}
+{% endwith %}
 <div class="table-wrap"><table><thead><tr><th>Step</th><th>State</th><th>Provider request</th><th>Allowance (USD cents)</th></tr></thead><tbody>{% for step in job.provider_context.steps %}<tr><td>{{ step.kind }}</td><td>{{ step.state }}</td><td>{{ step.id|default:'Not recorded' }}</td><td>{{ step.cost }}</td></tr>{% endfor %}</tbody></table></div></section>
 {% endif %}
 <h2>Provider cost revision history</h2><p>Customer charges are unchanged by reconciliation. USD billing costs use the conversion rate recorded below; bank fees and tax require separate entries.</p><div class="table-wrap"><table><thead><tr><th>Recorded</th><th>Cost INR</th><th>Billed USD</th><th>USD → INR</th><th>Source / evidence</th><th>Recorded by</th></tr></thead><tbody>{% for row in history %}<tr><td>{{ row.created_at }}</td><td>{{ row.amount_paise|money }}</td><td>{{ row.original_usd|default_if_none:'—' }}</td><td>{{ row.usd_inr|default_if_none:'—' }}</td><td>{{ row.get_source_display }}<br>{{ row.evidence }}</td><td>{{ row.recorded_by.username|default:'Billing sync' }}</td></tr>{% empty %}<tr><td>No reconciled provider cost yet.</td></tr>{% endfor %}</tbody></table></div>

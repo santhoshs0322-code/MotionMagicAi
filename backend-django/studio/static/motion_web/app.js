@@ -582,11 +582,12 @@
       const card=text('article','','project-card'),art=text('div','','project-art');
       if(job.thumbnail_url&&job.state==='succeeded'){const image=document.createElement('img');image.src=job.thumbnail_url;image.alt=job.title;image.loading='lazy';art.append(image);}else art.append(text('span',job.error_code==='content_policy_violation'?'⊘':job.kind==='image'?'✦':'▷'));
       const creating=activeStates.has(job.state);
-      const status=job.state==='queued'?'Waiting to start':job.state==='submitting'?'Starting generation':job.state==='uncertain'?'Checking provider status':job.state==='running'?(job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} / ${job.story_scenes_total}`:'Generating '+(job.kind==='image'?'image':'video')):job.state==='succeeded'?'Ready':job.state==='failed'?'Failed - credits released':'Cancelled';
+      const assembling=job.story_scenes_total&&job.story_scenes_done>=job.story_scenes_total;
+      const status=job.state==='queued'?'Waiting to start':job.state==='submitting'?'Starting generation':job.state==='uncertain'?'Checking provider status':job.state==='running'?(assembling?'Assembling final video':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} / ${job.story_scenes_total}`:'Generating '+(job.kind==='image'?'image':'video')):job.state==='succeeded'?'Ready':job.state==='failed'?'Failed - credits released':'Cancelled';
       if(creating){
         art.style.background='linear-gradient(135deg,var(--panel,#11162a),var(--selected,#30204d))';
         const progress=document.createElement('progress');progress.setAttribute('aria-label',status);progress.style.cssText='position:absolute;bottom:12px;left:12px;width:calc(100% - 24px);height:6px;accent-color:var(--accent,#c6a4ff)';
-        if(job.story_scenes_total&&job.state==='running'){progress.max=job.story_scenes_total;progress.value=job.story_scenes_done;}
+        if(job.story_scenes_total&&!assembling&&job.state==='running'){progress.max=job.story_scenes_total;progress.value=job.story_scenes_done;}
         art.append(progress);
       }
       art.append(text('small',status,'project-status'));card.append(art,text('h3',job.title||'Your creation'));
@@ -768,10 +769,11 @@
       const body=document.createElement('div');body.className='home-active-copy';
       body.append(text('span',job.kind==='image'?'AI IMAGE':'AI VIDEO','home-active-kind'));
       body.append(text('h3',job.title||`Your ${job.kind==='image'?'image':'video'}`));
-      const status=job.state==='queued'?'Waiting for a generation slot':job.state==='submitting'?'Sending to the AI model':job.state==='uncertain'?'Checking generation status':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} of ${job.story_scenes_total}`:`AI is creating your ${job.kind==='image'?'image':'video'}`;
+      const assembling=job.story_scenes_total&&job.story_scenes_done>=job.story_scenes_total;
+      const status=job.state==='queued'?'Waiting for a generation slot':job.state==='submitting'?'Sending to the AI model':job.state==='uncertain'?'Checking generation status':assembling?'Assembling final video':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} of ${job.story_scenes_total}`:`AI is creating your ${job.kind==='image'?'image':'video'}`;
       body.append(text('p',status,'home-active-status'));
       const progress=document.createElement('progress');progress.setAttribute('aria-label',status);
-      if(job.story_scenes_total&&job.state==='running'){progress.max=job.story_scenes_total;progress.value=job.story_scenes_done;}
+      if(job.story_scenes_total&&!assembling&&job.state==='running'){progress.max=job.story_scenes_total;progress.value=job.story_scenes_done;}
       body.append(progress);
       card.append(art,body,button('Open projects →',()=>showPage('projects'),'home-active-open'));
       list.append(card);

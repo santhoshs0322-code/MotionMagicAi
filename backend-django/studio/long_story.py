@@ -5,6 +5,7 @@ Every paid POST is preceded by a committed intent. An ambiguous POST is never re
 Worker leases serialize checkpoint writes; database permits allow two scenes globally.
 """
 import json
+import logging
 import re
 import uuid
 import subprocess
@@ -19,6 +20,7 @@ from datetime import timedelta
 from . import fal, storage, reference_media, story_slots
 from .models import Job, Rate, Asset
 
+log = logging.getLogger(__name__)
 MODEL = "motion:long-story"
 PLAN_ENDPOINT = "openai/responses"
 VIDEO_ENDPOINT = "fal-ai/kling-video/o3/pro/reference-to-video"
@@ -63,6 +65,10 @@ def cleanup(job):
     """Delete only this film's intermediate objects, retaining final and user uploads."""
     if not Job.objects.filter(pk=job.pk, state__in=("succeeded", "failed", "cancelled")).exists():
         raise ValueError("Never remove intermediate files from an active story")
+    from .story_mediaconvert import UNRESOLVED
+    if job.provider_context.get("media_convert", {}).get("state") in UNRESOLVED:
+        log.warning("story_mediaconvert_inputs_retained job_id=%s", job.pk)
+        return
     keys = []
     for step in job.provider_context.get("steps", []):
         if step.get("kind") == "scene" and step.get("asset_job_id"):
@@ -267,14 +273,26 @@ def advance(job):
             return {"state": "running", "id": job.provider_id, "poll_after_seconds": min(15, max(1, int(remaining) + 1))}
         return poll_scene(job, current)
     if context["scenes_done"] == count:
+        ordered = sorted(enumerate(scenes), key=lambda pair: pair[1].get("scene_index", pair[0]))
+        ordered_scenes = [step for _, step in ordered]
+        cloud_state = context.get("media_convert", {}).get("state")
+        if cloud_state in ("posting", "submitted", "complete", "terminal") or (
+                settings.MEDIACONVERT_ENABLED and cloud_state != "local" and not context.get("normalized")):
+            from . import story_mediaconvert
+            try:
+                result = story_mediaconvert.advance(job, ordered_scenes)
+            except (KeyError, TypeError, ValueError):
+                log.warning("story_mediaconvert_invalid_metadata job_id=%s", job.pk)
+                return outcome(job)
+            if result is not None:
+                return result
         from .story_assembly import assemble
         output = storage.existing_generated_video(job)
         if output is None:
             if not story_slots.acquire_assembly(job):
                 return {"state": "running", "id": job.provider_id}
             try:
-                ordered = sorted(enumerate(scenes), key=lambda pair: pair[1].get("scene_index", pair[0]))
-                output = assemble(job, [step["output"] for _, step in ordered])
+                output = assemble(job, [step["output"] for step in ordered_scenes])
             except (ValueError, subprocess.SubprocessError):
                 return outcome(job)
             finally:

@@ -158,6 +158,11 @@ S3_BUCKET = env("S3_BUCKET")
 AWS_ACCESS_KEY_ID = env("AWS_ACCESS_KEY_ID")
 AWS_SECRET_ACCESS_KEY = env("AWS_SECRET_ACCESS_KEY")
 AWS_SESSION_TOKEN = env("AWS_SESSION_TOKEN")
+MEDIACONVERT_ENABLED = flag("MEDIACONVERT_ENABLED")
+MEDIACONVERT_ROLE_ARN = env("MEDIACONVERT_ROLE_ARN").strip()
+if MEDIACONVERT_ENABLED and (not S3_BUCKET or not re.fullmatch(
+        r"arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+", MEDIACONVERT_ROLE_ARN)):
+    raise ImproperlyConfigured("MediaConvert needs an S3 bucket and a valid IAM service role ARN")
 MAX_UPLOAD_BYTES = int(env("MAX_UPLOAD_BYTES", str(2 * 1024**3)))
 GATEWAY_URL = env("GATEWAY_URL").rstrip("/")
 GATEWAY_TOKEN = env("GATEWAY_TOKEN")

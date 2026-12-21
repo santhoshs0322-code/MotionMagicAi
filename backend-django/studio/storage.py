@@ -13,9 +13,7 @@ def require_owner_key(asset):
     if not asset.key.startswith(f"accounts/{asset.account_id}/") or ".." in asset.key:
         raise Problem("Media ownership is invalid.", 503)
 
-def client():
-    if not settings.S3_BUCKET:
-        raise Problem("Cloud storage is not enabled.", 503)
+def aws_credentials():
     # Render uses prefixed server-only credentials; ECS can leave them blank and use its task role.
     credentials = {}
     if settings.AWS_ACCESS_KEY_ID:
@@ -25,7 +23,13 @@ def client():
         }
         if settings.AWS_SESSION_TOKEN:
             credentials["aws_session_token"] = settings.AWS_SESSION_TOKEN
-    return boto3.client("s3", region_name=settings.AWS_REGION, config=Config(connect_timeout=3, read_timeout=20, retries={"max_attempts": 2}, signature_version="s3v4"), **credentials)
+    return credentials
+
+
+def client():
+    if not settings.S3_BUCKET:
+        raise Problem("Cloud storage is not enabled.", 503)
+    return boto3.client("s3", region_name=settings.AWS_REGION, config=Config(connect_timeout=3, read_timeout=20, retries={"max_attempts": 2}, signature_version="s3v4"), **aws_credentials())
 
 def begin_upload(account, mime, size, kind="image"):
     maximum = min(settings.MAX_UPLOAD_BYTES, 200*1024**2 if mime=='video/mp4' else
