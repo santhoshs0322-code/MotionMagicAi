@@ -21,11 +21,11 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .authentication import rate_limit
 from .errors import Problem
-from . import finance, fal_billing
+from . import finance, fal_billing, storage
 from .registration_metrics import registration_summary
 from .models import Account, CashEntry, Job, Ledger, OwnerAudit, OwnerCreditGrant, Purchase, Rate, Wallet, WebPayment, WebVisitorDay
 from .models import WebUserProfile, WebUserDay, WebGeneration, WebFeedback, WebVisitorInterest
-from .models import UserFeedback
+from .models import ContentReport, UserFeedback
 from .models import AccountLifecycleEvent
 from . import account_lifecycle
 
@@ -224,6 +224,31 @@ def feedback(request):
     responses = UserFeedback.objects.select_related("account").exclude(ignored).order_by("-created_at", "-id")
     page = Paginator(responses, 50).get_page(request.GET.get("page"))
     return render(request, "owner/feedback.html", {"page": page})
+
+
+@owner_only
+def content_reports(request):
+    reviewed = request.GET.get("status") == "reviewed"
+    reports = ContentReport.objects.filter(reviewed_at__isnull=not reviewed).select_related(
+        "reporter", "job__quote", "asset",
+    ).order_by("-created_at", "-id")
+    return render(request, "owner/content_reports.html", {
+        "page": Paginator(reports, 50).get_page(request.GET.get("page")), "reviewed": reviewed,
+    })
+
+
+@owner_only
+def content_report_media(request, identifier):
+    report = get_object_or_404(ContentReport.objects.select_related("asset"),
+        pk=identifier, asset__ready=True, asset__deleted=False)
+    return redirect(storage.download(report.asset))
+
+
+@owner_only
+@require_POST
+def review_content_report(request, identifier):
+    ContentReport.objects.filter(pk=identifier, reviewed_at__isnull=True).update(reviewed_at=timezone.now())
+    return redirect("owner-content-reports")
 
 
 @owner_only

@@ -1,0 +1,29 @@
+{% extends 'owner/base.html' %}{% block content %}
+<h1>AI content reports</h1>
+<div class="toolbar">
+  <a href="{% url 'owner-content-reports' %}" {% if not reviewed %}aria-current="page"{% endif %}>Needs review</a>
+  <a href="?status=reviewed" {% if reviewed %}aria-current="page"{% endif %}>Reviewed</a>
+</div>
+<div class="table-wrap"><table>
+<thead><tr><th>Submitted</th><th>Reporter</th><th>Reason</th><th>Details</th><th>Creation</th><th>Review</th></tr></thead>
+<tbody>
+{% for report in page %}
+<tr>
+  <td>{{ report.created_at|date:"Y-m-d H:i" }}</td>
+  <td>{{ report.reporter.email|default:"Deleted account" }}</td>
+  <td>{{ report.get_reason_display }}</td>
+  <td class="break">{{ report.details|default:"—" }}</td>
+  <td>
+    {% if report.job %}<a href="{% url 'owner-job' report.job_id %}">{{ report.job.quote.payload.model|default:"Generation details" }}</a><br>{% endif %}
+    {% if report.asset and report.asset.ready and not report.asset.deleted %}<a href="{% url 'owner-content-report-media' report.pk %}">Download reported result</a>{% else %}Result unavailable{% endif %}
+  </td>
+  <td>{% if report.reviewed_at %}{{ report.reviewed_at|date:"Y-m-d H:i" }}{% else %}
+    <form method="post" action="{% url 'owner-review-content-report' report.pk %}">{% csrf_token %}<button>Mark reviewed</button></form>
+  {% endif %}</td>
+</tr>
+{% empty %}<tr><td colspan="6">No reports in this view.</td></tr>{% endfor %}
+</tbody></table></div>
+<p class="pagination">Page {{ page.number }} of {{ page.paginator.num_pages }}.
+{% if page.has_previous %}<a href="?{% if reviewed %}status=reviewed&amp;{% endif %}page={{ page.previous_page_number }}">Previous</a>{% endif %}
+{% if page.has_next %}<a href="?{% if reviewed %}status=reviewed&amp;{% endif %}page={{ page.next_page_number }}">Next</a>{% endif %}</p>
+{% endblock %}

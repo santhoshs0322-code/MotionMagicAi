@@ -309,6 +309,28 @@ class Job(models.Model):
                    models.Index(fields=["next_attempt_at", "lease_until"], name="job_claim_pending_idx",
                                 condition=Q(state__in=("queued", "submitting", "running", "uncertain")))]
 
+class ContentReport(models.Model):
+    REASONS = [
+        ("sexual", "Sexual or exploitative content"),
+        ("violence", "Violence or dangerous content"),
+        ("hate", "Hate or harassment"),
+        ("deceptive", "Deceptive or impersonating content"),
+        ("other", "Other offensive content"),
+    ]
+    reporter = models.ForeignKey(Account, null=True, on_delete=models.SET_NULL, related_name="+")
+    asset = models.ForeignKey(Asset, null=True, on_delete=models.SET_NULL, related_name="+")
+    target_id = models.UUIDField()
+    job = models.ForeignKey(Job, null=True, on_delete=models.SET_NULL, related_name="+")
+    reason = models.CharField(max_length=16, choices=REASONS)
+    details = models.CharField(max_length=1000, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reviewed_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["reporter", "target_id"], name="one_content_report_per_reporter")]
+        indexes = [models.Index(fields=["reviewed_at", "-created_at"], name="content_report_review_idx")]
+
+
 class ShareIdentity(models.Model):
     account = models.OneToOneField(Account, on_delete=models.CASCADE, primary_key=True)
     code = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)

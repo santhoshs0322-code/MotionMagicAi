@@ -98,6 +98,7 @@ fun ResultScreen(vm: MotionViewModel, onDownload: (Project) -> Unit, onShare: (P
     val project = vm.selectedProject
     var deleting by remember { mutableStateOf(false) }
     var sharing by remember(vm.activeAccountId, project?.id) { mutableStateOf(false) }
+    var reporting by remember(vm.activeAccountId, project?.id) { mutableStateOf(false) }
     var playbackError by remember(project?.id) { mutableStateOf<String?>(null) }
     if(project == null) {
         EmptyState(Icons.Rounded.MovieCreation, "Nothing to preview yet", "Create or open a project to see it here.", "Open projects") { vm.tab(Screen.PROJECTS) }
@@ -108,6 +109,10 @@ fun ResultScreen(vm: MotionViewModel, onDownload: (Project) -> Unit, onShare: (P
             Box(Modifier.fillMaxWidth().height(180.dp).clip(PanelShape).background(MagicGradient), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.GraphicEq, null, Modifier.size(100.dp), tint = Color.White)
             }
+        }
+        ContentReportTarget.fromProjectId(project.id)?.let { target ->
+            ContentReportAction { reporting = true }
+            if(reporting) ContentReportDialog(vm, target) { reporting = false }
         }
         MediaPreview(project, Modifier.fillMaxWidth().height(if(project.kind == MediaKind.AUDIO) 110.dp else if(project.aspect == "9:16") 400.dp else 230.dp)) { playbackError = it }
         playbackError?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }

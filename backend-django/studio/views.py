@@ -16,7 +16,7 @@ from rest_framework.pagination import CursorPagination
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from . import authentication, services, storage, billing, account_lifecycle
-from .models import Account, Wallet, Ledger, Revocation, RefreshSession, Job, Asset, Product, Purchase, Subscription, UserFeedback
+from .models import Account, Wallet, Ledger, Revocation, RefreshSession, Job, Asset, Product, Purchase, Subscription, UserFeedback, ContentReport, CreationShare
 from .models import DailyInspirationInstallation, DailyInspirationSchedule
 from .errors import Problem
 from .job_pagination import job_page
@@ -409,6 +409,41 @@ class FeedbackEvent(Private):
             rating=rating, message=message.strip())
         record(action="feedback_submitted", page="feedback", account=request.user, platform=platform)
         return ok(feedback_id=str(saved.pk))
+
+class ContentReports(Private):
+    def post(self, request):
+        authentication.rate_limit("content-report:" + str(request.user.pk), 20, seconds=3600)
+        data = body(request, ("job_id", "shared_asset_id", "reason", "details"))
+        reason = data.get("reason")
+        details = data.get("details", "")
+        if not isinstance(reason, str) or reason not in dict(ContentReport.REASONS):
+            raise Problem("Choose a reason for reporting.")
+        if not isinstance(details, str) or len(details.strip()) > 1000:
+            raise Problem("Report details must be 1,000 characters or fewer.")
+        if ("job_id" in data) == ("shared_asset_id" in data):
+            raise Problem("Choose one creation to report.")
+        try:
+            identifier = uuid.UUID(data.get("job_id", data.get("shared_asset_id")))
+        except (ValueError, TypeError, AttributeError):
+            raise Problem("Invalid creation reference.") from None
+
+        if "job_id" in data:
+            job = Job.objects.select_related("output").filter(pk=identifier, account=request.user, state="succeeded",
+                output__account=request.user, output__ready=True, output__deleted=False).first()
+            asset = job.output if job else None
+        else:
+            share = CreationShare.objects.select_related("source", "received_asset").filter(recipient=request.user,
+                received_asset_id=identifier, received_asset__account=request.user, received_asset__ready=True,
+                received_asset__deleted=False, dismissed_at__isnull=True).first()
+            asset = share.source if share else None
+            job = Job.objects.filter(output=asset, account_id=asset.account_id, state="succeeded").first() if asset else None
+        if asset is None or not asset.mime.startswith(("image/", "video/")):
+            raise Problem("That creation is unavailable.", 404)
+        review_asset = share.received_asset if "shared_asset_id" in data and asset.deleted else asset
+        report, _ = ContentReport.objects.get_or_create(reporter=request.user, target_id=asset.pk,
+            defaults={"asset": review_asset, "job": job, "reason": reason, "details": details.strip()})
+        return ok(report_id=str(report.pk))
+
 
 def purchase_public(purchase):
     return {"id": str(purchase.pk), "sku": purchase.product_id, "credit_paise": purchase.credit_paise, "state": purchase.state, "consumed": purchase.consumed, "created_at": purchase.created_at}

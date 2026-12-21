@@ -34,7 +34,7 @@ internal fun SendCreationDialog(vm: MotionViewModel, jobId: String, dismiss: () 
             try {
                 val body = JSONObject().put("job_id", jobId)
                 if(toAccount) body.put("recipient_code", code.trim())
-                val result = vm.sharingRequest(account, "POST", "/shares", body)
+                val result = vm.accountRequest(account, "POST", "/shares", body)
                 if(toAccount) {
                     status = "Invitation sent to Shared with me."
                     code = ""
@@ -82,10 +82,11 @@ internal fun SharedCreationsDialog(vm: MotionViewModel, dismiss: () -> Unit) {
     var pastedLink by remember(account) { mutableStateOf("") }
     var status by remember(account) { mutableStateOf("") }
     var busy by remember(account) { mutableStateOf(false) }
+    var reportTarget by remember(account) { mutableStateOf<ContentReportTarget?>(null) }
 
     suspend fun refresh(cursor: String? = null) {
         val path = if(cursor == null) "/shares" else "/shares?cursor=${Uri.encode(cursor)}"
-        val data = vm.sharingRequest(account, "GET", path)
+        val data = vm.accountRequest(account, "GET", path)
         val results = data.getJSONArray("results")
         val page = List(results.length()) { results.getJSONObject(it) }
         rows = if(cursor == null) page else (rows + page).distinctBy { it.getString("id") }
@@ -107,7 +108,7 @@ internal fun SharedCreationsDialog(vm: MotionViewModel, dismiss: () -> Unit) {
     }
 
     suspend fun accept(code: String) {
-        vm.sharingRequest(account, "POST", "/shares/accept", JSONObject().put("code", code))
+        vm.accountRequest(account, "POST", "/shares/accept", JSONObject().put("code", code))
         pastedLink = ""
         refresh()
         status = "Creation saved to Shared with me."
@@ -153,11 +154,12 @@ internal fun SharedCreationsDialog(vm: MotionViewModel, dismiss: () -> Unit) {
                             dismiss()
                             vm.downloadSharedCreation(asset, "Shared $kind")
                         }, enabled = !busy) { Text("Open creation") }
+                        ContentReportAction { reportTarget = ContentReportTarget("shared_asset_id", asset) }
                     } else {
                         Row {
                             TextButton(onClick = { update { accept(identifier) } }, enabled = !busy) { Text("Accept") }
                             TextButton(onClick = { update {
-                                vm.sharingRequest(account, "DELETE", "/shares/$identifier")
+                                vm.accountRequest(account, "DELETE", "/shares/$identifier")
                                 refresh()
                             } }, enabled = !busy) { Text("Decline") }
                         }
@@ -172,4 +174,5 @@ internal fun SharedCreationsDialog(vm: MotionViewModel, dismiss: () -> Unit) {
         confirmButton = { TextButton(onClick = dismiss, enabled = !busy) { Text("Close") } },
         dismissButton = { TextButton(onClick = { update { refresh() } }, enabled = !busy) { Text("Refresh") } },
     )
+    reportTarget?.let { ContentReportDialog(vm, it) { reportTarget = null } }
 }

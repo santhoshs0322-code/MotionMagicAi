@@ -907,7 +907,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    internal suspend fun sharingRequest(account: String, method: String, path: String, body: JSONObject? = null): JSONObject {
+    internal suspend fun accountRequest(account: String, method: String, path: String, body: JSONObject? = null): JSONObject {
         val session = cloud.session()
         require(activeAccountId == account && session.user.id == account) { "Your account changed." }
         return cloud.request(method, path, session, body).also {

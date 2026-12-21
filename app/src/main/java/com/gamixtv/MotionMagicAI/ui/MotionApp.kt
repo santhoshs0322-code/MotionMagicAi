@@ -294,6 +294,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
             GenerationStartedDialog(notice.image, vm::viewStartedGeneration, vm::dismissGenerationStarted)
         }
     }
+    var reportTarget by remember(vm.activeAccountId) { mutableStateOf<ContentReportTarget?>(null) }
     if(work == null && vm.cloudQuote == null && vm.failure == null && vm.info == null && vm.generationStartedNotice == null) vm.completedJobNotice?.let { notice ->
         val savedProject = vm.projects.firstOrNull { it.id == notice.projectId }
         val cloudResult = vm.cloudJobs.firstOrNull { "cloud_${it.id}" == notice.projectId }
@@ -312,6 +313,12 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ProjectThumbnail(savedProject?.path, notice.kind == MediaKind.VIDEO,
                         modifier = Modifier.fillMaxWidth().height(170.dp), remote = preview)
+                    ContentReportTarget.fromProjectId(notice.projectId)?.let { target ->
+                        ContentReportAction {
+                            vm.dismissCompletedJobNotice()
+                            reportTarget = target
+                        }
+                    }
                     Text(notice.title, color = StudioColors.text, fontWeight = FontWeight.SemiBold, maxLines = 2)
                     Text("${if(vm.projects.any { it.id == notice.projectId }) "Saved on this device" else "Saved to your account"} · ${notice.chargedCredits} credits used", color = Muted, fontSize = 13.sp)
                 }
@@ -327,6 +334,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
             shape = RoundedCornerShape(24.dp), containerColor = Panel
         )
     }
+    reportTarget?.let { ContentReportDialog(vm, it) { reportTarget = null } }
     vm.failure?.let { error ->
         AlertDialog(onDismissRequest = vm::dismissFailure,
             icon = { Icon(Icons.Rounded.ErrorOutline, null, tint = StudioColors.error) },

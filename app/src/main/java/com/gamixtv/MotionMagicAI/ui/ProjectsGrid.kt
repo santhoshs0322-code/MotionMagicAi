@@ -47,6 +47,7 @@ fun ProjectsScreen(vm: MotionViewModel) {
     var deletion by remember(account) { mutableStateOf<Project?>(null) }
     var sharing by remember(account) { mutableStateOf<String?>(null) }
     var sharedInbox by remember(account) { mutableStateOf(false) }
+    var reportTarget by remember(account) { mutableStateOf<ContentReportTarget?>(null) }
     val local = remember(vm.projects) { vm.projects.distinctBy { it.id }.sortedByDescending { it.createdAt } }
     val localPage = remember(local, limit) { local.take(limit) }
     val available = remember(localPage) { localPage.filter { File(it.path).isFile }.map { it.id }.toSet() }
@@ -73,6 +74,9 @@ fun ProjectsScreen(vm: MotionViewModel) {
                 Text(item.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 val job = (item as? LibraryItem.Cloud)?.job
                 val project = (item as? LibraryItem.Device)?.project
+                val target = if(job?.isReady == true) ContentReportTarget("job_id", job.id)
+                    else project?.id?.let(ContentReportTarget::fromProjectId)
+                if(target != null) ContentReportAction { reportTarget = target }
                 if(job?.isContentBlocked == true) BlockedProjectPreview(job, Modifier.fillMaxWidth().height(240.dp))
                 else ProjectThumbnail(project?.path ?: job?.previewPath, item.kind == MediaKind.VIDEO,
                     modifier = Modifier.fillMaxWidth().height(240.dp), remote = item.remoteThumbnail(account))
@@ -110,6 +114,7 @@ fun ProjectsScreen(vm: MotionViewModel) {
     deletion?.let { project -> DeleteDialog(project.title, { deletion = null }) { deletion = null; vm.delete(project) } }
     if(sharedInbox) SharedCreationsDialog(vm, dismiss = { sharedInbox = false })
     sharing?.let { jobId -> SendCreationDialog(vm, jobId, dismiss = { sharing = null }) }
+    reportTarget?.let { ContentReportDialog(vm, it) { reportTarget = null } }
 }
 
 @Composable
