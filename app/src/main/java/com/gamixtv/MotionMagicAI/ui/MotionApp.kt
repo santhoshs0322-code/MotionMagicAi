@@ -192,7 +192,8 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                 }
             }
         }) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        val screenInsets = if(photoTools) Modifier.consumeWindowInsets(padding) else Modifier
+        Box(Modifier.fillMaxSize().padding(padding).then(screenInsets)) {
             screenState.SaveableStateProvider(vm.screen.name) {
             when(vm.screen) {
                 Screen.HOME -> HomeScreen(vm,

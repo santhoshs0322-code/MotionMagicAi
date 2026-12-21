@@ -61,9 +61,12 @@ internal fun studioOutline(selected: Boolean = false): BorderStroke {
 }
 
 @Composable
-internal fun Modifier.studioAction(shape: RoundedCornerShape, enabled: Boolean = true): Modifier =
-    clip(shape).background(if(enabled) MagicGradient else Brush.linearGradient(listOf(StudioColors.field, StudioColors.field)))
-        .border(BorderStroke(1.dp, if(enabled) Color.White.copy(alpha = .28f) else StudioColors.border), shape)
+internal fun Modifier.studioAction(shape: RoundedCornerShape, enabled: Boolean = true, keepDisabledAccent: Boolean = false): Modifier =
+    clip(shape).background(when {
+        enabled -> MagicGradient
+        keepDisabledAccent -> Brush.linearGradient(listOf(Color(0xFF512586), Color(0xFF23457D)))
+        else -> Brush.linearGradient(listOf(StudioColors.field, StudioColors.field))
+    }).border(BorderStroke(1.dp, if(enabled || keepDisabledAccent) Color.White.copy(alpha = .28f) else StudioColors.border), shape)
 
 data class StudioTone(val start: Color, val end: Color, val accent: Color) {
     val gradient: Brush get() = Brush.linearGradient(listOf(start, end))
@@ -166,12 +169,12 @@ fun Art(artwork: Artwork, modifier: Modifier = Modifier, description: String? = 
 
 @Composable
 fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
-                   enabled: Boolean = true, icon: ImageVector = Icons.Rounded.AutoFixHigh) {
+                   enabled: Boolean = true, icon: ImageVector = Icons.Rounded.AutoFixHigh, keepDisabledAccent: Boolean = false) {
     Button(onClick = onClick, enabled = enabled,
-        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).studioAction(RoundedCornerShape(16.dp), enabled),
+        modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).studioAction(RoundedCornerShape(16.dp), enabled, keepDisabledAccent),
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, disabledContainerColor = Color.Transparent,
-            contentColor = Color.White, disabledContentColor = StudioColors.muted),
+            contentColor = Color.White, disabledContentColor = if(keepDisabledAccent) Color(0xFFF2E8FF) else StudioColors.muted),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 15.dp)) {
         Icon(icon, null, Modifier.size(22.dp))
         Spacer(Modifier.width(10.dp))

@@ -141,6 +141,14 @@
     {effect:'background-change',title:'Change Background',description:'Give your photo a new setting.'},
   ];
   const photoToolsWelcome=$('photo-tools-welcome');
+  const mobileNav=document.querySelector('.mobile-nav');
+  if(mobileNav&&typeof ResizeObserver==='function'){
+    const resizePhotoToolsDock=new ResizeObserver(()=>{
+      const height=mobileNav.getBoundingClientRect().height;
+      if(height>0)$('page-create').style.setProperty('--photo-tools-nav-height',`${height}px`);
+    });
+    resizePhotoToolsDock.observe(mobileNav);
+  }
   const seenPhotoToolsWelcome=new Set();
   function photoToolsWelcomeKey(){
     return state.user?'motion-photo-tools-welcome:'+state.user.id:null;

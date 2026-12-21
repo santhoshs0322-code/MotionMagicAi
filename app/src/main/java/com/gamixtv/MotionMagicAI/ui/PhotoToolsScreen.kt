@@ -151,7 +151,17 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
     val work by vm.work.collectAsState()
     BackHandler(enabled = tool != null && work == null, onBack = back)
     val colors = StudioColors
-    Column(Modifier.fillMaxSize().background(Ink), horizontalAlignment = Alignment.CenterHorizontally) {
+    val photo = vm.photo
+    val rates = if(tool == null) emptyList() else vm.cloudRates.filter {
+        it.kind == "image" && it.modelId.startsWith(tool.prefix) && it.ratios.isNotEmpty()
+    }
+    val selected = rates.firstOrNull { it.id == variant } ?: rates.firstOrNull()
+    val prompt = when(tool) {
+        PhotoTool.OBJECT_REMOVE -> editPrompt
+        PhotoTool.BACKGROUND_CHANGE -> background
+        else -> ""
+    }
+    Column(Modifier.fillMaxSize().imePadding().background(Ink), horizontalAlignment = Alignment.CenterHorizontally) {
         CatalogHeader(vm.walletCredits, vm.settings.themeMode, vm::toggleTheme, addCredits = {
             if(work == null) vm.go(Screen.PLANS)
         })
@@ -189,7 +199,6 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                     }
                 } else {
                     Text(tr(tool.description), color = colors.muted)
-                    val photo = vm.photo
                     if(photo == null) {
                         PhotoExample(tool, Modifier.fillMaxWidth().aspectRatio(1f))
                         Text(tr("Example"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
@@ -200,10 +209,6 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                     OutlinedButton(onClick = choosePhoto, enabled = work == null, modifier = Modifier.fillMaxWidth()) {
                         Text(tr(if(photo == null) "Choose your photo" else "Replace photo"))
                     }
-                    val rates = vm.cloudRates.filter {
-                        it.kind == "image" && it.modelId.startsWith(tool.prefix) && it.ratios.isNotEmpty()
-                    }
-                    val selected = rates.firstOrNull { it.id == variant } ?: rates.firstOrNull()
                     if(rates.size > 1) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(tr(if(tool == PhotoTool.UPSCALE) "Upscale amount" else "Choose a filter"),
                             style = MaterialTheme.typography.titleSmall)
@@ -222,18 +227,21 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
                             ChoiceChip(name, background == prompt, Modifier.fillMaxWidth()) { background = prompt }
                         }
                     }
-                    val prompt = when(tool) {
-                        PhotoTool.OBJECT_REMOVE -> editPrompt
-                        PhotoTool.BACKGROUND_CHANGE -> background
-                        else -> ""
-                    }
-                    val credits = selected?.creditPrices?.get(1)
-                    GradientButton(credits?.let { "${tr("Generate")} · $it ${tr("credits")}" } ?: tr("Generate"),
-                        onClick = { selected?.let { vm.preparePhotoTool(it.id, prompt) } },
-                        enabled = photo != null && selected != null && work == null &&
-                            (tool != PhotoTool.OBJECT_REMOVE || prompt.isNotBlank()), icon = Icons.Rounded.Image)
                 }
             }
+        }
+        if(tool != null) {
+            HorizontalDivider(color = colors.border)
+            val credits = selected?.creditPrices?.get(1)
+            GradientButton(
+                credits?.let { "${tr("Generate")} · $it ${tr("credits")}" } ?: tr("Generate"),
+                onClick = { selected?.let { vm.preparePhotoTool(it.id, prompt) } },
+                modifier = Modifier.widthIn(max = 560.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+                enabled = photo != null && selected != null && work == null &&
+                    (tool != PhotoTool.OBJECT_REMOVE || prompt.isNotBlank()),
+                icon = Icons.Rounded.Image,
+                keepDisabledAccent = true,
+            )
         }
     }
 }

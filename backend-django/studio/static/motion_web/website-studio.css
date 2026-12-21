@@ -731,6 +731,29 @@ html[data-theme] :is(.mode-tabs,.home-category-filters,.project-filters) button.
 #page-create[data-mode="photo-tool"] .prompt-panel textarea {min-height: 96px}
 #page-create[data-mode="photo-tool"] .create-layout {grid-template-columns:minmax(0,1fr);max-width:640px;margin-inline:auto}
 #page-create[data-mode="photo-tool"] .generation-settings {position:static}
+#page-create[data-mode="photo-tool"] #create {
+  background: var(--gradient);
+  color: #fff;
+  border: 1px solid #fff4;
+}
+#page-create[data-mode="photo-tool"] #create:disabled {
+  background: linear-gradient(108deg,#512586,#23457d);
+  color: #f2e8ff;
+  opacity: 1;
+}
+@media(max-width:960px) {
+  #page-create[data-mode="photo-tool"] {padding-bottom: 84px}
+  #page-create[data-mode="photo-tool"] .generate-action {
+    position: fixed;
+    inset-inline: 0;
+    bottom: var(--photo-tools-nav-height,calc(67px + max(8px,env(safe-area-inset-bottom))));
+    z-index: 6;
+    padding: 10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));
+    background: var(--panel);
+    border-top: 1px solid var(--line);
+  }
+  #page-create[data-mode="photo-tool"] #create {max-width: 640px; margin-inline: auto}
+}
 .image-model-control {display: grid; gap: 9px; font-size: 14px}
 #open-image-model {justify-content: space-between; text-align: left; width: 100%}
 #selected-image-model {min-width: 0; overflow-wrap: anywhere}
