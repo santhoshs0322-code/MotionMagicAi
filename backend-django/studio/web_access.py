@@ -18,6 +18,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 from .authentication import rate_limit
 from .errors import Problem
 from .models import WebVisitorDay
+from .search_indexing import LANDING_PATHS
 
 logger = logging.getLogger(__name__)
 COOKIE = "motion_web_visitor"
@@ -26,7 +27,7 @@ COOKIE_AGE = 30 * 86400
 
 def gate(request):
     browser_api = request.path.startswith(("/api/", "/auth/")) and settings.WEB_SESSION_COOKIE in request.COOKIES and not request.headers.get("Authorization", "").startswith("Bearer ")
-    protected = request.path == "/" or request.path.startswith("/app/") or browser_api
+    protected = request.path == "/" or request.path in LANDING_PATHS or request.path.startswith("/app/") or browser_api
     # Third-party payment callbacks must remain reachable without tester credentials.
     if not settings.WEB_TEST_GATE_ENABLED or not protected or request.path == "/app/payments/razorpay/webhook/":
         return None

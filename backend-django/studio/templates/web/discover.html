@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0b18">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <title>{% block title %}MotionMagic AI | Photo Tools and Image to Video{% endblock %}</title>
+  <meta name="description" content="{% block description %}Restore portraits, remove backgrounds, and turn photos into AI videos with MotionMagic AI. Explore examples and open the web studio.{% endblock %}">
+  <link rel="icon" href="{{ files.logo_webp }}" type="image/webp">
+  <link rel="canonical" href="{{ canonical }}">
+  <link rel="stylesheet" href="{{ files.discover_css }}">
+  <script src="{{ files.discover_activity_js }}" type="module"></script>
+</head>
+<body data-landing-page="{{ landing_page }}">
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="frame header-inner">
+      <a class="brand" href="/discover/" data-landing-action="landing_navigation" data-landing-target="discover"><img src="{{ files.logo_webp }}" width="38" height="38" alt=""><span>MotionMagic <em>AI</em></span></a>
+      <nav aria-label="Explore MotionMagic">
+        {% for slug, path, label in feature_links %}
+        <a href="{{ path }}" data-landing-action="landing_navigation" data-landing-target="{{ slug }}"{% if feature == slug %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      <a class="button outline" href="/app/" data-landing-action="landing_studio">Open studio <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main id="main">
+    {% block content %}
+    <section class="hero frame" aria-labelledby="hero-title">
+      <picture class="hero-art">
+        <source media="(max-width: 620px)" srcset="{{ files.brand_v3_hero_small_webp }}">
+        <img src="{{ files.brand_v3_hero_webp }}" width="1536" height="1024" alt="" fetchpriority="high">
+      </picture>
+      <div class="hero-copy">
+        <h1 id="hero-title">Make it yours.<br><span>Make it move.</span></h1>
+        <p>Restore a favourite portrait, give a photo a new backdrop, or turn a single frame into a video.</p>
+        <div class="hero-actions">
+          <a class="button primary" href="/app/" data-landing-action="landing_studio">Start creating <span aria-hidden="true">↗</span></a>
+          <a class="button outline" href="#image-to-video" data-landing-action="landing_navigation" data-landing-target="demo">Watch the demo <span aria-hidden="true">↓</span></a>
+        </div>
+      </div>
+    </section>
+
+    <section class="frame section" id="photo-tools" aria-labelledby="tools-title">
+      <div class="section-heading">
+        <div>
+          <h2 id="tools-title">Photo Tools</h2>
+          <p>See what each edit can do before you try it on your own photo.</p>
+        </div>
+        <a class="section-link" href="/photo-tools/" data-landing-action="landing_navigation" data-landing-target="photo-tools">Explore Photo Tools <span aria-hidden="true">↗</span></a>
+      </div>
+      {% include "web/_photo_tool_examples.html" %}
+    </section>
+
+    <section class="frame section" id="image-to-video" aria-labelledby="video-title">
+      <div class="video-feature">
+        <div class="video-copy">
+          <h2 id="video-title">Image to Video</h2>
+          <p>Start with one photo. Describe a camera move or a moment of action, then turn it into a clip you can share.</p>
+          <a class="button primary" href="/image-to-video/" data-landing-action="landing_navigation" data-landing-target="image-to-video">Explore Image to Video <span aria-hidden="true">↗</span></a>
+        </div>
+        <figure class="video-demo">
+          <video controls playsinline preload="none" width="960" height="540" poster="{{ files.home_banner_poster_webp }}" aria-label="MotionMagic AI sample video" aria-describedby="video-description">
+            <source src="{{ files.home_banner_mp4 }}" type="video/mp4">
+            <a href="{{ files.home_banner_mp4 }}">Open the sample video</a>
+          </video>
+          <figcaption id="video-description">Sample clip showing a castle floating above the clouds.</figcaption>
+        </figure>
+      </div>
+    </section>
+    {% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="frame footer-inner">
+      <a class="brand" href="/discover/" data-landing-action="landing_navigation" data-landing-target="discover"><img src="{{ files.logo_webp }}" width="34" height="34" alt=""><span>MotionMagic <em>AI</em></span></a>
+      <nav aria-label="MotionMagic links">
+        <a href="https://play.google.com/store/apps/details?id=com.gamixtv.MotionMagicAI" data-landing-action="landing_android">Android app</a>
+        <a href="https://gamixtv.in/terms" data-landing-action="landing_navigation" data-landing-target="terms">Terms</a>
+        <a href="https://gamixtv.in/privacy" data-landing-action="landing_navigation" data-landing-target="privacy">Privacy</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

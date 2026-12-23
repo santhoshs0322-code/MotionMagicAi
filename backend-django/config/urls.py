@@ -18,6 +18,11 @@ urlpatterns = [
     path("", webapp.index),
     path("app/", webapp.index),
     path("app/pricing/", webapp.pricing, name="web-pricing"),
+    path("discover/", webapp.discover, name="web-discover"),
+    *[
+        path(url.strip("/") + "/", webapp.feature_landing, {"feature": feature}, name=f"web-{feature}")
+        for feature, url in search_indexing.FEATURE_PATHS.items()
+    ],
     path("app/assets/<str:fingerprint>/<str:name>", webapp.asset),
     path("app/fonts/<str:name>", webapp.font_asset),
     path("app/session/", web_auth.BrowserConfig.as_view()),
@@ -28,6 +33,7 @@ urlpatterns = [
     path("app/visitor-interest/", web_feedback.VisitorInterest.as_view()),
     path("app/packs/", webapp.Packs.as_view()),
     path("app/activity/", webapp.ActivityEvent.as_view()),
+    path("app/landing-activity/", webapp.LandingActivityEvent.as_view()),
     path("app/payments/", webapp.Orders.as_view()),
     path("app/payments/<uuid:identifier>/verify/", webapp.OrderStatus.as_view()),
     path("app/payments/<uuid:identifier>/confirm/", webapp.CheckoutConfirm.as_view()),

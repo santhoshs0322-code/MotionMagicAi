@@ -2,6 +2,18 @@
 <h1>Activity by user · Last 5 days</h1>
 <p class="muted">One Redis activity record per account or anonymous browser. Actions are grouped inside that record and expire after five days. Your account is excluded. Feedback is collected separately on the Feedback page.</p>
 {% if not available %}<p class="notice">Redis activity is temporarily unavailable. The rest of the owner panel still works.</p>{% else %}
+{% if landing_rows %}
+<h2>Public landing pages</h2>
+<p class="muted">Totals include today and the previous four calendar days in India. Repeat visits count as additional views. Google Play clicks count when someone opens your listing.</p>
+<div class="table-wrap"><table>
+  <thead><tr><th>Page</th>{% for column in landing_columns %}<th>{{ column }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for landing in landing_rows %}<tr><td>{{ landing.path }}</td>
+      {% for count in landing.counts %}<td>{{ count }}</td>{% endfor %}
+    </tr>{% endfor %}
+  </tbody>
+</table></div>
+{% endif %}
 <div class="cards">
   {% for card in cards %}
   <a class="card" href="?step={{ card.key }}&amp;platform={{ platform }}" style="color:inherit;text-decoration:none">
@@ -27,7 +39,7 @@
       <td><code>{{ user.user_id }}</code></td>
       <td>{{ user.email }}</td>
       <td><details><summary>{{ user.event_count }} actions · view history</summary>
-        <ul>{% for event in user.events %}<li><strong>{{ event.time|date:'Y-m-d H:i:s' }}</strong> · {{ event.platform }} · {{ event.action }} · {{ event.page|default:'-' }}{% if event.pack %} · {{ event.pack }}{% endif %}</li>{% endfor %}</ul>
+        <ul>{% for event in user.events %}<li><strong>{{ event.time|date:'Y-m-d H:i:s' }}</strong> · {{ event.platform }} · {{ event.action }} · {{ event.page|default:'-' }}{% if event.target %} → {{ event.target }}{% endif %}{% if event.pack %} · {{ event.pack }}{% endif %}</li>{% endfor %}</ul>
       </details></td>
     </tr>
     {% empty %}<tr><td colspan="5">No matching users in the last five days.</td></tr>{% endfor %}

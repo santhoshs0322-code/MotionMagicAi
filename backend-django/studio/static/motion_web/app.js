@@ -123,7 +123,14 @@
     const params=new URLSearchParams(location.search);
     const payment=params.get('payment');
     $('account-name').textContent=state.user.name;try{localStorage.setItem('motion-web-account',state.user.id);}catch(_){}
-    if(!openLinkedInvitation())showPage(payment||params.get('page')==='credits'?'credits':'home');
+    if(!openLinkedInvitation()){
+      const page=params.get('page');
+      const mode=params.get('mode');
+      if(payment||page==='credits')showPage('credits');
+      else if(page==='photo-tools')showPage('photo-tools');
+      else if(page==='create'&&['photo','text','long'].includes(mode))setMode(mode);
+      else showPage('home');
+    }
     try{state.submission=JSON.parse(savedStore.getItem('motion-submit:'+state.user.id)||'null');}catch(_){state.submission=null;}
     $('recover-create').classList.toggle('hidden',!state.submission);
     const results=await Promise.allSettled([refreshWallet(),loadCatalog(),loadTemplates()]);

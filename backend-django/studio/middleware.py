@@ -1,3 +1,6 @@
+from .search_indexing import LANDING_PATHS
+
+
 class ApiHeaders:
     def __init__(self, get_response):
         self.get_response = get_response
@@ -23,6 +26,9 @@ class ApiHeaders:
             response["Referrer-Policy"] = "strict-origin-when-cross-origin"
             response["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
             response["Content-Security-Policy"] = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; font-src 'self'; img-src 'self' data: blob: https://*.amazonaws.com https://lh3.googleusercontent.com https://*.googleusercontent.com https://*.razorpay.com; media-src 'self' blob: https://*.amazonaws.com; connect-src 'self' https://accounts.google.com https://*.amazonaws.com https://api.razorpay.com; frame-src https://accounts.google.com https://api.razorpay.com https://checkout.razorpay.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+        if request.path in LANDING_PATHS:
+            response["Cache-Control"] = "no-store, private"
+            response["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
         if request.path.startswith("/owner/"):
             response["Cache-Control"] = "no-store, private"
             response["X-Robots-Tag"] = "noindex, nofollow"

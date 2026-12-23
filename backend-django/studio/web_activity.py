@@ -5,8 +5,9 @@ import json
 import logging
 import math
 import uuid
-from datetime import datetime, timezone as dt_timezone
+from datetime import datetime, timedelta, timezone as dt_timezone
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.utils import timezone
@@ -14,6 +15,7 @@ from django_redis import get_redis_connection
 
 from . import authentication
 from .models import Account, WebSession
+from .search_indexing import FEATURE_PATHS
 
 logger = logging.getLogger(__name__)
 COOKIE = "motion_activity"
@@ -21,11 +23,22 @@ TTL_DAYS = 5
 TTL_SECONDS = TTL_DAYS * 24 * 60 * 60
 MAX_EVENTS_PER_USER = 500
 ALLOWED_CLIENT_ACTIONS = {"mini_pack_open", "mini_pack_select", "pricing_pack_select"}
+LANDING_PAGES = {"discover": "/discover/", **FEATURE_PATHS}
+LANDING_CLICK_ACTIONS = {
+    "landing_studio": "Studio clicks",
+    "landing_android": "Google Play clicks",
+    "landing_navigation": "Navigation clicks",
+    "landing_demo_play": "Demo plays",
+    "landing_demo_end": "Demo completions",
+}
+LANDING_ACTIONS = {"landing_view": "Page views", **LANDING_CLICK_ACTIONS}
+LANDING_TIME_ZONE = ZoneInfo("Asia/Kolkata")
 ACTION_LABELS = {
     "home_view": "Home page visit", "pricing_view": "Pricing page visit",
     "mini_pack_open": "Mini pack opened", "mini_pack_select": "Mini pack selected",
     "pricing_pack_select": "Pricing pack selected", "checkout_attempt": "Payment attempted",
     "payment_succeeded": "Payment succeeded", "feedback_submitted": "Feedback submitted",
+    **LANDING_ACTIONS,
 }
 GROUPS = {
     "home": ("Home page visits", ("home_view",)),
@@ -34,6 +47,7 @@ GROUPS = {
     "checkout": ("Payment attempts", ("pricing_pack_select", "checkout_attempt")),
     "paid": ("Successful payments", ("payment_succeeded",)),
     "feedback": ("Feedback submitted", ("feedback_submitted",)),
+    "landing": ("Landing page activity", tuple(LANDING_ACTIONS)),
 }
 LEGACY_PREFIX = "motion:web-activity:v1"
 PREFIX = "motion:user-activity:v1"
@@ -68,12 +82,14 @@ row.events = retained
 row.last_seen = math.max(tonumber(row.last_seen or 0), now)
 redis.call('SET', KEYS[1], cjson.encode(row), 'EX', tonumber(ARGV[3]))
 
-local groups = {home=false, pricing=false, mini=false, checkout=false, paid=false, feedback=false}
+local groups = {home=false, pricing=false, mini=false, checkout=false, paid=false, feedback=false, landing=false}
 local platforms = {web=false, android=false}
 local actionGroup = {
   home_view='home', pricing_view='pricing', mini_pack_open='mini', mini_pack_select='mini',
   pricing_pack_select='checkout', checkout_attempt='checkout', payment_succeeded='paid',
-  feedback_submitted='feedback'
+  feedback_submitted='feedback', landing_view='landing', landing_studio='landing',
+  landing_android='landing', landing_navigation='landing', landing_demo_play='landing',
+  landing_demo_end='landing'
 }
 local latest = {}
 for i = 1, #retained do
@@ -88,12 +104,12 @@ end
 local identity = ARGV[5]
 for i = 2, 4 do
   local p = (i == 3 and 'web') or (i == 4 and 'android') or nil
-  local enabled = p and platforms[p]
+  local enabled = i == 2 or (p and platforms[p])
   if enabled then redis.call('ZADD', KEYS[i], row.last_seen, identity) else redis.call('ZREM', KEYS[i], identity) end
   redis.call('EXPIRE', KEYS[i], tonumber(ARGV[3]))
 end
 local keyIndex = 5
-for _, g in ipairs({'home','pricing','mini','checkout','paid','feedback'}) do
+for _, g in ipairs({'home','pricing','mini','checkout','paid','feedback','landing'}) do
   local any = groups[g]
   if any then redis.call('ZADD', KEYS[keyIndex], latest[g], identity) else redis.call('ZREM', KEYS[keyIndex], identity) end
   redis.call('EXPIRE', KEYS[keyIndex], tonumber(ARGV[3]))
@@ -111,6 +127,11 @@ for _, g in ipairs({'home','pricing','mini','checkout','paid','feedback'}) do
     redis.call('EXPIRE', KEYS[keyIndex], tonumber(ARGV[3]))
     keyIndex = keyIndex + 1
   end
+end
+if not duplicate and ARGV[9] then
+  local tally = KEYS[#KEYS]
+  redis.call('HINCRBY', tally, incoming.page .. ':' .. incoming.action, 1)
+  redis.call('EXPIREAT', tally, tonumber(ARGV[9]))
 end
 return duplicate and 0 or 1
 """
@@ -172,12 +193,39 @@ def _remove_identity(client, identity):
     pipe.execute()
 
 
-def _append_event(client, identity, account_id, email, visitor_hash, event):
+def _landing_key(day):
+    return f"{PREFIX}:landing:{day.isoformat()}"
+
+
+def _append_event(client, identity, account_id, email, visitor_hash, event, tally=False):
     now = float(event.get("ts") or timezone.now().timestamp())
     keys = [_identity_key(identity), *_index_keys()]
     encoded = json.dumps(event, separators=(",", ":"))
-    return client.eval(_APPEND_EVENT, len(keys), *keys, encoded, now, TTL_SECONDS,
-                       MAX_EVENTS_PER_USER, identity, account_id or "", email or "", visitor_hash or "")
+    args = [encoded, now, TTL_SECONDS, MAX_EVENTS_PER_USER, identity,
+            account_id or "", email or "", visitor_hash or ""]
+    if tally:
+        day = datetime.fromtimestamp(now, LANDING_TIME_ZONE).date()
+        keys.append(_landing_key(day))
+        expires = datetime.combine(day + timedelta(days=TTL_DAYS), datetime.min.time(), LANDING_TIME_ZONE)
+        args.append(int(expires.timestamp()))
+    return client.eval(_APPEND_EVENT, len(keys), *keys, *args)
+
+
+def landing_totals(client, now):
+    today = now.astimezone(LANDING_TIME_ZONE).date()
+    pipe = client.pipeline(transaction=False)
+    for offset in range(TTL_DAYS):
+        pipe.hgetall(_landing_key(today - timedelta(days=offset)))
+    totals = {(page, action): 0 for page in LANDING_PAGES for action in LANDING_ACTIONS}
+    for daily in pipe.execute():
+        for field, count in daily.items():
+            key = tuple(_text(field).split(":", 1))
+            if key in totals:
+                totals[key] += int(count)
+    return [
+        {"path": path, "counts": [totals[page, action] for action in LANDING_ACTIONS]}
+        for page, path in LANDING_PAGES.items()
+    ]
 
 
 def _prune(client, cutoff):
@@ -189,9 +237,12 @@ def _prune(client, cutoff):
     pipe.execute()
 
 
-def record(request=None, action="", page="", pack_id="", account=None, platform="web"):
+def record(request=None, action="", page="", pack_id="", account=None, platform="web", target=""):
     """Append an allowlisted event to one five-day record for this account/browser."""
     if action not in ACTION_LABELS or platform not in ("web", "android"):
+        return None
+    landing = action in LANDING_ACTIONS
+    if landing and (platform != "web" or page not in LANDING_PAGES):
         return None
     request = getattr(request, "_request", request)
     if account is None and request is not None:
@@ -208,11 +259,13 @@ def record(request=None, action="", page="", pack_id="", account=None, platform=
     now = timezone.now()
     event = {"id": uuid.uuid4().hex, "ts": now.timestamp(), "action": action,
              "platform": platform, "page": str(page)[:80], "pack": str(pack_id)[:64]}
+    if target:
+        event["target"] = target
     try:
         client = _redis()
         _prune(client, now.timestamp() - TTL_SECONDS)
         _append_event(client, identity, str(account.pk) if account else "",
-                      account.email if account else "", visitor_hash, event)
+                      account.email if account else "", visitor_hash, event, tally=landing)
     except Exception:
         if request is not None and hasattr(request, "_motion_activity_cookie"):
             delattr(request, "_motion_activity_cookie")
@@ -372,7 +425,7 @@ def dashboard(step="", page_number=1, page_size=100, platform="all"):
                 "events": [{"time": datetime.fromtimestamp(float(e.get("ts", 0)), dt_timezone.utc),
                             "action": ACTION_LABELS.get(e.get("action"), "Activity"),
                             "platform": e.get("platform", "web").title(), "page": e.get("page", ""),
-                            "pack": e.get("pack", "")} for e in events],
+                            "pack": e.get("pack", ""), "target": e.get("target", "")} for e in events],
                 "user_id": user.get("account_id") or "Guest",
                 "email": user.get("email") or "Guest browser",
                 "event_count": len(events),
@@ -383,4 +436,6 @@ def dashboard(step="", page_number=1, page_size=100, platform="all"):
         has_previous=page_number > 1, has_next=page_number < num_pages,
         previous_page_number=page_number - 1, next_page_number=page_number + 1)
     return {"cards": cards, "users": rows, "page": page, "step": selected,
+            "landing_columns": LANDING_ACTIONS.values(),
+            "landing_rows": landing_totals(client, now) if platform != "android" else [],
             "title": GROUPS[selected][0] if selected else "All tracked activity", "platform": platform}

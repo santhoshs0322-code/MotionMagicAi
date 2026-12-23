@@ -1,0 +1,61 @@
+{% extends "web/discover.html" %}
+{% block title %}{{ details.label }} | MotionMagic AI{% endblock %}
+{% block description %}{{ details.description }}{% endblock %}
+
+{% block content %}
+<section class="frame feature-hero feature-{{ feature }}" aria-labelledby="feature-title">
+  <div class="feature-copy">
+    <p class="feature-label">{{ details.label }}</p>
+    <h1 id="feature-title">{{ details.title }}</h1>
+    <p class="feature-description">{{ details.description }}</p>
+    {% if details.prompt %}
+      <div class="feature-prompt">
+        <h2>Example prompt</h2>
+        <blockquote>{{ details.prompt }}</blockquote>
+      </div>
+    {% endif %}
+    <div class="feature-actions">
+      <a class="button primary" href="{{ details.studio }}" data-landing-action="landing_studio">{{ details.action }} <span aria-hidden="true">↗</span></a>
+      <a class="button outline" href="https://play.google.com/store/apps/details?id=com.gamixtv.MotionMagicAI" data-landing-action="landing_android">Get it on Google Play <span aria-hidden="true">↗</span></a>
+    </div>
+  </div>
+  <figure class="feature-media">
+    {% if video %}
+      <video controls playsinline preload="none" width="960" height="540" poster="{{ poster }}" aria-label="{{ details.label }} demo" aria-describedby="feature-caption">
+        <source src="{{ video }}" type="video/mp4">
+        <a href="{{ video }}">Open the sample video</a>
+      </video>
+    {% else %}
+      <div class="comparison">
+        <img src="{{ poster }}" width="600" height="600" alt="{{ details.caption }}" fetchpriority="high">
+        <span class="before">Before</span><span class="after">After</span>
+      </div>
+    {% endif %}
+    <figcaption id="feature-caption">{{ details.caption }}</figcaption>
+  </figure>
+</section>
+
+{% if feature == "photo-tools" %}
+<section class="frame section" aria-labelledby="examples-title">
+  <div class="section-heading"><h2 id="examples-title">Find the right edit</h2></div>
+  {% include "web/_photo_tool_examples.html" %}
+</section>
+{% elif feature == "image-to-video" %}
+<section class="frame section feature-detail" aria-labelledby="frame-title">
+  <img src="{{ files.brand_v3_photo_small_webp }}" width="768" height="512" loading="lazy" alt="A floating castle above the clouds with trails of coloured light.">
+  <div>
+    <h2 id="frame-title">Start with a still frame</h2>
+    <p>Choose your starting image. Then describe what should move. For a scene like this, try a gentle camera push toward the castle while the clouds move beneath it.</p>
+  </div>
+</section>
+{% elif feature == "long-story" %}
+<section class="frame section" aria-labelledby="workflow-title">
+  <div class="section-heading"><h2 id="workflow-title">From idea to final video</h2></div>
+  <ol class="story-steps">
+    <li><h3>Storyboard</h3><img src="{{ files.brand_v3_long_small_webp }}" width="480" height="320" loading="lazy" alt=""><p>MotionMagic breaks your prompt into scenes and plans the dialogue.</p></li>
+    <li><h3>Scene creation</h3><img src="{{ files.brand_v3_photo_small_webp }}" width="480" height="320" loading="lazy" alt=""><p>Scenes are generated as individual clips, using any references you add to guide the look.</p></li>
+    <li><h3>Final video</h3><img src="{{ files.home_banner_poster_webp }}" width="960" height="540" loading="lazy" alt=""><p>The clips are assembled into a single video you can watch in My Projects.</p></li>
+  </ol>
+</section>
+{% endif %}
+{% endblock %}

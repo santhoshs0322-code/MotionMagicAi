@@ -1,11 +1,78 @@
-#page-home .home-motion-banner{position:relative;isolation:isolate;width:100%;aspect-ratio:2.6;min-height:340px;overflow:hidden;border-radius:24px;border:1px solid var(--line);background:#080b19;color:#fff;margin:0 0 24px}
-#page-home .home-motion-banner video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:right center}
-#page-home .home-motion-copy{position:relative;z-index:1;min-height:inherit;max-width:62%;padding:36px 38px;background:linear-gradient(90deg,#080b19ef,#080b1950,transparent);pointer-events:none}
-#page-home .home-motion-copy>span{display:block;font-size:10px;letter-spacing:1.5px;color:#d0aeff;font-weight:700;margin-bottom:16px}
-#page-home .home-motion-copy h1{font-size:clamp(32px,4vw,54px);line-height:1.12;letter-spacing:-1.6px;margin:0 0 16px;color:#fff}
-#page-home .home-motion-copy h1 em{font-style:normal;color:#d0aeff}
-#page-home .home-motion-copy p{font-size:13px;line-height:1.8;color:#d6d1e4;max-width:290px;margin:0 0 22px}
-#page-home .home-motion-copy button{pointer-events:auto;min-height:44px;padding:12px 18px;border-radius:12px;font-size:12px}
-#page-home .home-motion-banner button:focus-visible{outline:2px solid #d0aeff;outline-offset:3px}
-@media(max-width:720px){#page-home .home-motion-banner{aspect-ratio:16/9;min-height:235px;border-radius:20px}#page-home .home-motion-copy{padding:20px;max-width:70%}#page-home .home-motion-copy>span{font-size:8px;letter-spacing:.8px;margin-bottom:12px}#page-home .home-motion-copy h1{font-size:28px;letter-spacing:-.8px;margin-bottom:18px}#page-home .home-motion-copy p{display:none}#page-home .home-motion-copy button{padding:10px 13px;font-size:11px}}
-@media(max-width:380px){#page-home .home-motion-copy{padding:16px;max-width:76%}#page-home .home-motion-copy h1{font-size:25px}}
+#page-home .home-motion-banner {
+  position:relative;
+  isolation:isolate;
+  display:grid;
+  align-items:center;
+  min-height:clamp(310px,35vw,475px);
+  margin:0 0 24px;
+  overflow:hidden;
+  border:1px solid var(--line);
+  border-radius:24px;
+  background:#080b19;
+  color:#fff;
+}
+#page-home .home-motion-banner video,
+#page-home .home-motion-banner::after {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+}
+#page-home .home-motion-banner video {
+  object-fit:cover;
+  object-position:center 46%;
+  pointer-events:none;
+}
+#page-home .home-motion-banner::after {
+  content:"";
+  background:linear-gradient(90deg,#080b19f7,#080b19df 27%,#080b196b 60%,#080b1910);
+  pointer-events:none;
+}
+#page-home .home-motion-copy {
+  position:relative;
+  z-index:1;
+  width:min(100%,540px);
+  padding:clamp(26px,5vw,64px);
+}
+#page-home .home-motion-copy h1 {
+  margin:0;
+  color:#fff;
+  font-size:clamp(38px,5vw,68px);
+  line-height:1.06;
+  letter-spacing:-.045em;
+}
+#page-home .home-motion-copy h1 em { color:#d9b8ff; font-style:normal; }
+#page-home .home-motion-copy p { max-width:33ch; margin:14px 0 0; color:#e2d8f0; }
+#page-home .home-motion-actions { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:20px; }
+#page-home .home-motion-actions button,
+#page-home .home-motion-actions a {
+  display:inline-flex;
+  align-items:center;
+  gap:8px;
+  min-height:44px;
+  padding:10px 14px;
+  border-radius:11px;
+  font-size:13px;
+  font-weight:700;
+}
+#page-home .home-motion-actions a {
+  border:1px solid #e5c7ff70;
+  background:#0d0a1bb5;
+  color:#fff;
+  text-decoration:none;
+}
+#page-home .home-motion-actions a:hover { border-color:#e5c7ff; }
+#page-home .home-motion-banner :focus-visible { outline:2px solid #d9b8ff; outline-offset:3px; }
+@media(max-width:720px) {
+  #page-home .home-motion-banner { align-items:end; min-height:350px; border-radius:20px; }
+  #page-home .home-motion-banner video { object-position:54% center; }
+  #page-home .home-motion-banner::after {
+    background:linear-gradient(0deg,#080b19fa 1%,#080b19c4 38%,#080b1927 76%);
+  }
+  #page-home .home-motion-copy { padding:20px; }
+  #page-home .home-motion-copy h1 { font-size:clamp(30px,8vw,42px); }
+  #page-home .home-motion-copy p { margin-top:10px; font-size:13px; }
+  #page-home .home-motion-actions { margin-top:15px; gap:8px; }
+  #page-home .home-motion-actions button,
+  #page-home .home-motion-actions a { padding-inline:11px; font-size:12px; }
+}

@@ -7,7 +7,14 @@ from django.http import HttpResponse
 from django.views.decorators.http import require_safe
 
 
-PUBLIC_PATHS = ("/", "/app/pricing/")
+FEATURE_PATHS = {
+    "photo-tools": "/photo-tools/",
+    "image-to-video": "/image-to-video/",
+    "text-to-video": "/text-to-video/",
+    "long-story": "/long-story/",
+}
+LANDING_PATHS = ("/discover/", *FEATURE_PATHS.values())
+PUBLIC_PATHS = ("/", "/app/pricing/", *LANDING_PATHS)
 
 
 def public_origin():
