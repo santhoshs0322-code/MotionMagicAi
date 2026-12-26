@@ -1,10 +1,12 @@
+from unittest.mock import patch
+
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
-from unittest.mock import patch
 
 from .authentication import issue_token
 from .models import Account, Asset, Job, Quote, Rate
+from .video_studio_voices import choose
 
 
 @override_settings(VIDEO_STUDIO_ENABLED=True, VIDEO_STUDIO_TESTER_EMAILS=frozenset({"user@example.test"}))
@@ -28,8 +30,8 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual(APIClient().get(self.base_url).status_code, 401)
         response = self.api.get(self.base_url, {"category": "training"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["total_count"], 3)
-        self.assertEqual(response.data["filtered_count"], 1)
+        self.assertEqual(response.data["total_count"], 20)
+        self.assertEqual(response.data["filtered_count"], 5)
         self.assertEqual(response.data["templates"][0]["id"], "new-hire-onboarding")
 
     def test_only_the_listed_test_account_can_preview(self):
@@ -72,6 +74,57 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual(self.api.post(url, {"photo_id": str(photo.pk)}, format="json").status_code, 404)
         self.assertEqual(self.api.post(url, {"answers": {"unknown": "value"}}, format="json").status_code, 400)
         self.assertEqual(self.api.post(url, {"answers": {"recipient": ["Maya"]}}, format="json").status_code, 400)
+
+    @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TRIAL_ENABLED=True,
+                       VIDEO_STUDIO_TEMPLATE_COST=4, VIDEO_STUDIO_AVATAR_COST=30, VIDEO_STUDIO_SONG_COST=1,
+                       ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="", FAL_KEY="test",
+                       S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400, MAX_ACTIVE_JOBS=3)
+    def test_export_quote_uses_private_job_route_and_reserves_free_slots_once(self):
+        base = "/api/v2/video-studio"
+        quote = self.api.post(base + "/quotes", {
+            "kind": "template", "template_id": "party-surprise", "sample": True, "trial": True,
+        }, format="json")
+        self.assertEqual(quote.status_code, 200, quote.data)
+        self.assertEqual((quote.data["credits"], quote.data["duration_seconds"]), (0, 25))
+        payload = {"quote_id": quote.data["id"]}
+        key = "studio-template-test-123"
+        self.assertEqual(self.api.post("/api/v1/jobs", payload, format="json", HTTP_IDEMPOTENCY_KEY=key).status_code, 404)
+        first = self.api.post(base + "/jobs", payload, format="json", HTTP_IDEMPOTENCY_KEY=key)
+        repeat = self.api.post(base + "/jobs", payload, format="json", HTTP_IDEMPOTENCY_KEY=key)
+        self.assertEqual((first.status_code, repeat.status_code), (202, 200))
+        self.assertEqual(first.data["id"], repeat.data["id"])
+        self.assertEqual(first.data["duration"], 25)
+        plans = self.api.get(base + "/plans").data
+        self.assertEqual(plans["free_allowances"][0]["remaining"], 5)
+        self.assertFalse(Rate.objects.get(pk="studio-export-template").enabled)
+
+    @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_AVATAR_COST=30, VIDEO_STUDIO_SONG_COST=1,
+                       ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="voice123", FAL_KEY="test",
+                       S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_avatar_requires_consent_and_photo_ownership_song_has_fixed_duration(self):
+        url = "/api/v2/video-studio/quotes"
+        photo = Asset.objects.create(account=self.other, key=f"accounts/{self.other.pk}/image/uploaded/photo",
+                                     mime="image/jpeg", size=1200, ready=True)
+        request = {"kind": "avatar", "prompt": "Welcome to the show", "photo_id": str(photo.pk)}
+        self.assertEqual(self.api.post(url, request, format="json").status_code, 400)
+        self.assertEqual(self.api.post(url, {**request, "consent": True}, format="json").status_code, 404)
+        song = self.api.post(url, {"kind": "song", "prompt": "upbeat jazz", "duration_seconds": 120}, format="json")
+        self.assertEqual(song.status_code, 200, song.data)
+        self.assertEqual(song.data["duration_seconds"], 15)
+        self.assertGreater(song.data["credits"], 0)
+
+    @override_settings(ELEVENLABS_VOICE_ID="fallback")
+    def test_voice_matches_prompt_tone_and_prefers_matching_language(self):
+        with patch("studio.video_studio_voices._catalogue", return_value=[
+            {"id": "training", "gender": "female", "languages": ["en"], "words": ["formal"]},
+            {"id": "festive", "gender": "male", "languages": ["en"], "words": ["upbeat"]},
+            {"id": "hindi", "gender": "female", "languages": ["hi"], "words": ["warm"]},
+        ]):
+            self.assertEqual(choose("Welcome to the company", "corporate"), "training")
+            self.assertEqual(choose("Happy birthday!"), "festive")
+            self.assertEqual(choose("नमस्ते"), "hindi")
+        with patch("studio.video_studio_voices._catalogue", return_value=[]):
+            self.assertEqual(choose("Welcome"), "fallback")
 
     def test_plans_keep_the_approved_duration_comparison_and_checkout_disabled(self):
         response = self.api.get("/api/v2/video-studio/plans")

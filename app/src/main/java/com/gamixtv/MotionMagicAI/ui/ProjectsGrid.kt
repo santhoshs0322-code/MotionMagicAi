@@ -1,5 +1,6 @@
 package com.gamixtv.MotionMagicAI.ui
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +35,8 @@ import com.gamixtv.MotionMagicAI.Screen
 import com.gamixtv.MotionMagicAI.cloud.CloudThumbnailSource
 import com.gamixtv.MotionMagicAI.cloud.CloudJob
 import com.gamixtv.MotionMagicAI.data.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -74,12 +77,42 @@ fun ProjectsScreen(vm: MotionViewModel) {
                 Text(item.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 val job = (item as? LibraryItem.Cloud)?.job
                 val project = (item as? LibraryItem.Device)?.project
+                val scope = rememberCoroutineScope()
+                var playable by remember(job?.id) { mutableStateOf<Uri?>(null) }
+                var loadingPreview by remember(job?.id) { mutableStateOf(false) }
+                var previewError by remember(job?.id) { mutableStateOf("") }
                 val target = if(job?.isReady == true) ContentReportTarget("job_id", job.id)
                     else project?.id?.let(ContentReportTarget::fromProjectId)
                 if(target != null) ContentReportAction { reportTarget = target }
                 if(job?.isContentBlocked == true) BlockedProjectPreview(job, Modifier.fillMaxWidth().height(240.dp))
+                else if(playable != null) VideoPreview(checkNotNull(playable), Modifier.fillMaxWidth().height(300.dp)) {
+                    playable = null
+                    previewError = "Could not play this video. Tap Play preview to reconnect."
+                }
                 else ProjectThumbnail(project?.path ?: job?.previewPath, item.kind == MediaKind.VIDEO,
                     modifier = Modifier.fillMaxWidth().height(240.dp), remote = item.remoteThumbnail(account))
+                if(job?.isReady == true && item.kind == MediaKind.VIDEO && job.studioProgress.isNotBlank() && account != null && playable == null) {
+                    OutlinedButton(enabled = !loadingPreview, onClick = {
+                        val assetId = job.outputAssetId ?: return@OutlinedButton
+                        loadingPreview = true
+                        previewError = ""
+                        scope.launch {
+                            try {
+                                val result = vm.accountRequest(account, "GET", "/assets/$assetId")
+                                val uri = Uri.parse(result.getString("url"))
+                                require(uri.scheme == "https")
+                                playable = uri
+                            } catch(error: CancellationException) {
+                                throw error
+                            } catch (_: Exception) {
+                                previewError = "Could not open the preview. Try again."
+                            } finally {
+                                loadingPreview = false
+                            }
+                        }
+                    }, modifier = Modifier.fillMaxWidth()) { Text(if(loadingPreview) "Opening preview…" else "Play preview") }
+                }
+                if(previewError.isNotBlank()) Text(previewError, color = StudioColors.error)
                 Text(job?.statusLabel ?: "Saved on this device", color = Muted, fontSize = 12.sp)
                 if(job?.isContentBlocked == true) {
                     Text("The content checker blocked this request. Try a different photo or prompt.", color = StudioColors.muted, fontSize = 13.sp)
@@ -225,6 +258,7 @@ private fun ProjectGridTile(item: LibraryItem, account: String?, open: () -> Uni
             Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(7.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(when {
                     job?.state == "downloading" -> "Saving · ${job.progressPercent}%"
+                    job?.isGenerating == true && job.studioProgress.isNotBlank() -> job.statusLabel
                     job?.isGenerating == true -> "Creating · ${job.progressPercent}%"
                     job?.isContentBlocked == true -> "Content blocked · credits released"
                     job?.state == "failed" -> "Failed · credits released"
@@ -233,7 +267,8 @@ private fun ProjectGridTile(item: LibraryItem, account: String?, open: () -> Uni
                     job?.isReady == true && job.thumbnailState == "failed" -> "Saved · preview unavailable"
                     else -> "Saved"
                 }, color = Color.White, fontSize = 9.sp, lineHeight = 13.sp)
-                if(job?.isActive == true) LinearProgressIndicator(progress = { job.progressPercent / 100f }, modifier = Modifier.fillMaxWidth().height(3.dp),
+                if(job?.isGenerating == true && job.studioProgress.isNotBlank()) LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(3.dp))
+                else if(job?.isActive == true) LinearProgressIndicator(progress = { job.progressPercent / 100f }, modifier = Modifier.fillMaxWidth().height(3.dp),
                     color = StudioColors.primary, trackColor = Color.White.copy(alpha = .25f))
             }
         }

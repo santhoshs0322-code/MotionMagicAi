@@ -52,7 +52,7 @@ enum class Screen(val title: String) {
     REELS("AI Reels Maker"), VOICE("AI Voice Generator"), TEMPLATES("Templates"),
     PROJECTS("My Projects"), RESULT("Video Result"),
     PROFILE("My Account"), SETTINGS("Settings"), CREATION_SETTINGS("Video Settings"), PLANS("Add credits"),
-    PHOTO_TOOLS("Photo Tools")
+    PHOTO_TOOLS("Photo Tools"), VIDEO_STUDIO("Video Studio")
 }
 
 data class GenerationStartedNotice(val accountId: String, val image: Boolean)
@@ -915,12 +915,67 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    internal suspend fun videoStudioPlans(account: String): JSONObject {
+    internal var studioPlans by mutableStateOf<JSONObject?>(null)
+        private set
+    internal var studioMode by mutableStateOf("")
+        private set
+    internal var studioSample by mutableStateOf(false)
+        private set
+
+    internal suspend fun loadStudioAccess(account: String) {
+        if(!BuildConfig.VIDEO_STUDIO_HOME_PREVIEW) return
+        try {
+            studioPlans = videoStudioPlans(account)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // The normal Home is also the fallback for an unavailable preview.
+            if(activeAccountId == account) studioPlans = null
+        }
+    }
+
+    internal fun openStudio(mode: String = "", sample: Boolean = false) {
+        if(studioPlans == null) return
+        studioMode = mode
+        studioSample = sample
+        go(Screen.VIDEO_STUDIO)
+    }
+
+    internal suspend fun videoStudioPlans(account: String) = studioRequest(account, "GET", "/plans")
+
+    internal suspend fun studioRequest(account: String, method: String, path: String, body: JSONObject? = null, key: String? = null): JSONObject {
         val session = cloud.session()
         require(activeAccountId == account && session.user.id == account) { "Your account changed." }
-        return cloud.request("GET", "/video-studio/plans", session, version = 2).also {
+        return cloud.request(method, "/video-studio$path", session, body, key, version = 2).also {
             require(activeAccountId == account) { "Your account changed." }
         }
+    }
+
+    internal suspend fun uploadStudioPhoto(account: String, uri: Uri): String {
+        val session = cloud.session()
+        require(activeAccountId == account && session.user.id == account) { "Your account changed." }
+        val target = File(app.cacheDir, "studio-${UUID.randomUUID()}.png")
+        try {
+            normalizedPhoto(account, uri, target).recycle()
+            require(activeAccountId == account) { "Your account changed." }
+            return cloud.uploadImage(target, session, "video").also {
+                require(activeAccountId == account) { "Your account changed." }
+            }
+        } finally {
+            withContext(Dispatchers.IO) { target.delete() }
+        }
+    }
+
+    internal suspend fun submitStudioJob(account: String, quoteId: String, key: String) {
+        val result = studioRequest(account, "POST", "/jobs", JSONObject().put("quote_id", quoteId), key)
+        val job = CloudJob.from(result)
+        observedActiveJobIds.add(job.id)
+        cloudJobs = (listOf(job) + cloudJobs).distinctBy { it.id }
+        refreshWallet()
+        startCloudMonitor(account, restart = true)
+        generationStartedNotice = GenerationStartedNotice(account, job.kind == "image")
+        tab(Screen.PROJECTS)
+        viewModelScope.launch { loadStudioAccess(account) }
     }
 
     internal fun downloadSharedCreation(assetId: String, title: String) {
@@ -1030,6 +1085,9 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         photoRevision++
         removeReferenceVideo()
         activeAccountId = accountId
+        studioPlans = null
+        studioMode = ""
+        studioSample = false
         dailyInspirationOfferPending = accountId?.let { DailyInspiration.hasPendingOffer(app, accountHash(it)) } == true
         photo = null; photoName = ""; referenceVideoPath = null; referenceVideoName = ""; referenceVideoHasAudio = null; storyRoot = null; storyPart = 0; cloudQuote = null
         referencePhotoPaths = emptyList(); referenceVideoDurationMs = null

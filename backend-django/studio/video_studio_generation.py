@@ -16,6 +16,7 @@ TRIAL_RATES = {
     "images": ("z-image-turbo-1k", 1, 1),
     "motion_seconds": ("pixverse-v6-360p-silent", 15, 3),
 }
+EXPORT_TRIALS = {"template_videos": ("template", 10), "avatar_videos": ("avatar", 35)}
 
 
 def remaining_trial(account):
@@ -25,6 +26,7 @@ def remaining_trial(account):
     )
     remaining = FREE_ALLOWANCES.copy()
     for kind, units in rows:
+        if kind in remaining and type(units) is int and units > 0:
             remaining[kind] = max(0, remaining[kind] - units)
     return remaining
 
@@ -41,8 +43,11 @@ def check_trial(account, kind, units):
         raise Problem("Free Video Studio generation is unavailable.", 409)
     if not trial_eligible(account):
         raise Problem("This one-time offer is for accounts without an active subscription.", 403)
-    if kind not in TRIAL_RATES or type(units) is not int or not 1 <= units <= TRIAL_RATES[kind][1]:
+    maximum = 1 if kind in EXPORT_TRIALS else TRIAL_RATES.get(kind, (None, 0, 0))[1]
+    if type(units) is not int or not 1 <= units <= maximum:
         raise Problem("Choose a supported creation and duration.")
+    if kind in EXPORT_TRIALS and not trial_options().get(kind):
+        raise Problem("This free option is unavailable.", 409)
     if units > remaining_trial(account)[kind]:
         raise Problem("This free allowance has been used. Compare plans to continue.", 402)
 
@@ -62,6 +67,10 @@ def trial_options():
         units = sorted({value for value in durations if type(value) is int and 1 <= value <= min(maximum, rate.max_units)})
         if units:
             options[kind] = units
+    from .video_studio_exports import export_cost
+    for kind, (export, limit) in EXPORT_TRIALS.items():
+        if 0 < export_cost(export) <= limit:
+            options[kind] = [1]
     return options
 
 

@@ -55,16 +55,19 @@ def run_one():
             if asset is not None:
                 thumbnails.generate(asset.pk)
             error = result.get("error_code")
-            if not isinstance(error, str) or error not in {"invalid_reference", "content_policy_violation"}:
+            if not isinstance(error, str) or error not in {"invalid_reference", "content_policy_violation", "speech_too_long"}:
                 error = "provider_failed"
             finish_job(job.pk, result["state"], cost, asset, error if result["state"] == "failed" else "", lease)
             if result["state"] == "failed":
                 log.warning("generation_job_failed job_id=%s model=%s error_code=%s provider_id=%s", job.pk, job.quote.payload.get("model", "unknown"), error, job.provider_id or "none")
-            if job.quote.payload.get("model") == "motion:long-story":
+            if job.quote.payload.get("model") == "motion:long-story" or job.quote.payload.get("video_studio_export"):
                 try:
                     # Only the worker that actually settled the job may remove its parts.
                     if Job.objects.filter(pk=job.pk, state__in=TERMINAL).exists():
-                        from .long_story import cleanup
+                        if job.quote.payload.get("video_studio_export"):
+                            from .video_studio_exports import cleanup
+                        else:
+                            from .long_story import cleanup
                         cleanup(job)
                 except Exception:
                     log.exception("story_intermediate_cleanup_delayed job_id=%s", job.pk)

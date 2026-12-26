@@ -77,6 +77,8 @@ urlpatterns = [
     path("api/v2/video-studio/plans", video_studio_api.Plans.as_view()),
     path("api/v2/video-studio/trial/quotes", video_studio_api.TrialQuote.as_view()),
     path("api/v2/video-studio/trial/jobs", video_studio_api.TrialJobs.as_view()),
+    path("api/v2/video-studio/quotes", video_studio_api.StudioQuote.as_view()),
+    path("api/v2/video-studio/jobs", video_studio_api.TrialJobs.as_view()),
     path("api/v1/templates", showcase.ShowcaseFeed.as_view()),
     path("api/v1/templates/<uuid:identifier>", showcase.ShowcaseTemplateDetail.as_view()),
     path("api/v1/templates/artwork/<str:filename>", showcase.bundled_artwork, name="template-artwork"),

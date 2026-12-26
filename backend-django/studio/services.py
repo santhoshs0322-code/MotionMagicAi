@@ -227,7 +227,7 @@ def reference_images(account, identifiers, config):
             (source_asset(account, identifier, "image", {}) for identifier in ids)]
 
 
-def create_quote(account, data, *, studio_trial=None):
+def create_quote(account, data, *, studio_trial=None, studio_generation=False):
     if not isinstance(data, dict) or set(data) - {"service", "prompt", "duration", "asset_id", "input_kind", "aspect_ratio", "generated_audio", "reference_image_count", "reference_image_ids", "template_id"}:
         raise Problem("Use service, prompt, optional duration, asset_id, input_kind, aspect_ratio and generated_audio only.")
     try:
@@ -328,6 +328,8 @@ def create_quote(account, data, *, studio_trial=None):
             raise Problem("This free option exceeds its generation cost limit.", 409)
         payload["video_studio_trial"] = trial_kind
         charge = 0
+    if studio_generation:
+        payload["video_studio_generation"] = True
     ttl_minutes = 15 if input_kind in ("image", "video") and not data.get("asset_id") else 5
     return Quote.objects.create(account=account, rate=rate, payload=payload, payload_hash=digest(json.dumps(payload, sort_keys=True)), provider_cost_paise=cost, overhead_paise=rate.overhead_paise, markup_bps=settings.MARKUP_BPS, fee_bps=settings.STORE_FEE_BPS, charge_paise=charge, expires_at=timezone.now() + timedelta(minutes=ttl_minutes))
 
@@ -349,7 +351,7 @@ def submit_job(account, quote_id, key, asset_id=None, reference_image_ids=None, 
     if existing:
         if str(existing.quote_id) != str(quote_id):
             raise Problem("Idempotency key was used for a different quote.", 409)
-        if studio_only != bool(existing.quote.payload.get("video_studio_trial")):
+        if studio_only != _studio_quote(existing.quote.payload):
             raise Problem("Quote not found.", 404)
         return existing, False
     try:
@@ -357,14 +359,20 @@ def submit_job(account, quote_id, key, asset_id=None, reference_image_ids=None, 
     except (ValueError, Quote.DoesNotExist):
         raise Problem("Quote not found.", 404) from None
     trial_kind = quote.payload.get("video_studio_trial")
-    if studio_only != bool(trial_kind):
+    if studio_only != _studio_quote(quote.payload):
         raise Problem("Quote not found.", 404)
-    if quote.expires_at <= timezone.now() or not enabled_rates().filter(pk=quote.rate_id).exists() or quote.rate.revision != quote.payload["revision"]:
+    export = quote.payload.get("video_studio_export")
+    if export:
+        from .video_studio_exports import export_cost
+        rate_available = export_cost(export) == quote.provider_cost_paise
+    else:
+        rate_available = enabled_rates().filter(pk=quote.rate_id).exists()
+    if quote.expires_at <= timezone.now() or not rate_available or quote.rate.revision != quote.payload["revision"]:
         raise Problem("Quote expired or service changed. Request another quote.", 409)
     if trial_kind:
         from .video_studio_generation import check_trial
         check_trial(account, trial_kind, quote.payload.get("units"))
-    else:
+    elif not export:
         require_rate_access(account, quote.rate)
     if quote.payload.get("template_id"):
         template = published_template(quote.payload["template_id"])
@@ -423,6 +431,12 @@ def submit_job(account, quote_id, key, asset_id=None, reference_image_ids=None, 
           monthly_held_delta=monthly_reserved, topup_held_delta=topup_reserved)
     # The committed row IS the durable queue; no DB/message-broker dual-write gap.
     return job, True
+
+
+def _studio_quote(payload):
+    return any(payload.get(key) for key in (
+        "video_studio_trial", "video_studio_generation", "video_studio_export",
+    ))
 
 @transaction.atomic
 def finish_job(job_id, state, actual_cost=0, asset=None, error="", lease_id=None):

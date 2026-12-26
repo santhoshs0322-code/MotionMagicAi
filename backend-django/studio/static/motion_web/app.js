@@ -455,9 +455,9 @@
       media.onerror=()=>reject(Error('This browser could not read the reference MP4.'));
     });}finally{clearTimeout(timer);media.onloadedmetadata=null;media.onerror=null;URL.revokeObjectURL(url);media.removeAttribute('src');media.load();}
   }
-  async function upload(file,kind,epoch,run){
+  async function upload(file,kind,epoch,run,active=()=>state.busy&&run===state.createRun){
     const blob=kind==='image'?await normalizedImage(file):file,mime=kind==='image'?'image/jpeg':'video/mp4';
-    if(epoch!==state.epoch||!state.busy||run!==state.createRun)throw new DOMException('Cancelled','AbortError');
+    if(epoch!==state.epoch||!active())throw new DOMException('Cancelled','AbortError');
     const data=await api('/api/v1/assets',{method:'POST',body:JSON.stringify({mime,size:blob.size,kind})});
     const target=new URL(data.upload.url);if(target.protocol!=='https:'||!target.hostname.endsWith('.amazonaws.com'))throw Error('Invalid storage upload address.');
     const form=new FormData();for(const [key,value] of Object.entries(data.upload.fields))form.append(key,value);form.append('file',blob,'reference'+(kind==='image'?'.jpg':'.mp4'));
@@ -467,7 +467,7 @@
       xhr.onerror=()=>{uploadRequest=null;reject(Error('Upload could not reach storage. Please retry.'));};
       xhr.ontimeout=()=>{uploadRequest=null;reject(Error('Upload timed out. Please retry.'));};xhr.onabort=()=>{uploadRequest=null;reject(new DOMException('Cancelled','AbortError'));};xhr.send(form);
     });
-    if(epoch!==state.epoch||!state.busy||run!==state.createRun)throw new DOMException('Cancelled','AbortError');
+    if(epoch!==state.epoch||!active())throw new DOMException('Cancelled','AbortError');
     await api('/api/v1/assets/'+data.asset.id,{method:'POST',body:'{}'});return data.asset.id;
   }
   function draftFingerprint(){return JSON.stringify([state.mode,$('model').value,$('quality').value,$('ratio').value,$('duration').value,$('sound').checked,$('prompt').value,state.photos.map(f=>[f.name,f.size,f.lastModified]),state.video?[state.video.name,state.video.size,state.video.lastModified]:null]);}
@@ -592,6 +592,11 @@
     }catch(error){if(epoch===state.epoch&&state.page==='projects'&&error.name!=='AbortError')$('projects-error').textContent='Status updates are delayed. Your creation can continue in the cloud. Use Refresh to check again.';}
     finally{if(pollingEpoch===epoch)pollingEpoch=null;if(epoch===state.epoch)schedulePoll();}
   }
+  function studioJobStage(job){
+    if(!['submitting','running'].includes(job.state)||!job.studio_progress)return '';
+    return {speech_requested:'Creating the voiceover',speech_ready:'Preparing visual assets',
+      assembling:'Assembling the final video',posting:'Sending to the model'}[job.studio_progress]||'AI model is generating';
+  }
   function renderProjects(){
     $('projects').replaceChildren();const rows=[...state.jobs.values()].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
     for(const job of rows.filter(job=>state.filter==='all'||job.kind===state.filter)){
@@ -599,7 +604,7 @@
       if(job.thumbnail_url&&job.state==='succeeded'){const image=document.createElement('img');image.src=job.thumbnail_url;image.alt=job.title;image.loading='lazy';art.append(image);}else art.append(text('span',job.error_code==='content_policy_violation'?'⊘':job.kind==='image'?'✦':'▷'));
       const creating=activeStates.has(job.state);
       const assembling=job.story_scenes_total&&job.story_scenes_done>=job.story_scenes_total;
-      const status=job.state==='queued'?'Waiting to start':job.state==='submitting'?'Starting generation':job.state==='uncertain'?'Checking provider status':job.state==='running'?(assembling?'Assembling final video':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} / ${job.story_scenes_total}`:'Generating '+(job.kind==='image'?'image':'video')):job.state==='succeeded'?'Ready':job.state==='failed'?'Failed - credits released':'Cancelled';
+      const status=studioJobStage(job)||(job.state==='queued'?'Waiting to start':job.state==='submitting'?'Starting generation':job.state==='uncertain'?'Checking provider status':job.state==='running'?(assembling?'Assembling final video':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} / ${job.story_scenes_total}`:'Generating '+(job.kind==='image'?'image':'video')):job.state==='succeeded'?'Ready':job.state==='failed'?'Failed - credits released':'Cancelled');
       if(creating){
         art.style.background='linear-gradient(135deg,var(--panel,#11162a),var(--selected,#30204d))';
         const progress=document.createElement('progress');progress.setAttribute('aria-label',status);progress.style.cssText='position:absolute;bottom:12px;left:12px;width:calc(100% - 24px);height:6px;accent-color:var(--accent,#c6a4ff)';
@@ -615,6 +620,7 @@
       }
       if(job.state==='queued')actions.append(button('Cancel',async()=>{try{const result=await api('/api/v1/jobs/'+job.id,{method:'DELETE'});state.jobs.set(job.id,result);renderProjects();renderHomeActiveGenerations();await refreshWallet();}catch(error){toast(error.message);}}));
       if(job.error_code==='content_policy_violation')card.append(text('p','Try a different photo or prompt.'));
+      if(job.error_code==='speech_too_long')card.append(text('p','Shorten the script and start a new creation.'));
       card.append(actions);$('projects').append(card);
     }
     if(!rows.length)$('projects').append(text('p','Your cloud creations will appear here.','muted'));
@@ -786,7 +792,7 @@
       body.append(text('span',job.kind==='image'?'AI IMAGE':'AI VIDEO','home-active-kind'));
       body.append(text('h3',job.title||`Your ${job.kind==='image'?'image':'video'}`));
       const assembling=job.story_scenes_total&&job.story_scenes_done>=job.story_scenes_total;
-      const status=job.state==='queued'?'Waiting for a generation slot':job.state==='submitting'?'Sending to the AI model':job.state==='uncertain'?'Checking generation status':assembling?'Assembling final video':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} of ${job.story_scenes_total}`:`AI is creating your ${job.kind==='image'?'image':'video'}`;
+      const status=studioJobStage(job)||(job.state==='queued'?'Waiting for a generation slot':job.state==='submitting'?'Sending to the AI model':job.state==='uncertain'?'Checking generation status':assembling?'Assembling final video':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} of ${job.story_scenes_total}`:`AI is creating your ${job.kind==='image'?'image':'video'}`);
       body.append(text('p',status,'home-active-status'));
       const progress=document.createElement('progress');progress.setAttribute('aria-label',status);
       if(job.story_scenes_total&&!assembling&&job.state==='running'){progress.max=job.story_scenes_total;progress.value=job.story_scenes_done;}
@@ -1051,152 +1057,178 @@
       }
       host.append(list,text('p','Draft prices and estimates. Each estimate uses the entire monthly balance on one video type. Subscription checkout is not available here yet.','muted'));
     };
-    function renderTemplates(data,sample,current){
-      const form=text('form',''),category=document.createElement('select'),select=document.createElement('select');
-      const prompt=document.createElement('textarea'),questions=document.createElement('details'),scenes=text('ol','');
-      const count=text('p','','muted'),go=button('Preview storyboard',null,'primary');
-      prompt.maxLength=$('prompt').maxLength;prompt.rows=4;
-      options(category,[['',`All · ${data.total_count}`],...data.categories.map(row=>[row.id,`${row.id[0].toUpperCase()+row.id.slice(1)} · ${row.count}`])]);
-      const applyTemplate=()=>{
-        const template=data.templates.find(row=>row.id===select.value);
-        if(!template)return;
-        prompt.value=template.default_prompt;
-        scenes.replaceChildren();questions.open=false;
-        questions.replaceChildren(text('summary','Optional questions'));
-        for(const question of template.questions){
-          const input=document.createElement('input');input.name=question.id;input.maxLength=240;
-          field(questions,question.label,input);
-        }
-      };
-      const filter=()=>{
-        const results=data.templates.filter(row=>!category.value||row.category===category.value);
-        select.replaceChildren();options(select,results.map(row=>[row.id,row.title]));
-        if(sample&&!category.value)select.value='party-surprise';
-        count.textContent=`${results.length} templates`;go.disabled=!results.length;applyTemplate();
-      };
-      category.onchange=filter;select.onchange=applyTemplate;
-      field(form,'Category',category);field(form,'Template',select);form.append(count);
-      field(form,'Your prompt',prompt);form.append(questions,go);
-      go.type='submit';filter();
-      host.append(form,scenes);
-      form.onsubmit=async event=>{
-        event.preventDefault();go.disabled=true;status.textContent='Preparing storyboard…';
-        const answers={};
-        if(questions.open)for(const input of questions.querySelectorAll('input'))if(input.value.trim())answers[input.name]=input.value;
-        try{
-          const preview=await send(`/templates/${encodeURIComponent(select.value)}/preview`,{prompt:prompt.value,answers});
-          if(current!==screen)return;
-          scenes.replaceChildren(...preview.scenes.map(scene=>text('li',`${scene.title} · ${scene.duration_seconds} sec`)));
-          status.textContent=`${preview.duration_seconds} sec · Storyboard preview`;
-        }catch(error){if(current===screen&&error.name!=='AbortError')status.textContent=error.message;}
-        finally{if(current===screen)go.disabled=false;}
-      };
-      if(sample)form.requestSubmit();
-    }
-    function renderTrial(data,current){
-      const available=Object.entries(data.trial_options).filter(([,values])=>values.length);
-      if(!available.length){
-        host.append(text('p','There are no free image or video generations available for this account right now.'),
-          button('Compare Plans',()=>open('plans'),'secondary'));return;
+    function renderCreation(mode,data,plans,current){
+      const isTemplate=mode==='templates'||mode==='sample';
+      const kind=isTemplate?'template':mode==='trial'?'genai':mode;
+      const form=document.createElement('form'), prompt=document.createElement('textarea');
+      const review=button('Review creation',null,'primary'), confirm=button('Create',null,'primary');
+      const summary=text('div',''), trial=document.createElement('input');
+      const category=document.createElement('select'), template=document.createElement('select');
+      const questions=document.createElement('details'), photo=document.createElement('input');
+      const subtitles=document.createElement('input'), consent=document.createElement('input');
+      const output=document.createElement('select'), style=document.createElement('select'), duration=document.createElement('select');
+      const focus=document.createElement('input'), lyrics=document.createElement('textarea');
+      const account=state.user.id;
+      const recoveryKey='motion-video-studio-submit:'+account;
+      let quote=null,key=null,photoId=null,uploaded=null,locked=false;
+      const active=()=>current===screen&&state.user?.id===account;
+      for(const input of [trial,subtitles,consent])input.type='checkbox';
+      subtitles.checked=true;
+      photo.type='file';photo.accept='image/jpeg,image/png,image/webp';
+      prompt.rows=4;prompt.maxLength={template:330,avatar:100,song:300,genai:500}[kind];
+      prompt.required=!isTemplate;
+      if(isTemplate){
+        options(category,[['','All categories'],...data.categories.map(row=>[row.id,row.id])]);
+        field(form,'Category',category);field(form,'Template',template);
+        field(form,'Photo (optional)',photo);field(form,'Voiceover script',prompt);form.append(questions);
+        field(form,'Show subtitles',subtitles);
+      }else if(kind==='avatar'){
+        host.append(text('p','Animate a portrait with a five-second spoken line.'));
+        field(form,'Portrait photo',photo);photo.required=true;
+        field(form,'What should they say?',prompt);field(form,'I have permission to animate this portrait',consent);
+        consent.required=true;
+      }else if(kind==='song'){
+        host.append(text('p','Create a 15-second original song with an animated waveform.'));
+        lyrics.maxLength=600;lyrics.rows=3;
+        field(form,'Genre and mood',prompt);field(form,'Original lyrics (optional)',lyrics);
+      }else{
+        const modes=[['image','AI image'],['motion','Motion video']];
+        options(output,modes.filter(([value])=>Object.hasOwn(plans.generation.genai,value)||
+          plans.trial_options[value==='image'?'images':'motion_seconds']?.length));
+        options(style,[['cartoon','Cartoon'],['realistic','Realistic'],['vector','2D Vector']]);
+        field(form,'Output',output);field(form,'Style',style);field(form,'Duration',duration);
+        focus.maxLength=120;field(form,'Describe what you want to create',prompt);
+        field(form,'Visual focus (optional)',focus);
       }
-      const form=text('form',''),kind=document.createElement('select'),duration=document.createElement('select'),
-        prompt=document.createElement('textarea'),review=button('Review cost',null,'secondary'),
-        submit=button('Create',null,'primary'),durationField=document.createElement('label');
-      const price=text('p','','muted');
-      const accountId=state.user.id;
-      const recoveryKey='motion-video-studio-submit:'+accountId;
-      let quote=null,key=null,submitting=false;
-      review.type='submit';submit.disabled=true;
-      options(kind,available.map(([value])=>[value,value==='images'?'AI Image':'GenAI Video']));
-      prompt.required=true;prompt.maxLength=$('prompt').maxLength;prompt.rows=4;
-      field(form,'Creation type',kind);
-      durationField.append('Duration',duration);form.append(durationField);
-      field(form,'Your prompt',prompt);form.append(review,price,submit);
-      host.append(form);
-      const resetQuote=()=>{quote=null;key=null;price.textContent='';submit.disabled=true;};
-      const changeKind=()=>{
-        duration.replaceChildren();
-        options(duration,data.trial_options[kind.value].map(value=>[String(value),`${value} sec`]));
-        durationField.classList.toggle('hidden',kind.value==='images');resetQuote();
-      };
-      kind.onchange=changeKind;duration.onchange=resetQuote;prompt.oninput=resetQuote;changeKind();
+      field(form,'Use free allowance',trial);
+      review.type='submit';confirm.hidden=true;
+      form.append(review,summary,confirm);host.append(form);
+      function applyTemplate(){
+        const selected=data.templates.find(item=>item.id===template.value);
+        questions.replaceChildren(text('summary','Optional questions'));
+        prompt.value=selected?.default_prompt||'';
+        for(const row of selected?.questions||[]){
+          const input=document.createElement('input');input.name=row.id;input.maxLength=240;
+          field(questions,row.label,input);
+        }
+      }
+      function filterTemplates(){
+        template.replaceChildren();options(template,data.templates.filter(item=>!category.value||item.category===category.value)
+          .map(item=>[item.id,item.title]));
+        if(mode==='sample'&&!category.value)template.value='party-surprise';
+        applyTemplate();
+      }
+      function updateOptions(){
+        const allowance={template:'template_videos',avatar:'avatar_videos',
+          genai:output.value==='motion'?'motion_seconds':'images'}[kind];
+        const free=plans.trial_options[allowance]||[];
+        if(!free.length)trial.checked=false;
+        trial.parentElement.hidden=!free.length;
+        if(kind==='genai'){
+          const previous=duration.value;
+          const seconds=trial.checked?free:plans.generation.genai.motion||[];
+          duration.replaceChildren();options(duration,seconds.map(value=>[String(value),value+' sec']));
+          if(seconds.includes(Number(previous)))duration.value=previous;
+          duration.parentElement.hidden=output.value!=='motion';
+        }
+        const paid=kind==='genai'?Object.hasOwn(plans.generation.genai,output.value):plans.generation.exports[kind];
+        review.disabled=locked||!(paid||trial.checked);
+        status.textContent=paid||trial.checked?'':'This creation service is temporarily unavailable.';
+      }
+      function reset(){
+        quote=null;key=null;summary.replaceChildren();confirm.hidden=true;
+      }
+      function lock(value){
+        locked=value;
+        for(const input of form.querySelectorAll('input,textarea,select'))input.disabled=value;
+        confirm.disabled=value;updateOptions();
+      }
+      if(isTemplate){
+        filterTemplates();category.onchange=filterTemplates;template.onchange=applyTemplate;
+        trial.checked=mode==='sample';
+      }
+      form.oninput=()=>{reset();updateOptions();};
+      form.onchange=()=>{reset();updateOptions();};
+      updateOptions();
       form.onsubmit=async event=>{
-        event.preventDefault();review.disabled=true;resetQuote();
-        const request={kind:kind.value,prompt:prompt.value};
-        if(kind.value==='motion_seconds')request.duration_seconds=Number(duration.value);
-        const selected=JSON.stringify(request);
+        event.preventDefault();if(locked)return;
+        reset();lock(true);status.textContent='Getting the credit cost…';
         try{
-          const result=await send('/trial/quotes',request);
-          if(current!==screen||request.kind!==kind.value||request.prompt!==prompt.value||
-             (request.duration_seconds&&request.duration_seconds!==Number(duration.value)))return;
+          const request={kind,prompt:prompt.value,trial:trial.checked};
+          const file=photo.files?.[0];
+          if(file&&file!==uploaded){
+            photoId=await upload(file,'image',state.epoch,null,active);uploaded=file;
+          }
+          if(file)request.photo_id=photoId;
+          if(isTemplate)Object.assign(request,{template_id:template.value,subtitles:subtitles.checked,
+            sample:mode==='sample'&&!file,answers:Object.fromEntries(Array.from(questions.querySelectorAll('input'))
+              .filter(input=>input.value.trim()).map(input=>[input.name,input.value]))});
+          if(kind==='avatar')request.consent=consent.checked;
+          if(kind==='song')request.lyrics=lyrics.value;
+          if(kind==='genai')Object.assign(request,{mode:output.value,style:style.value,focus:focus.value,
+            duration_seconds:output.value==='motion'?Number(duration.value):null});
+          if(!active())return;
+          const result=await send('/quotes',request);
+          if(!active())return;
           quote=result;key=crypto.randomUUID();
-          price.textContent=`${result.credits} credits · Uses your one-time Free allowance`;
-          submit.disabled=false;status.textContent='';
-          try{
-            const pending=JSON.parse(savedStore.getItem(recoveryKey)||'null');
-            if(pending?.input===selected){quote={id:pending.id};key=pending.key;}
-          }catch(_){}
-        }catch(error){if(current===screen&&error.name!=='AbortError')status.textContent=error.message;}
-        finally{if(current===screen)review.disabled=false;}
+          summary.append(text('p',[result.model,result.duration_seconds?result.duration_seconds+' sec':'',
+            result.credits?result.credits+' credits':'Uses your free allowance'].filter(Boolean).join(' · ')));
+          if(result.scenes.length){
+            const scenes=text('ol','');scenes.append(...result.scenes.map(scene=>text('li',scene.title+' · '+scene.duration_seconds+' sec')));
+            summary.append(scenes);
+          }
+          confirm.hidden=false;
+        }catch(error){if(active()&&error.name!=='AbortError'){lock(false);status.textContent=error.message;}}
+        finally{if(active()&&locked)lock(false);}
       };
-      submit.onclick=async()=>{
-        if(!quote||submitting||state.user?.id!==accountId)return;
-        const input={kind:kind.value,prompt:prompt.value};
-        if(kind.value==='motion_seconds')input.duration_seconds=Number(duration.value);
-        savedStore.setItem(recoveryKey,JSON.stringify({id:quote.id,key,input:JSON.stringify(input)}));
-        submitting=true;submit.disabled=true;review.disabled=true;
-        for(const field of [kind,duration,prompt])field.disabled=true;
-        status.textContent='Sending your creation…';
+      confirm.onclick=async()=>{
+        if(!quote||!active()||locked)return;
+        savedStore.setItem(recoveryKey,JSON.stringify({id:quote.id,key}));
+        lock(true);status.textContent='Queueing your creation…';
         try{
-          const result=await send('/trial/jobs',{quote_id:quote.id},{'Idempotency-Key':key});
+          const result=await send('/jobs',{quote_id:quote.id},{'Idempotency-Key':key});
           savedStore.removeItem(recoveryKey);
-          if(current!==screen)return;
+          if(!active())return;
           updateJobs([result]);renderProjects();schedulePoll();
           dialog.close();showPage('projects');toast('Creation queued. Follow its progress in My Projects.');
         }catch(error){
           if(error.status>=400&&error.status<500&&error.status!==429)savedStore.removeItem(recoveryKey);
-          if(current===screen&&error.name!=='AbortError')status.textContent=error.message;
-        }finally{
-          submitting=false;
-          if(current===screen){
-            submit.disabled=false;review.disabled=false;
-            for(const field of [kind,duration,prompt])field.disabled=false;
-          }
+          if(active()){lock(false);status.textContent=error.message;}
         }
       };
     }
     async function open(mode){
       if(!state.user)return;
       const current=++screen;
-      $('video-studio-dialog-title').textContent={plans:'My Plan & Usage',templates:'AI Video',sample:'Try a sample',trial:'GenAI Video'}[mode];
+      const recoveryKey='motion-video-studio-submit:'+state.user.id;
+      $('video-studio-dialog-title').textContent={plans:'My Plan & Usage',templates:'AI Video',sample:'Try a sample',
+        trial:'GenAI Video',avatar:'Avatar Video',song:'AI Song + Video'}[mode];
       status.textContent='Loading…';host.replaceChildren();
       if(!dialog.open)dialog.showModal();
       try{
-        if(mode==='trial'){
-          const recoveryKey='motion-video-studio-submit:'+state.user.id;
-          let pending;
-          try{pending=JSON.parse(savedStore.getItem(recoveryKey)||'null');}catch(_){}
-          if(pending?.id&&pending?.key){
-            try{
-              const result=await send('/trial/jobs',{quote_id:pending.id},{'Idempotency-Key':pending.key});
-              savedStore.removeItem(recoveryKey);
-              if(current!==screen)return;
-              updateJobs([result]);renderProjects();schedulePoll();
-              dialog.close();showPage('projects');toast('Your creation is in My Projects.');return;
-            }catch(error){
-              if(!(error.status>=400&&error.status<500&&error.status!==429))throw error;
-              savedStore.removeItem(recoveryKey);
-            }
+        let pending;
+        try{pending=JSON.parse(savedStore.getItem(recoveryKey)||'null');}catch(_){}
+        if(mode!=='plans'&&pending?.id&&pending?.key){
+          try{
+            const result=await send('/jobs',{quote_id:pending.id},{'Idempotency-Key':pending.key});
+            savedStore.removeItem(recoveryKey);
+            if(current!==screen)return;
+            updateJobs([result]);renderProjects();schedulePoll();
+            dialog.close();showPage('projects');toast('Your creation is in My Projects.');return;
+          }catch(error){
+            if(!(error.status>=400&&error.status<500&&error.status!==429))throw error;
+            savedStore.removeItem(recoveryKey);
           }
         }
-        const data=await api(base+(['sample','templates'].includes(mode)?'/templates':'/plans'));
+        const [plans,templates]=await Promise.all([api(base+'/plans'),
+          ['sample','templates'].includes(mode)?api(base+'/templates'):null]);
         if(current!==screen)return;
         status.textContent='';
-        if(mode==='plans')renderUsage(data);
-        else if(mode==='trial')renderTrial(data,current);
-        else renderTemplates(data,mode==='sample',current);
+        if(mode==='plans')renderUsage(plans);
+        else renderCreation(mode,templates,plans,current);
       }catch(error){if(current===screen&&error.name!=='AbortError')status.textContent=error.message;}
     }
+
     dialog.addEventListener('close',()=>{screen++;host.replaceChildren();});
     document.querySelectorAll('[data-video-studio]').forEach(control=>control.onclick=()=>open(control.dataset.videoStudio));
   }

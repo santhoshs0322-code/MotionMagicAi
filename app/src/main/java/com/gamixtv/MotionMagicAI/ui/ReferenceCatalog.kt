@@ -88,7 +88,8 @@ fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean, onEnableD
         templatePage, vm::toggleTheme, { destination -> if(destination == Screen.TEMPLATES) vm.tab(destination) else vm.go(destination) }, { preview = it },
         banners = vm.homeBanners, bannersActive = visiblePreview == null && !showPhotoToolsWelcome && enableDailyOffer == null,
         activeJobs = vm.cloudJobs.filter { it.isGenerating && it.kind in setOf("image", "video") },
-        openProjects = { vm.go(Screen.PROJECTS) })
+        openProjects = { vm.go(Screen.PROJECTS) },
+        studio = if(!templatePage && vm.studioPlans != null) ({ mode, sample -> vm.openStudio(mode, sample) }) else null)
     val dismissPreview = {
         preview = null
         if(linkedPreview != null) vm.dismissDailyInspirationTemplate()
@@ -104,7 +105,8 @@ fun ReferenceCatalogScreen(vm: MotionViewModel, templatePage: Boolean, onEnableD
 internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: List<Template>, templatePage: Boolean,
     toggleTheme: () -> Unit, navigate: (Screen) -> Unit, preview: (Template) -> Unit,
     banners: List<HomeBanner>? = null, bannersActive: Boolean = true,
-    activeJobs: List<CloudJob> = emptyList(), openProjects: () -> Unit = {}) {
+    activeJobs: List<CloudJob> = emptyList(), openProjects: () -> Unit = {},
+    studio: ((String, Boolean) -> Unit)? = null) {
     var homeCategory by rememberSaveable { mutableStateOf("All") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var expanded by rememberSaveable { mutableStateOf(false) }
@@ -121,10 +123,16 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
             shape = PanelShape, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
         LazyColumn(Modifier.weight(1f).testTag("home-catalog"), state = listState, contentPadding = PaddingValues(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if(!templatePage && query.isBlank()) {
-                item(key = "home-hero") { StudioHomeHero(bannersActive && !searching) { navigate(Screen.IMAGE) } }
+                item(key = "home-hero") {
+                    AnimatedHomeHero(bannersActive && !searching,
+                        sample = studio?.let { open -> { open("template", true) } }) {
+                        if(studio != null) studio("template", false) else navigate(Screen.IMAGE)
+                    }
+                }
+                if(studio != null) item(key = "home-video-studio") { VideoStudioList { studio(it, false) } }
                 item(key = "home-photo-tools") { PhotoToolsBanner { navigate(Screen.PHOTO_TOOLS) } }
 
-                item {
+                if(studio == null || expanded) item {
                     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         mainCatalogTools.chunked(if(LocalConfiguration.current.screenWidthDp >= 700) 4 else 2).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -299,9 +307,6 @@ private fun CatalogCreationCard(tool: CatalogTool, modifier: Modifier, action: (
         }
     }
 }
-
-@Composable
-private fun StudioHomeHero(active: Boolean = true, open: () -> Unit) { AnimatedHomeHero(active, open) }
 
 @Composable
 fun TemplatePosterCard(template: Template, modifier: Modifier = Modifier, action: () -> Unit) {

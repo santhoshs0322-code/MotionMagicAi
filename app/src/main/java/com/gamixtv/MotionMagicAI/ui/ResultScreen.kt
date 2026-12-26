@@ -64,12 +64,18 @@ fun MediaPreview(project: Project, modifier: Modifier = Modifier, onError: (Stri
         }
         return
     }
+    VideoPreview(com.gamixtv.MotionMagicAI.media.MediaAccess.uri(project.path), modifier, onError)
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+internal fun VideoPreview(uri: android.net.Uri, modifier: Modifier = Modifier, onError: (String) -> Unit = {}) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val currentError by rememberUpdatedState(onError)
-    val player = remember(project.path) {
+    val player = remember(uri) {
         ExoPlayer.Builder(context).build().apply {
-            setMediaItem(MediaItem.fromUri(com.gamixtv.MotionMagicAI.media.MediaAccess.uri(project.path)))
+            setMediaItem(MediaItem.fromUri(uri))
             addListener(object : Player.Listener {
                 override fun onPlayerError(error: PlaybackException) { currentError("This file could not be played. It may be missing, corrupt or use an unsupported format.") }
             })

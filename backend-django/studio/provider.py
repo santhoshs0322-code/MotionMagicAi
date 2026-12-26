@@ -2,6 +2,9 @@ from . import gateway, gemini, gemini_video, fal, fal_catalog
 
 
 def submit(job):
+    if job.quote.payload.get("video_studio_export"):
+        from . import video_studio_exports
+        return video_studio_exports.advance(job)
     if job.quote.payload.get("model") == "motion:long-story":
         from . import long_story
         return long_story.advance(job)
@@ -15,6 +18,9 @@ def submit(job):
 
 
 def reconcile(job):
+    if job.quote.payload.get("video_studio_export"):
+        from . import video_studio_exports
+        return video_studio_exports.advance(job)
     if job.quote.payload.get("model") == "motion:long-story":
         from . import long_story
         return long_story.advance(job)

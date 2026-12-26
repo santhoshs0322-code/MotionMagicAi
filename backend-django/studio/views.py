@@ -249,11 +249,17 @@ def job_public(job, thumbnail_s3=None):
             thumbnail = storage.thumbnail_url(job.output, thumbnail_s3)
         except Exception:
             pass  # Preview availability must not make history unavailable.
-    return {"id": str(job.pk), "state": job.state, "maximum_charge_paise": job.quote.charge_paise, "charged_paise": job.charged_paise, "output_asset_id": str(job.output_id) if job.output_id else None, "error_code": job.error_code, "created_at": job.created_at, "poll_after_seconds": 30 if job.state not in services.TERMINAL else None,
+    public = {"id": str(job.pk), "state": job.state, "maximum_charge_paise": job.quote.charge_paise, "charged_paise": job.charged_paise, "output_asset_id": str(job.output_id) if job.output_id else None, "error_code": job.error_code, "created_at": job.created_at, "poll_after_seconds": 30 if job.state not in services.TERMINAL else None,
             "thumbnail_url": thumbnail, "thumbnail_state": job.output.thumbnail_state if job.output_id and job.output.account_id == job.account_id and not job.output.deleted else "none",
             "story_scenes_done": job.provider_context.get("scenes_done", 0),
             "story_scenes_total": payload.get("units", 0) // 15 if payload.get("model") == "motion:long-story" else 0,
             "title": payload.get("prompt", "AI creation")[:55], "kind": payload.get("kind"), "aspect_ratio": payload.get("aspect_ratio"), "duration": payload.get("units", 0) if payload.get("kind") == "video" else 0}
+    if payload.get("video_studio_export"):
+        public["duration"] = payload.get("duration", payload["units"])
+        public["studio_progress"] = job.provider_context.get("studio_stage", "queued")
+    elif payload.get("video_studio_generation") or payload.get("video_studio_trial"):
+        public["studio_progress"] = "motion"
+    return public
 
 
 def job_rows_public(rows):

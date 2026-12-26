@@ -1,0 +1,328 @@
+package com.gamixtv.MotionMagicAI.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.gamixtv.MotionMagicAI.MotionViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+private data class StudioChoice(val id: String, val title: String, val detail: String, val art: Artwork)
+private val studioChoices = listOf(
+    StudioChoice("template", "AI Video", "Start with a template, add your story and voice", Artwork.Cinematic),
+    StudioChoice("genai", "GenAI Video", "Create original images or motion from a prompt", Artwork.Anime),
+    StudioChoice("avatar", "Avatar Video", "Make a photo speak with lip sync", Artwork.Beach),
+    StudioChoice("song", "AI Song + Video", "Create original music with an animated visualizer", Artwork.Love),
+)
+
+@Composable
+internal fun VideoStudioList(onSelect: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Create", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        for(choice in studioChoices) {
+            Surface(
+                Modifier.fillMaxWidth().clipForStudio().clickable { onSelect(choice.id) },
+                shape = PanelShape, color = StudioColors.surface, border = BorderStroke(1.dp, StudioColors.border),
+            ) {
+                Row(Modifier.padding(10.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Art(choice.art, Modifier.size(56.dp).clipForStudio())
+                    Column(Modifier.weight(1f).padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(choice.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(choice.detail, style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                    Icon(Icons.Rounded.ChevronRight, null, tint = StudioColors.primary)
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.clipForStudio(): Modifier = clip(PanelShape)
+
+private fun JSONArray?.objects(): List<JSONObject> =
+    if(this == null) emptyList() else List(length()) { optJSONObject(it) }.filterNotNull()
+
+private fun JSONArray?.integers(): List<Int> =
+    if(this == null) emptyList() else List(length()) { optInt(it) }.filter { it > 0 }
+
+@Composable
+internal fun VideoStudioScreen(vm: MotionViewModel) {
+    val account = vm.activeAccountId ?: return
+    val plans = vm.studioPlans ?: return
+    key(account, vm.studioMode, vm.studioSample) { VideoStudioFlow(vm, account, plans) }
+}
+
+@Composable
+private fun VideoStudioFlow(vm: MotionViewModel, account: String, plans: JSONObject) {
+    var mode by rememberSaveable { mutableStateOf(vm.studioMode) }
+    if(mode.isBlank()) {
+        LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
+            item { VideoStudioList { mode = it } }
+        }
+        return
+    }
+    key(mode) { VideoStudioForm(vm, account, plans, mode, vm.studioSample) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObject, mode: String, sample: Boolean) {
+    val scope = rememberCoroutineScope()
+    val choice = studioChoices.first { it.id == mode }
+    val generation = plans.optJSONObject("generation")
+    val genai = generation?.optJSONObject("genai")
+    var outputMode by rememberSaveable { mutableStateOf(if(genai?.has("motion") == true) "motion" else "image") }
+    var category by rememberSaveable { mutableStateOf("All") }
+    var templateId by rememberSaveable { mutableStateOf(if(sample) "party-surprise" else "") }
+    var prompt by rememberSaveable { mutableStateOf("") }
+    var focus by rememberSaveable { mutableStateOf("") }
+    var lyrics by rememberSaveable { mutableStateOf("") }
+    var style by rememberSaveable { mutableStateOf("cartoon") }
+    var duration by rememberSaveable { mutableIntStateOf(0) }
+    var subtitles by rememberSaveable { mutableStateOf(true) }
+    var consent by rememberSaveable { mutableStateOf(false) }
+    var trial by rememberSaveable { mutableStateOf(sample) }
+    var photo by remember { mutableStateOf<Uri?>(null) }
+    var uploadedPhoto by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf("") }
+    var stage by remember { mutableStateOf("") }
+    var templates by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var catalogueLoading by remember { mutableStateOf(mode == "template") }
+    var reviewText by rememberSaveable { mutableStateOf<String?>(null) }
+    val review = remember(reviewText) { reviewText?.let { JSONObject(it) } }
+    var submission by rememberSaveable { mutableStateOf("") }
+    val answers = remember(templateId) { mutableStateMapOf<String, String>() }
+    val template = templates.firstOrNull { it.optString("id") == templateId }
+    val trialKey = when(mode) {
+        "template" -> "template_videos"
+        "avatar" -> "avatar_videos"
+        "genai" -> if(outputMode == "image") "images" else "motion_seconds"
+        else -> ""
+    }
+    val trialOptions = plans.optJSONObject("trial_options")
+    val freeAvailable = trialOptions?.optJSONArray(trialKey).integers().isNotEmpty()
+    val useTrial = trial && freeAvailable
+    val durations = if(useTrial) trialOptions?.optJSONArray("motion_seconds").integers()
+                    else genai?.optJSONArray("motion").integers()
+    val selectedDuration = duration.takeIf { it in durations } ?: durations.firstOrNull()
+    val busy = stage.isNotBlank()
+    val available = useTrial || if(mode == "genai") genai?.has(outputMode) == true
+                    else generation?.optJSONObject("exports")?.optBoolean(mode) == true
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) {
+        if(it != null) {
+            photo = it
+            uploadedPhoto = null
+            consent = false
+        }
+    }
+    LaunchedEffect(account, mode) {
+        if(mode != "template") return@LaunchedEffect
+        try {
+            templates = vm.studioRequest(account, "GET", "/templates").optJSONArray("templates").objects()
+        } catch(error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            error = "Could not load templates. Open AI Video again to retry."
+        } finally {
+            catalogueLoading = false
+        }
+    }
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Art(choice.art, Modifier.fillMaxWidth().height(118.dp).clipForStudio())
+            Text(choice.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(choice.detail, color = Muted)
+            if(mode == "template") {
+                if(catalogueLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text("Choose a template", fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("All") + templates.map { it.optString("category") }.distinct()) { value ->
+                        FilterChip(category == value, { category = value }, { Text(value.replaceFirstChar { it.uppercase() }) }, enabled = !busy)
+                    }
+                }
+                val presets = templates.filter { category == "All" || it.optString("category") == category }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(presets, key = { it.optString("id") }) { item ->
+                        FilterChip(item.optString("id") == templateId, {
+                            templateId = item.optString("id")
+                            prompt = ""
+                        }, { Text(item.optString("title")) }, enabled = !busy)
+                    }
+                }
+                if(template != null) {
+                    Text("${template.optInt("scene_count")} scenes · ${template.optInt("duration_seconds")} seconds", color = Muted)
+                    if(sample && photo == null) Text("Sample photo and script are preloaded.", color = StudioColors.primary)
+                }
+            }
+            if(mode == "genai") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(outputMode == "image", { outputMode = "image" }, { Text("AI image") }, enabled = !busy)
+                    FilterChip(outputMode == "motion", { outputMode = "motion" }, { Text("Motion video") }, enabled = !busy)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for((id, label) in listOf("cartoon" to "Cartoon", "realistic" to "Realistic", "vector" to "2D Vector")) {
+                        FilterChip(style == id, { style = id }, { Text(label) }, enabled = !busy)
+                    }
+                }
+                if(outputMode == "motion") FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for(seconds in durations) FilterChip(selectedDuration == seconds, { duration = seconds }, { Text("$seconds s") }, enabled = !busy)
+                }
+            }
+            if(mode == "template" || mode == "avatar") {
+                if(mode == "avatar") Text("Example · A portrait speaks your script in a 5-second clip.", color = Muted)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(enabled = !busy, onClick = {
+                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }) { Text(if(photo == null) if(mode == "avatar") "Upload a portrait" else "Add a photo (optional)" else "Replace photo") }
+                    if(photo != null) TextButton(enabled = !busy, onClick = { photo = null; uploadedPhoto = null; consent = false }) {
+                        Text("Remove")
+                    }
+                }
+            }
+            val maximum = when(mode) { "avatar" -> 100; "template" -> 330; "song" -> 300; else -> 500 }
+            val placeholder = template?.optString("default_prompt").orEmpty()
+            OutlinedTextField(
+                prompt, { if(it.length <= maximum) prompt = it }, enabled = !busy,
+                label = { Text(when(mode) { "avatar" -> "What should they say?"; "song" -> "Genre and mood"; "template" -> "Voiceover script"; else -> "Describe what you want to create" }) },
+                placeholder = if(placeholder.isBlank()) null else ({ Text(placeholder) }),
+                modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, shape = PanelShape,
+            )
+            var showQuestions by rememberSaveable { mutableStateOf(false) }
+            if(mode == "template" || mode == "genai") {
+                TextButton(enabled = !busy, onClick = { showQuestions = !showQuestions }) {
+                    Text(if(showQuestions) "Hide optional details" else "Add optional details")
+                }
+            }
+            if(showQuestions && mode == "template") for(question in template?.optJSONArray("questions").objects()) {
+                val id = question.optString("id")
+                OutlinedTextField(answers[id].orEmpty(), { if(it.length <= 240) answers[id] = it },
+                    label = { Text(question.optString("label")) }, enabled = !busy, modifier = Modifier.fillMaxWidth())
+            }
+            if(showQuestions && mode == "genai") OutlinedTextField(focus, { if(it.length <= 120) focus = it },
+                label = { Text("What should viewers notice first?") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
+            if(mode == "song") {
+                Text("15 seconds · Original song and animated waveform", color = Muted)
+                OutlinedTextField(lyrics, { if(it.length <= 600) lyrics = it }, enabled = !busy,
+                    label = { Text("Original lyrics (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+            }
+            if(mode == "template") StudioOption("Show subtitles", subtitles, !busy) { subtitles = it }
+            if(mode == "avatar") StudioOption("I have permission to animate this portrait", consent, !busy) { consent = it }
+            if(freeAvailable) StudioOption("Use free allowance", trial, !busy) { trial = it }
+            if(!available) Text("This creation service is unavailable. Check again after it is enabled.", color = Muted)
+            if(error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+        }
+        if(busy) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Text(stage, Modifier.padding(top = 6.dp), color = Muted)
+        }
+        Button(
+            enabled = available && !busy && when(mode) {
+                "template" -> template != null
+                "avatar" -> photo != null && consent && prompt.isNotBlank()
+                "genai" -> prompt.isNotBlank() && (outputMode == "image" || selectedDuration != null)
+                else -> prompt.isNotBlank()
+            },
+            onClick = {
+                stage = if(photo != null && uploadedPhoto == null) "Saving your reference photo" else "Getting the credit cost"
+                error = ""
+                scope.launch {
+                    try {
+                        val data = JSONObject().put("kind", mode).put("prompt", prompt).put("trial", useTrial)
+                        photo?.let { selected ->
+                            val asset = uploadedPhoto ?: vm.uploadStudioPhoto(account, selected).also { uploadedPhoto = it }
+                            data.put("photo_id", asset)
+                        }
+                        when(mode) {
+                            "template" -> data.put("template_id", templateId).put("answers", JSONObject(answers.toMap()))
+                                .put("subtitles", subtitles).put("sample", sample && photo == null)
+                            "genai" -> data.put("mode", outputMode).put("style", style).put("duration_seconds", selectedDuration).put("focus", focus)
+                            "avatar" -> data.put("consent", consent)
+                            "song" -> data.put("lyrics", lyrics)
+                        }
+                        stage = "Getting the credit cost"
+                        val quote = vm.studioRequest(account, "POST", "/quotes", data)
+                        submission = UUID.randomUUID().toString()
+                        reviewText = quote.toString()
+                    } catch(error: CancellationException) {
+                        throw error
+                    } catch(failure: Exception) {
+                        error = failure.message ?: "Could not prepare this creation."
+                    } finally {
+                        stage = ""
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 48.dp),
+        ) { Text("Review creation") }
+    }
+    review?.let { quote ->
+        AlertDialog(
+            onDismissRequest = { if(!busy) reviewText = null }, title = { Text("Review creation") },
+            text = {
+                Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(quote.optString("model"), fontWeight = FontWeight.Bold)
+                    quote.optInt("duration_seconds").takeIf { it > 0 }?.let { Text("$it seconds") }
+                    val cost = quote.optLong("credits")
+                    Text(if(cost == 0L) "Uses your free allowance" else "$cost credits", color = StudioColors.primary)
+                    for(scene in quote.optJSONArray("scenes").objects()) {
+                        Text("${scene.optString("title")} · ${scene.optInt("duration_seconds")} s")
+                    }
+                    if(error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+                    if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
+            },
+            dismissButton = { TextButton(enabled = !busy, onClick = { reviewText = null; error = "" }) { Text("Edit") } },
+            confirmButton = {
+                Button(enabled = !busy, onClick = {
+                    stage = "Queueing your creation"
+                    error = ""
+                    scope.launch {
+                        try {
+                            vm.submitStudioJob(account, quote.getString("id"), submission)
+                            reviewText = null
+                        } catch(error: CancellationException) {
+                            throw error
+                        } catch(failure: Exception) {
+                            error = failure.message ?: "Could not start this creation. Try again."
+                        } finally {
+                            stage = ""
+                        }
+                    }
+                }) { Text("Create") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun StudioOption(label: String, checked: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked, change, enabled = enabled)
+    }
+}

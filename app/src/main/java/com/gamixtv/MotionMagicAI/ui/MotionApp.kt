@@ -77,6 +77,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
     var menu by remember { mutableStateOf(false) }
     var pendingExport by remember { mutableStateOf<Project?>(null) }
     LaunchedEffect(vm.activeAccountId) { pendingExport = null; snackbar.currentSnackbarData?.dismiss() }
+    LaunchedEffect(vm.activeAccountId) { vm.activeAccountId?.let { vm.loadStudioAccess(it) } }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::importPhoto) }
     val videoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(vm::importReferenceVideo) }
     var referencePick by remember { mutableStateOf<Pair<String, Int?>?>(null) }
@@ -172,7 +173,9 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                     Triple(Screen.TEMPLATES, Icons.Rounded.CollectionsBookmark, "Templates"),
                     Triple(Screen.PROJECTS, Icons.Rounded.FolderOpen, "Projects"),
                     Triple(Screen.PROFILE, Icons.Rounded.PersonOutline, "Account")).forEach { (screen, icon, label) ->
-                    if(screen == Screen.IMAGE) NavigationBarItem(selected = false, onClick = { vm.go(Screen.IMAGE) },
+                    if(screen == Screen.IMAGE) NavigationBarItem(selected = false, onClick = {
+                        if(vm.studioPlans != null) vm.openStudio() else vm.go(Screen.IMAGE)
+                    },
                         enabled = !photoTools || work == null,
                         icon = { Box(Modifier.size(40.dp).background(ReferenceGradient, RoundedCornerShape(24.dp)), contentAlignment = Alignment.Center) { Icon(icon, if(photoTools) null else "Create a new project", Modifier.size(27.dp), tint = Color.White) } },
                         label = if(photoTools) { { Text(tr(label), fontSize = 11.sp) } } else null,
@@ -199,6 +202,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                 Screen.HOME -> HomeScreen(vm,
                     onEnableDailyInspiration = if(dailyInspiration) null else ({ changeDailyInspiration(true) }),
                     promptBlocked = menu || dailyPermissionPending)
+                Screen.VIDEO_STUDIO -> VideoStudioScreen(vm)
                 Screen.PHOTO_TOOLS -> PhotoToolsScreen(vm) {
                     photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 }

@@ -22,12 +22,21 @@ data class CloudJob(
     val thumbnailState: String = "none",
     val storyScenesDone: Int = 0,
     val storyScenesTotal: Int = 0,
+    val studioProgress: String = "",
 ) {
     val isGenerating: Boolean get() = state in setOf("queued", "submitting", "running", "uncertain")
     val isActive: Boolean get() = state in setOf("queued", "submitting", "running", "uncertain", "downloading")
     val isReady: Boolean get() = state == "succeeded" && !outputAssetId.isNullOrBlank()
     val isContentBlocked: Boolean get() = state == "failed" && errorCode == "content_policy_violation"
-    val statusLabel: String get() = when(state) {
+    val statusLabel: String get() {
+        if(isGenerating && studioProgress.isNotBlank() && state != "queued" && state != "uncertain") return when(studioProgress) {
+            "speech_requested" -> "Creating the voiceover"
+            "speech_ready" -> "Preparing the visual assets"
+            "assembling" -> "Assembling the final video"
+            "posting" -> "Sending your creation to the model"
+            else -> "AI model is generating"
+        }
+        return when(state) {
         "queued" -> "Waiting for generation"
         "submitting" -> "Sending to AI model"
         "running" -> if(storyScenesTotal > 0) {
@@ -40,9 +49,11 @@ data class CloudJob(
         "failed" -> when {
             isContentBlocked -> "Content blocked by safety check · credits released"
             errorCode == "invalid_reference" -> "Check reference format, length and size · credits released"
+            errorCode == "speech_too_long" -> "Shorten the script · credits released"
             else -> "Generation failed · credits released"
         }
         else -> "Checking generation"
+        }
     }
 
     companion object {
@@ -71,6 +82,7 @@ data class CloudJob(
             thumbnailState = json.optString("thumbnail_state", "none"),
             storyScenesDone = json.optInt("story_scenes_done"),
             storyScenesTotal = json.optInt("story_scenes_total"),
+            studioProgress = json.optString("studio_progress"),
             progressPercent = if(json.optInt("story_scenes_total") > 0 && json.optString("state") in listOf("running", "uncertain"))
                 (5 + json.optInt("story_scenes_done") * 80 / json.optInt("story_scenes_total")).coerceIn(5, 85) else stagePercent(json.getString("state")),
         )

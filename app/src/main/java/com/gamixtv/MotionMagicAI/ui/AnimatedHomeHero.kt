@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.sp
 import com.gamixtv.MotionMagicAI.auth.LoginIntro
 
 @Composable
-internal fun AnimatedHomeHero(active: Boolean = true, open: () -> Unit) {
+internal fun AnimatedHomeHero(active: Boolean = true, sample: (() -> Unit)? = null, open: () -> Unit) {
     val minimumHeight = if(LocalDensity.current.fontScale > 1.2f) 300.dp else 215.dp
     Surface(color = Color(0xFF080B19), shape = RoundedCornerShape(22.dp),
         border = BorderStroke(1.dp, StudioColors.border),
@@ -36,14 +36,17 @@ internal fun AnimatedHomeHero(active: Boolean = true, open: () -> Unit) {
                   verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("IMAGINE. CREATE.", color = Color(0xFFD0AEFF), fontSize = 9.sp,
                     letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
-                Text(tr("Your ideas.\nMade magical."), modifier = Modifier.testTag("home-hero-heading"), color = Color.White, fontSize = 22.sp,
+                Text(if(sample == null) tr("Your ideas.\nMade magical.") else "Turn your ideas and photos into AI videos.", modifier = Modifier.testTag("home-hero-heading"), color = Color.White, fontSize = 22.sp,
                     lineHeight = 27.sp, fontWeight = FontWeight.Bold)
               }
-              Button(onClick = open, modifier = Modifier.align(Alignment.Start)
+              Column(Modifier.align(Alignment.Start)) {
+              Button(onClick = open, modifier = Modifier
                 .heightIn(min = 44.dp).studioAction(RoundedCornerShape(13.dp)).testTag("home-hero-create"), shape = RoundedCornerShape(13.dp),
                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White)) {
-                Text(tr("Start creating"), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(if(sample == null) tr("Start creating") else "Create your first video", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+              }
+              if(sample != null) TextButton(onClick = sample) { Text("Try a sample", color = Color.White) }
               }
             }
         }
