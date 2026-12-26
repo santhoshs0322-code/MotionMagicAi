@@ -40,6 +40,10 @@ import com.gamixtv.MotionMagicAI.cloud.CloudRate
 import com.gamixtv.MotionMagicAI.cloud.credits
 import com.gamixtv.MotionMagicAI.data.ImageModelCatalog
 import com.gamixtv.MotionMagicAI.data.VideoModelCatalog
+import kotlinx.coroutines.CancellationException
+import org.json.JSONObject
+import java.text.NumberFormat
+import java.util.Currency
 
 internal data class CreditPacksState(
     val balance: Long?, val products: List<Pair<String, Long>>, val rates: List<CloudRate>,
@@ -52,7 +56,22 @@ internal data class CreditPacksState(
 @Composable
 fun PlansScreen(vm: MotionViewModel) {
     val activity = LocalActivity.current
-    LaunchedEffect(vm.activeAccountId) { vm.refreshCloudCatalog(); vm.refreshBilling() }
+    val account = vm.activeAccountId
+    var comparison by remember(account) { mutableStateOf<JSONObject?>(null) }
+    var showComparison by remember(account) { mutableStateOf(false) }
+    LaunchedEffect(account) {
+        vm.refreshCloudCatalog()
+        vm.refreshBilling()
+        if (account != null) {
+            comparison = try {
+                vm.videoStudioPlans(account)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
     CreditPacksContent(
         CreditPacksState(vm.walletCredits, vm.creditProducts, vm.cloudRates, vm.billingReady, vm.billingLoading,
             vm.billingBusy, vm.buyingProductId, vm.billingError, vm.cloudCatalogStatus, vm.creditProductPrices),
@@ -60,6 +79,48 @@ fun PlansScreen(vm: MotionViewModel) {
         onMiniOpened = { vm.trackActivity("mini_pack_open", "credit-packs") },
         onMiniSelected = { sku -> vm.trackActivity("mini_pack_select", "mini-packs", sku) },
         onRetry = { vm.refreshBilling(force = true) }, onBack = vm::back, onAccount = { vm.tab(Screen.PROFILE) },
+        onComparePlans = comparison?.let { { showComparison = true } },
+    )
+    if (showComparison) comparison?.let { VideoStudioComparison(it) { showComparison = false } }
+}
+
+@Composable
+private fun VideoStudioComparison(data: JSONObject, onClose: () -> Unit) {
+    val currency = remember { NumberFormat.getCurrencyInstance().apply { currency = Currency.getInstance("INR") } }
+    val usage = data.getJSONArray("free_allowances")
+    val plans = data.getJSONArray("plans")
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("My Plan & Usage") },
+        text = {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item { Text("One-time Free allowance", fontWeight = FontWeight.Bold) }
+                items(usage.length()) { index ->
+                    val item = usage.getJSONObject(index)
+                    val label = when (item.getString("id")) {
+                        "template_videos" -> "Template videos"
+                        "images" -> "AI images"
+                        "motion_seconds" -> "GenAI video seconds"
+                        else -> "Avatar videos"
+                    }
+                    val status = if (item.optBoolean("available")) "" else " · unavailable"
+                    Text("$label · ${item.getInt("remaining")} of ${item.getInt("included")}$status")
+                }
+                item { Text("Compare monthly plans", fontWeight = FontWeight.Bold) }
+                items(plans.length()) { index ->
+                    val plan = plans.getJSONObject(index)
+                    val price = currency.format(plan.getLong("monthly_price_paise") / 100.0)
+                    Text("${plan.getString("name")} · $price/month", fontWeight = FontWeight.SemiBold)
+                    Text("${plan.getInt("monthly_credits")} credits/month")
+                    Text("Image Story: ${plan.getInt("image_story_max_seconds")} sec · GenAI: ${plan.getInt("motion_max_seconds")} sec")
+                    plan.optJSONObject("estimated_outputs")?.let { counts ->
+                        Text("Up to ${counts.getInt("image_stories_at_max")} Image Stories or ${counts.getInt("motion_videos_at_max")} GenAI videos at maximum duration")
+                    }
+                }
+                item { Text("Draft prices and estimates. Each estimate uses the entire monthly balance on one video type. Subscription checkout is not available here yet.") }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
     )
 }
 
@@ -78,7 +139,8 @@ private fun packColors(sku: String, dark: Boolean): PackColors {
 
 @Composable
 internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit, onRetry: () -> Unit,
-    onBack: () -> Unit, onAccount: () -> Unit = {}, onMiniOpened: () -> Unit = {}, onMiniSelected: (String) -> Unit = {}) {
+    onBack: () -> Unit, onAccount: () -> Unit = {}, onMiniOpened: () -> Unit = {}, onMiniSelected: (String) -> Unit = {},
+    onComparePlans: (() -> Unit)? = null) {
     val colors = StudioColors
     val products = remember(state.products) { state.products.filter { it.first in PlayBilling.mainCreditPacks }.sortedBy { it.second } }
     val models = remember(state.rates) { state.rates.groupBy { it.modelId }.values.toList() }
@@ -90,6 +152,11 @@ internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit
         contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { CreditShopHeader(onBack, onAccount) }
         item { CreditBalanceBanner(state.balance, Modifier.padding(horizontal = 14.dp)) }
+        if(onComparePlans != null) item {
+            OutlinedButton(onClick = onComparePlans, modifier = Modifier.padding(horizontal = 18.dp)) {
+                Text("My Plan & Usage")
+            }
+        }
         item {
             Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(tr("Choose a Credit Pack"), color = colors.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp)

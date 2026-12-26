@@ -915,6 +915,14 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    internal suspend fun videoStudioPlans(account: String): JSONObject {
+        val session = cloud.session()
+        require(activeAccountId == account && session.user.id == account) { "Your account changed." }
+        return cloud.request("GET", "/video-studio/plans", session, version = 2).also {
+            require(activeAccountId == account) { "Your account changed." }
+        }
+    }
+
     internal fun downloadSharedCreation(assetId: String, title: String) {
         val account = activeAccountId ?: return
         val id = "shared_${UUID.fromString(assetId)}"

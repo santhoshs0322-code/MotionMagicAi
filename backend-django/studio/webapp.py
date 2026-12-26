@@ -116,7 +116,12 @@ def index(request):
         if request.get_host() != urlsplit(settings.WEB_PUBLIC_URL).netloc:
             return redirect(settings.WEB_PUBLIC_URL+"/app/")
     web_activity.record(request, "home_view", page="home")
-    response = render(request, "web/app.html", {"files": {name.replace(".", "_").replace("-", "_"): f"/app/assets/{version(name)}/{name}" for name in STUDIO_FILES}, "csrf": get_token(request), "welcome": settings.WELCOME_CREDITS})
+    video_studio_enabled = False
+    if settings.VIDEO_STUDIO_ENABLED and settings.VIDEO_STUDIO_WEB_PREVIEW_ENABLED:
+        from .video_studio_access import preview_allowed
+        video_studio_enabled = preview_allowed(web_activity._account_from_session(request), browser=True)
+    response = render(request, "web/app.html", {"files": {name.replace(".", "_").replace("-", "_"): f"/app/assets/{version(name)}/{name}" for name in STUDIO_FILES}, "csrf": get_token(request), "welcome": settings.WELCOME_CREDITS,
+        "video_studio_enabled": video_studio_enabled})
     response["Cache-Control"] = "no-store, private"
     return web_activity.attach_cookie(response, request)
 

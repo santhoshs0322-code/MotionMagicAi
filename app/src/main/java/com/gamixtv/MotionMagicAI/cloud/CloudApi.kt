@@ -66,10 +66,11 @@ class CloudApi(context: Context, private val config: AuthConfig = AuthConfig.fro
         }
     }
 
-    suspend fun request(method: String, path: String, session: AuthSession? = null, body: JSONObject? = null, key: String? = null): JSONObject = withContext(Dispatchers.IO) {
+    suspend fun request(method: String, path: String, session: AuthSession? = null, body: JSONObject? = null, key: String? = null, version: Int = 1): JSONObject = withContext(Dispatchers.IO) {
         config.validationError()?.let { throw CloudException(0, it) }
         require(path.startsWith("/") && !path.contains(".."))
-        val connection = connection(config.normalizedBaseUrl + "/api/v1" + path)
+        require(version == 1 || version == 2)
+        val connection = connection(config.normalizedBaseUrl + "/api/v$version" + path)
         withCancellableConnection(connection) {
         try {
             connection.requestMethod = method

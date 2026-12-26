@@ -34,6 +34,7 @@
   }
   window.MotionActivity={track(action,pack=''){return api('/app/activity/',{method:'POST',body:JSON.stringify({action,pack})}).catch(()=>{});}};
   function forgetAccount(){clearCheckoutPhone();window.MotionMiniPacks?.clear();
+    $('video-studio-content')?.replaceChildren();
     clearJobNotices();
     delete document.body.dataset.authenticated;
     if(state.user)savedStore.removeItem('motion-web-purchase:'+state.user.id);clearTimeout(toastTimer);$('toast').textContent='';$('toast').classList.add('hidden');
@@ -1017,5 +1018,188 @@
       google.accounts.id.renderButton($('google-button'),{theme:'outline',size:'large',shape:'pill',width:Math.max(200,Math.min(400,Math.floor($('google-button').clientWidth||320))),text:'continue_with',locale:document.documentElement.lang||'en'});
     }
   });
+  function setupVideoStudio(){
+    const dialog=$('video-studio-dialog');
+    if(!dialog)return;
+    const host=$('video-studio-content'),status=$('video-studio-status');
+    const base='/api/v2/video-studio';
+    const name={template_videos:'Template Videos',images:'AI Images',motion_seconds:'GenAI Video seconds',avatar_videos:'Avatar Videos'};
+    let screen=0;
+    const options=(select,items)=>{
+      for(const [value,label] of items)select.add(new Option(label,value));
+    };
+    const field=(form,label,node)=>{
+      const wrapper=text('label',label);
+      wrapper.append(node);form.append(wrapper);
+    };
+    const send=(suffix,data,headers)=>api(base+suffix,{method:'POST',body:JSON.stringify(data),headers});
+    const renderUsage=data=>{
+      const usage=text('ul','');
+      for(const row of data.free_allowances){
+        usage.append(text('li',`${name[row.id]}: ${row.remaining} of ${row.included} remaining${row.available?'':' · unavailable'}`));
+      }
+      host.append(text('h3','One-time Free usage'),usage,text('h3','Compare monthly plans'));
+      const list=text('div','','orders');
+      for(const plan of data.plans){
+        const item=text('article','','order');
+        const description=text('div','');
+        const counts=plan.estimated_outputs;
+        description.append(text('strong',plan.name),text('p',`${plan.monthly_credits.toLocaleString()} credits/month`),
+          text('p',`Image Story: ${plan.image_story_max_seconds} sec · GenAI Video: ${plan.motion_max_seconds} sec`));
+        if(counts)description.append(text('p',`Up to ${counts.image_stories_at_max} Image Stories or ${counts.motion_videos_at_max} GenAI videos at maximum duration`));
+        item.append(description,text('strong',`${money(plan.monthly_price_paise)}/mo`));list.append(item);
+      }
+      host.append(list,text('p','Draft prices and estimates. Each estimate uses the entire monthly balance on one video type. Subscription checkout is not available here yet.','muted'));
+    };
+    function renderTemplates(data,sample,current){
+      const form=text('form',''),category=document.createElement('select'),select=document.createElement('select');
+      const prompt=document.createElement('textarea'),questions=document.createElement('details'),scenes=text('ol','');
+      const count=text('p','','muted'),go=button('Preview storyboard',null,'primary');
+      prompt.maxLength=$('prompt').maxLength;prompt.rows=4;
+      options(category,[['',`All · ${data.total_count}`],...data.categories.map(row=>[row.id,`${row.id[0].toUpperCase()+row.id.slice(1)} · ${row.count}`])]);
+      const applyTemplate=()=>{
+        const template=data.templates.find(row=>row.id===select.value);
+        if(!template)return;
+        prompt.value=template.default_prompt;
+        scenes.replaceChildren();questions.open=false;
+        questions.replaceChildren(text('summary','Optional questions'));
+        for(const question of template.questions){
+          const input=document.createElement('input');input.name=question.id;input.maxLength=240;
+          field(questions,question.label,input);
+        }
+      };
+      const filter=()=>{
+        const results=data.templates.filter(row=>!category.value||row.category===category.value);
+        select.replaceChildren();options(select,results.map(row=>[row.id,row.title]));
+        if(sample&&!category.value)select.value='party-surprise';
+        count.textContent=`${results.length} templates`;go.disabled=!results.length;applyTemplate();
+      };
+      category.onchange=filter;select.onchange=applyTemplate;
+      field(form,'Category',category);field(form,'Template',select);form.append(count);
+      field(form,'Your prompt',prompt);form.append(questions,go);
+      go.type='submit';filter();
+      host.append(form,scenes);
+      form.onsubmit=async event=>{
+        event.preventDefault();go.disabled=true;status.textContent='Preparing storyboard…';
+        const answers={};
+        if(questions.open)for(const input of questions.querySelectorAll('input'))if(input.value.trim())answers[input.name]=input.value;
+        try{
+          const preview=await send(`/templates/${encodeURIComponent(select.value)}/preview`,{prompt:prompt.value,answers});
+          if(current!==screen)return;
+          scenes.replaceChildren(...preview.scenes.map(scene=>text('li',`${scene.title} · ${scene.duration_seconds} sec`)));
+          status.textContent=`${preview.duration_seconds} sec · Storyboard preview`;
+        }catch(error){if(current===screen&&error.name!=='AbortError')status.textContent=error.message;}
+        finally{if(current===screen)go.disabled=false;}
+      };
+      if(sample)form.requestSubmit();
+    }
+    function renderTrial(data,current){
+      const available=Object.entries(data.trial_options).filter(([,values])=>values.length);
+      if(!available.length){
+        host.append(text('p','There are no free image or video generations available for this account right now.'),
+          button('Compare Plans',()=>open('plans'),'secondary'));return;
+      }
+      const form=text('form',''),kind=document.createElement('select'),duration=document.createElement('select'),
+        prompt=document.createElement('textarea'),review=button('Review cost',null,'secondary'),
+        submit=button('Create',null,'primary'),durationField=document.createElement('label');
+      const price=text('p','','muted');
+      const accountId=state.user.id;
+      const recoveryKey='motion-video-studio-submit:'+accountId;
+      let quote=null,key=null,submitting=false;
+      review.type='submit';submit.disabled=true;
+      options(kind,available.map(([value])=>[value,value==='images'?'AI Image':'GenAI Video']));
+      prompt.required=true;prompt.maxLength=$('prompt').maxLength;prompt.rows=4;
+      field(form,'Creation type',kind);
+      durationField.append('Duration',duration);form.append(durationField);
+      field(form,'Your prompt',prompt);form.append(review,price,submit);
+      host.append(form);
+      const resetQuote=()=>{quote=null;key=null;price.textContent='';submit.disabled=true;};
+      const changeKind=()=>{
+        duration.replaceChildren();
+        options(duration,data.trial_options[kind.value].map(value=>[String(value),`${value} sec`]));
+        durationField.classList.toggle('hidden',kind.value==='images');resetQuote();
+      };
+      kind.onchange=changeKind;duration.onchange=resetQuote;prompt.oninput=resetQuote;changeKind();
+      form.onsubmit=async event=>{
+        event.preventDefault();review.disabled=true;resetQuote();
+        const request={kind:kind.value,prompt:prompt.value};
+        if(kind.value==='motion_seconds')request.duration_seconds=Number(duration.value);
+        const selected=JSON.stringify(request);
+        try{
+          const result=await send('/trial/quotes',request);
+          if(current!==screen||request.kind!==kind.value||request.prompt!==prompt.value||
+             (request.duration_seconds&&request.duration_seconds!==Number(duration.value)))return;
+          quote=result;key=crypto.randomUUID();
+          price.textContent=`${result.credits} credits · Uses your one-time Free allowance`;
+          submit.disabled=false;status.textContent='';
+          try{
+            const pending=JSON.parse(savedStore.getItem(recoveryKey)||'null');
+            if(pending?.input===selected){quote={id:pending.id};key=pending.key;}
+          }catch(_){}
+        }catch(error){if(current===screen&&error.name!=='AbortError')status.textContent=error.message;}
+        finally{if(current===screen)review.disabled=false;}
+      };
+      submit.onclick=async()=>{
+        if(!quote||submitting||state.user?.id!==accountId)return;
+        const input={kind:kind.value,prompt:prompt.value};
+        if(kind.value==='motion_seconds')input.duration_seconds=Number(duration.value);
+        savedStore.setItem(recoveryKey,JSON.stringify({id:quote.id,key,input:JSON.stringify(input)}));
+        submitting=true;submit.disabled=true;review.disabled=true;
+        for(const field of [kind,duration,prompt])field.disabled=true;
+        status.textContent='Sending your creation…';
+        try{
+          const result=await send('/trial/jobs',{quote_id:quote.id},{'Idempotency-Key':key});
+          savedStore.removeItem(recoveryKey);
+          if(current!==screen)return;
+          updateJobs([result]);renderProjects();schedulePoll();
+          dialog.close();showPage('projects');toast('Creation queued. Follow its progress in My Projects.');
+        }catch(error){
+          if(error.status>=400&&error.status<500&&error.status!==429)savedStore.removeItem(recoveryKey);
+          if(current===screen&&error.name!=='AbortError')status.textContent=error.message;
+        }finally{
+          submitting=false;
+          if(current===screen){
+            submit.disabled=false;review.disabled=false;
+            for(const field of [kind,duration,prompt])field.disabled=false;
+          }
+        }
+      };
+    }
+    async function open(mode){
+      if(!state.user)return;
+      const current=++screen;
+      $('video-studio-dialog-title').textContent={plans:'My Plan & Usage',templates:'AI Video',sample:'Try a sample',trial:'GenAI Video'}[mode];
+      status.textContent='Loading…';host.replaceChildren();
+      if(!dialog.open)dialog.showModal();
+      try{
+        if(mode==='trial'){
+          const recoveryKey='motion-video-studio-submit:'+state.user.id;
+          let pending;
+          try{pending=JSON.parse(savedStore.getItem(recoveryKey)||'null');}catch(_){}
+          if(pending?.id&&pending?.key){
+            try{
+              const result=await send('/trial/jobs',{quote_id:pending.id},{'Idempotency-Key':pending.key});
+              savedStore.removeItem(recoveryKey);
+              if(current!==screen)return;
+              updateJobs([result]);renderProjects();schedulePoll();
+              dialog.close();showPage('projects');toast('Your creation is in My Projects.');return;
+            }catch(error){
+              if(!(error.status>=400&&error.status<500&&error.status!==429))throw error;
+              savedStore.removeItem(recoveryKey);
+            }
+          }
+        }
+        const data=await api(base+(['sample','templates'].includes(mode)?'/templates':'/plans'));
+        if(current!==screen)return;
+        status.textContent='';
+        if(mode==='plans')renderUsage(data);
+        else if(mode==='trial')renderTrial(data,current);
+        else renderTemplates(data,mode==='sample',current);
+      }catch(error){if(current===screen&&error.name!=='AbortError')status.textContent=error.message;}
+    }
+    dialog.addEventListener('close',()=>{screen++;host.replaceChildren();});
+    document.querySelectorAll('[data-video-studio]').forEach(control=>control.onclick=()=>open(control.dataset.videoStudio));
+  }
+  setupVideoStudio();
   initialize();
 })();

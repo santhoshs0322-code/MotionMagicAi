@@ -1,0 +1,152 @@
+from django.core.cache import cache
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+from unittest.mock import patch
+
+from .authentication import issue_token
+from .models import Account, Asset, Job, Quote, Rate
+
+
+@override_settings(VIDEO_STUDIO_ENABLED=True, VIDEO_STUDIO_TESTER_EMAILS=frozenset({"user@example.test"}))
+class VideoStudioAPITests(TestCase):
+    base_url = "/api/v2/video-studio/templates"
+
+    def setUp(self):
+        cache.clear()
+        self.account = Account.objects.create(google_sub="video-studio-user", email="user@example.test")
+        self.other = Account.objects.create(google_sub="video-studio-other", email="other@example.test")
+        self.api = APIClient()
+        self.api.credentials(HTTP_AUTHORIZATION="Bearer " + issue_token(self.account))
+
+    @override_settings(VIDEO_STUDIO_ENABLED=False)
+    def test_flag_hides_new_routes_without_disabling_existing_wallet(self):
+        self.assertEqual(self.api.get(self.base_url).status_code, 404)
+        self.assertEqual(self.api.post(self.base_url + "/party-surprise/preview", {}, format="json").status_code, 404)
+        self.assertEqual(self.api.get("/api/v1/wallet").status_code, 200)
+
+    def test_catalogue_requires_auth_and_reports_filtered_counts(self):
+        self.assertEqual(APIClient().get(self.base_url).status_code, 401)
+        response = self.api.get(self.base_url, {"category": "training"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["total_count"], 3)
+        self.assertEqual(response.data["filtered_count"], 1)
+        self.assertEqual(response.data["templates"][0]["id"], "new-hire-onboarding")
+
+    def test_only_the_listed_test_account_can_preview(self):
+        other = APIClient()
+        other.credentials(HTTP_AUTHORIZATION="Bearer " + issue_token(self.other))
+        self.assertEqual(other.get("/api/v2/video-studio/plans").status_code, 404)
+        self.assertEqual(other.get("/api/v1/wallet").status_code, 200)
+        with override_settings(VIDEO_STUDIO_TESTER_EMAILS=frozenset()):
+            self.assertEqual(self.api.get("/api/v2/video-studio/plans").status_code, 404)
+
+    @override_settings(VIDEO_STUDIO_WEB_PREVIEW_ENABLED=False, WEB_ENABLED=True)
+    def test_web_preview_stays_off_for_internal_android_testing(self):
+        browser = APIClient()
+        browser.force_authenticate(user=self.account, token={"web_session": "test-session"})
+        self.assertEqual(browser.get("/api/v2/video-studio/plans").status_code, 404)
+        with patch("studio.webapp.web_activity.record"):
+            self.assertNotContains(browser.get("/app/"), 'id="video-studio-dialog"')
+        self.assertEqual(self.api.get("/api/v2/video-studio/plans").status_code, 200)
+
+    def test_preview_uses_defaults_unique_scenes_and_only_designated_photo_slots(self):
+        photo = Asset.objects.create(account=self.account, key=f"accounts/{self.account.pk}/image/uploaded/photo",
+                                     mime="image/jpeg", size=1200, ready=True)
+        response = self.api.post(self.base_url + "/party-surprise/preview", {"photo_id": str(photo.pk)}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["prompt"])
+        self.assertEqual(response.data["answers"], {})
+        self.assertEqual(response.data["duration_seconds"], 25)
+        scenes = response.data["scenes"]
+        self.assertEqual(len({scene["id"] for scene in scenes}), 5)
+        self.assertEqual([scene["duration_seconds"] for scene in scenes], [4, 5, 5, 6, 5])
+        self.assertEqual([scene["start_seconds"] for scene in scenes], [0, 4, 9, 14, 20])
+        self.assertEqual([scene["id"] for scene in scenes if scene.get("photo_id")], ["invitation", "finale"])
+        self.assertFalse(Quote.objects.exists())
+        self.assertFalse(Job.objects.exists())
+
+    def test_invalid_answers_and_other_users_photos_are_rejected(self):
+        photo = Asset.objects.create(account=self.other, key=f"accounts/{self.other.pk}/image/uploaded/photo",
+                                     mime="image/jpeg", size=1200, ready=True)
+        url = self.base_url + "/party-surprise/preview"
+        self.assertEqual(self.api.post(url, {"photo_id": str(photo.pk)}, format="json").status_code, 404)
+        self.assertEqual(self.api.post(url, {"answers": {"unknown": "value"}}, format="json").status_code, 400)
+        self.assertEqual(self.api.post(url, {"answers": {"recipient": ["Maya"]}}, format="json").status_code, 400)
+
+    def test_plans_keep_the_approved_duration_comparison_and_checkout_disabled(self):
+        response = self.api.get("/api/v2/video-studio/plans")
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.data["checkout_enabled"])
+        self.assertEqual([plan["image_story_max_seconds"] for plan in response.data["plans"]], [30, 45, 160, 190, 300])
+        self.assertEqual([plan["motion_max_seconds"] for plan in response.data["plans"]], [15, 45, 60, 120, 180])
+        self.assertEqual([item["included"] for item in response.data["free_allowances"]], [6, 15, 15, 1])
+        self.assertFalse(any(item["available"] for item in response.data["free_allowances"]))
+
+    @override_settings(VIDEO_STUDIO_TRIAL_ENABLED=True, DAILY_PROVIDER_BUDGET_PAISE=6400, MAX_ACTIVE_JOBS=3)
+    def test_trial_quotes_are_cost_capped_and_submissions_share_one_allowance(self):
+        rate = Rate.objects.create(
+            slug="pixverse-v6-360p-silent", title="Internal title", kind="video",
+            provider_model="fal:pixverse-v6", enabled=True, unit_cost_paise=3, max_units=15,
+            config={"durations": [5, 10, 15], "generated_audio": False, "input_modes": ["text"]},
+        )
+        with patch("studio.services.enabled_rates", side_effect=lambda: Rate.objects.filter(enabled=True)):
+            url = "/api/v2/video-studio/trial/quotes"
+            jobs = "/api/v2/video-studio/trial/jobs"
+            data = {"kind": "motion_seconds", "duration_seconds": 15, "prompt": "Clouds over a lake"}
+            first = self.api.post(url, data, format="json")
+            second = self.api.post(url, data, format="json")
+            self.assertEqual(first.status_code, 200)
+            self.assertEqual(second.status_code, 200)
+            self.assertEqual(first.data["credits"], 0)
+            self.assertNotContains(first, "pixverse", status_code=200)
+            rejected = self.api.post("/api/v1/jobs", {"quote_id": first.data["id"]}, format="json",
+                                     HTTP_IDEMPOTENCY_KEY="blocked-v1-trial")
+            self.assertEqual(rejected.status_code, 404)
+            created = self.api.post(jobs, {"quote_id": first.data["id"]}, format="json",
+                                    HTTP_IDEMPOTENCY_KEY="first-trial")
+            self.assertEqual(created.status_code, 202)
+            replay = self.api.post(jobs, {"quote_id": first.data["id"]}, format="json",
+                                   HTTP_IDEMPOTENCY_KEY="first-trial")
+            self.assertEqual(replay.status_code, 200)
+            self.assertEqual(replay.data["id"], created.data["id"])
+            blocked = self.api.post(jobs, {"quote_id": second.data["id"]}, format="json",
+                                    HTTP_IDEMPOTENCY_KEY="second-trial")
+            self.assertEqual(blocked.status_code, 402)
+            self.assertEqual(Job.objects.count(), 1)
+            from .services import cancel_job
+            cancel_job(self.account, created.data["id"])
+            rate.unit_cost_paise = 4
+            rate.save(update_fields=["unit_cost_paise"])
+            self.assertEqual(self.api.post(url, data, format="json").status_code, 409)
+
+    def test_trial_quotes_disabled_separately(self):
+        response = self.api.post("/api/v2/video-studio/trial/quotes",
+                                 {"kind": "images", "prompt": "Landscape"}, format="json")
+        self.assertEqual(response.status_code, 409)
+
+    @override_settings(VIDEO_STUDIO_TRIAL_ENABLED=True, DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_trial_job_uses_provider_budget_without_debiting_the_wallet(self):
+        from .models import Budget, Wallet
+        from .services import finish_job
+
+        Rate.objects.create(slug="z-image-turbo-1k", title="Private label", kind="image",
+                            provider_model="fal:z-image-turbo", enabled=True, unit_cost_paise=1, max_units=1)
+        with patch("studio.services.enabled_rates", side_effect=lambda: Rate.objects.filter(enabled=True)):
+            quote = self.api.post("/api/v2/video-studio/trial/quotes",
+                                  {"kind": "images", "prompt": "Landscape"}, format="json")
+            self.assertEqual(quote.status_code, 200)
+            response = self.api.post("/api/v2/video-studio/trial/jobs", {"quote_id": quote.data["id"]},
+                                     format="json", HTTP_IDEMPOTENCY_KEY="image-trial-job")
+            self.assertEqual(response.status_code, 202)
+            job = Job.objects.get(pk=response.data["id"])
+            self.assertEqual(Budget.objects.get(pk=job.budget_id).reserved_paise, 1)
+            output = Asset.objects.create(account=self.account, key=f"accounts/{self.account.pk}/image/generated/example",
+                                          mime="image/jpeg", size=1200, ready=True)
+            finish_job(job.pk, "succeeded", actual_cost=1, asset=output)
+            finish_job(job.pk, "succeeded", actual_cost=1, asset=output)
+            budget = Budget.objects.get(pk=job.budget_id)
+            self.assertEqual((budget.reserved_paise, budget.spent_paise), (0, 1))
+            wallet = Wallet.objects.get(account=self.account)
+            self.assertEqual((wallet.balance_paise, wallet.held_paise), (0, 0))
+            response = self.api.get("/api/v2/video-studio/plans")
+            self.assertEqual(next(row for row in response.data["free_allowances"] if row["id"] == "images")["remaining"], 14)

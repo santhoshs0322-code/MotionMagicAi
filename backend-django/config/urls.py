@@ -8,6 +8,7 @@ from studio import web_feedback
 from studio import search_indexing
 from studio import sharing
 from studio import daily_inspiration
+from studio import video_studio_api
 
 from studio.experience import public_context
 
@@ -71,6 +72,11 @@ urlpatterns = [
     path("auth/motion-ai/revoke", v.RevokeRefresh.as_view()),
     path("auth/motion-ai/me", v.Me.as_view()), path("auth/motion-ai/logout", v.Logout.as_view()),
     path("api/v1/capabilities", v.Capabilities.as_view()),
+    path("api/v2/video-studio/templates", video_studio_api.Templates.as_view()),
+    path("api/v2/video-studio/templates/<slug:slug>/preview", video_studio_api.TemplatePreview.as_view()),
+    path("api/v2/video-studio/plans", video_studio_api.Plans.as_view()),
+    path("api/v2/video-studio/trial/quotes", video_studio_api.TrialQuote.as_view()),
+    path("api/v2/video-studio/trial/jobs", video_studio_api.TrialJobs.as_view()),
     path("api/v1/templates", showcase.ShowcaseFeed.as_view()),
     path("api/v1/templates/<uuid:identifier>", showcase.ShowcaseTemplateDetail.as_view()),
     path("api/v1/templates/artwork/<str:filename>", showcase.bundled_artwork, name="template-artwork"),

@@ -1,0 +1,23 @@
+<section class="panel" aria-labelledby="video-studio-title">
+  <div class="section-heading">
+    <h2 id="video-studio-title">Video Studio</h2>
+    <button class="secondary" type="button" data-video-studio="plans">My Plan &amp; Usage</button>
+  </div>
+  <div class="mode-tabs" aria-label="Creation options">
+    <button type="button" data-video-studio="templates">AI Video</button>
+    <button type="button" data-video-studio="trial">GenAI Video</button>
+    <span>Avatar Video · Coming later</span>
+    <span>AI Song + Video · Coming later</span>
+  </div>
+</section>
+
+<dialog id="video-studio-dialog" aria-labelledby="video-studio-dialog-title">
+  <div class="dialog-body">
+  <div class="section-heading">
+    <h2 id="video-studio-dialog-title">Video Studio</h2>
+    <form method="dialog"><button class="quiet" aria-label="Close Video Studio">Close</button></form>
+  </div>
+  <p id="video-studio-status" role="status"></p>
+  <div id="video-studio-content"></div>
+  </div>
+</dialog>

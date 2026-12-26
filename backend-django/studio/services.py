@@ -227,14 +227,15 @@ def reference_images(account, identifiers, config):
             (source_asset(account, identifier, "image", {}) for identifier in ids)]
 
 
-def create_quote(account, data):
+def create_quote(account, data, *, studio_trial=None):
     if not isinstance(data, dict) or set(data) - {"service", "prompt", "duration", "asset_id", "input_kind", "aspect_ratio", "generated_audio", "reference_image_count", "reference_image_ids", "template_id"}:
         raise Problem("Use service, prompt, optional duration, asset_id, input_kind, aspect_ratio and generated_audio only.")
     try:
         rate = enabled_rates().get(pk=data.get("service"))
     except Rate.DoesNotExist:
         raise Problem("This service is not available.", 409) from None
-    require_rate_access(account, rate)
+    if studio_trial is None:
+        require_rate_access(account, rate)
     prompt = data.get("prompt", "")
     if not isinstance(prompt, str) or not 1 <= len(prompt.strip()) <= (5000 if rate.kind == "voice" else CREATION_PROMPT_MAX_LENGTH):
         raise Problem("Enter a prompt within the service limit.")
@@ -321,6 +322,12 @@ def create_quote(account, data):
                 raise Problem(f"Your prompt refers to @Image{tag}. Add that reference photo or update the prompt.")
     cost = rate.unit_cost_paise * units + (rate_config.get("plan_cost", 0) if rate.provider_model == "motion:long-story" else 0)
     charge = price(cost + rate.overhead_paise)
+    if studio_trial is not None:
+        trial_kind, cost_limit = studio_trial
+        if cost + rate.overhead_paise > cost_limit:
+            raise Problem("This free option exceeds its generation cost limit.", 409)
+        payload["video_studio_trial"] = trial_kind
+        charge = 0
     ttl_minutes = 15 if input_kind in ("image", "video") and not data.get("asset_id") else 5
     return Quote.objects.create(account=account, rate=rate, payload=payload, payload_hash=digest(json.dumps(payload, sort_keys=True)), provider_cost_paise=cost, overhead_paise=rate.overhead_paise, markup_bps=settings.MARKUP_BPS, fee_bps=settings.STORE_FEE_BPS, charge_paise=charge, expires_at=timezone.now() + timedelta(minutes=ttl_minutes))
 
@@ -332,7 +339,7 @@ def published_template(identifier):
         raise Problem("This template is no longer available. Choose another template.", 409) from None
 
 @transaction.atomic
-def submit_job(account, quote_id, key, asset_id=None, reference_image_ids=None):
+def submit_job(account, quote_id, key, asset_id=None, reference_image_ids=None, *, studio_only=False):
     from .authentication import lock_active
     account = lock_active(account)
     if not isinstance(key, str) or not 8 <= len(key) <= 128 or not all(c.isalnum() or c in "-_" for c in key):
@@ -342,14 +349,23 @@ def submit_job(account, quote_id, key, asset_id=None, reference_image_ids=None):
     if existing:
         if str(existing.quote_id) != str(quote_id):
             raise Problem("Idempotency key was used for a different quote.", 409)
+        if studio_only != bool(existing.quote.payload.get("video_studio_trial")):
+            raise Problem("Quote not found.", 404)
         return existing, False
     try:
         quote = Quote.objects.select_related("rate").get(pk=uuid.UUID(str(quote_id)), account=account)
     except (ValueError, Quote.DoesNotExist):
         raise Problem("Quote not found.", 404) from None
+    trial_kind = quote.payload.get("video_studio_trial")
+    if studio_only != bool(trial_kind):
+        raise Problem("Quote not found.", 404)
     if quote.expires_at <= timezone.now() or not enabled_rates().filter(pk=quote.rate_id).exists() or quote.rate.revision != quote.payload["revision"]:
         raise Problem("Quote expired or service changed. Request another quote.", 409)
-    require_rate_access(account, quote.rate)
+    if trial_kind:
+        from .video_studio_generation import check_trial
+        check_trial(account, trial_kind, quote.payload.get("units"))
+    else:
+        require_rate_access(account, quote.rate)
     if quote.payload.get("template_id"):
         template = published_template(quote.payload["template_id"])
         if template.requires_reference and quote.payload.get("input_kind") != "image":

@@ -1,11 +1,21 @@
 <div class="home-motion-banner" aria-label="Create with MotionMagic AI">
   <video id="home-banner-video" width="960" height="540" poster="{{ files.home_banner_poster_webp }}" data-src="{{ files.home_banner_mp4 }}" muted loop playsinline preload="none" aria-label="Animated floating palace"></video>
   <div class="home-motion-copy">
+    {% if video_studio_enabled %}
+    <h1>Turn your ideas and photos into <em>AI videos.</em></h1>
+    {% else %}
     <h1>Your ideas.<br><em>Made magical.</em></h1>
+    {% endif %}
     <p>Create images, videos and stories from your photos or ideas.</p>
     <div class="home-motion-actions">
+      {% if video_studio_enabled %}
+      <button class="primary" type="button" data-video-studio="templates">Create your first video</button>
+      <button class="secondary" type="button" data-video-studio="sample">Try a sample</button>
+      {% else %}
       <button class="primary" data-open-mode="photo">Start creating <span aria-hidden="true">&#8599;</span></button>
+      {% endif %}
       <a href="/discover/">Explore demos <span aria-hidden="true">&#8594;</span></a>
     </div>
   </div>
 </div>
+{% if video_studio_enabled %}{% include 'web/video_studio.html' %}{% endif %}
