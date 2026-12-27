@@ -66,7 +66,7 @@ def _catalogue():
     return voices
 
 
-def choose(text, context="", kind="template"):
+def choose(text, context="", kind="template", previous=""):
     fallback = settings.ELEVENLABS_VOICE_ID
     if not VOICE_ID.fullmatch(fallback):
         fallback = ""
@@ -94,9 +94,10 @@ def choose(text, context="", kind="template"):
         return (
             bool(preferred and preferred in voice["languages"]),
             bool(desired_gender and desired_gender == voice["gender"]),
+            bool(previous and previous != voice["id"]),
             sum(bool(traits & tone) for tone in tones),
             voice["id"] == fallback,
         )
 
     best = max(voices, key=score)
-    return best["id"] if any(score(best)[:3]) else fallback or best["id"]
+    return best["id"] if any(score(best)[:-1]) else fallback or best["id"]

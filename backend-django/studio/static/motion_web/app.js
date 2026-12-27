@@ -595,6 +595,7 @@
   function studioJobStage(job){
     if(!['submitting','running'].includes(job.state)||!job.studio_progress)return '';
     return {speech_requested:'Creating the voiceover',speech_ready:'Preparing visual assets',
+      scene_speech_requested:'Recording scene voiceovers',scene_speech_ready:'Recording scene voiceovers',
       assembling:'Assembling the final video',posting:'Sending to the model'}[job.studio_progress]||'AI model is generating';
   }
   function renderProjects(){
@@ -1081,6 +1082,7 @@
         options(category,[['','All categories'],...data.categories.map(row=>[row.id,row.id])]);
         field(form,'Category',category);field(form,'Template',template);
         field(form,'Photo (optional)',photo);field(form,'Voiceover script',prompt);form.append(questions);
+        form.append(text('p','Use one line per scene to write each voiceover yourself. The review shows how your script is split.','muted'));
         field(form,'Show subtitles',subtitles);
       }else if(kind==='avatar'){
         host.append(text('p','Animate a portrait with a five-second spoken line.'));
@@ -1174,7 +1176,13 @@
           summary.append(text('p',[result.model,result.duration_seconds?result.duration_seconds+' sec':'',
             result.credits?result.credits+' credits':'Uses your free allowance'].filter(Boolean).join(' · ')));
           if(result.scenes.length){
-            const scenes=text('ol','');scenes.append(...result.scenes.map(scene=>text('li',scene.title+' · '+scene.duration_seconds+' sec')));
+            const scenes=text('ol','');
+            scenes.append(...result.scenes.map(scene=>{
+              const row=text('li','');
+              row.append(text('strong',scene.title+' · '+scene.duration_seconds+' sec'));
+              if(scene.narration)row.append(text('p',scene.narration,'muted'));
+              return row;
+            }));
             summary.append(scenes);
           }
           confirm.hidden=false;
@@ -1190,7 +1198,10 @@
           savedStore.removeItem(recoveryKey);
           if(!active())return;
           updateJobs([result]);renderProjects();schedulePoll();
-          dialog.close();showPage('projects');toast('Creation queued. Follow its progress in My Projects.');
+          $('video-studio-dialog-title').textContent='Your creation is queued';
+          status.textContent='Follow progress in My Projects while your creation runs.';
+          host.replaceChildren(button('View My Projects',()=>{dialog.close();showPage('projects');},'primary'),
+            button('Keep creating',()=>dialog.close(),'secondary'));
         }catch(error){
           if(error.status>=400&&error.status<500&&error.status!==429)savedStore.removeItem(recoveryKey);
           if(active()){lock(false);status.textContent=error.message;}

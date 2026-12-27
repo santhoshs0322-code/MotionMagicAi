@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gamixtv.MotionMagicAI.MotionViewModel
@@ -212,6 +213,10 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 placeholder = if(placeholder.isBlank()) null else ({ Text(placeholder) }),
                 modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, shape = PanelShape,
             )
+            if(mode == "template") Text(
+                "Use one line per scene to write each voiceover yourself. The review shows how your script is split.",
+                color = Muted, style = MaterialTheme.typography.bodySmall,
+            )
             var showQuestions by rememberSaveable { mutableStateOf(false) }
             if(mode == "template" || mode == "genai") {
                 TextButton(enabled = !busy, onClick = { showQuestions = !showQuestions }) {
@@ -285,13 +290,15 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
             onDismissRequest = { if(!busy) reviewText = null }, title = { Text("Review creation") },
             text = {
                 Column(Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(quote.optString("model"), fontWeight = FontWeight.Bold)
-                    quote.optInt("duration_seconds").takeIf { it > 0 }?.let { Text("$it seconds") }
                     val cost = quote.optLong("credits")
-                    Text(if(cost == 0L) "Uses your free allowance" else "$cost credits", color = StudioColors.primary)
-                    for(scene in quote.optJSONArray("scenes").objects()) {
-                        Text("${scene.optString("title")} · ${scene.optInt("duration_seconds")} s")
+                    Surface(color = StudioColors.selected, shape = PanelShape) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(quote.optString("model"), fontWeight = FontWeight.Bold)
+                            quote.optInt("duration_seconds").takeIf { it > 0 }?.let { Text("$it seconds", color = Muted) }
+                            Text(if(cost == 0L) "Uses your free allowance" else "$cost credits", color = StudioColors.primary)
+                        }
                     }
+                    quote.optJSONArray("scenes").objects().forEachIndexed { index, scene -> StudioSceneCard(index, scene) }
                     if(error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                     if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
@@ -316,6 +323,23 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 }) { Text("Create") }
             },
         )
+    }
+}
+
+private val sceneAccents = listOf(Color(0xFFFFAA62), Color(0xFFEF8FCC), Color(0xFF52D9D8), Color(0xFFAC91FF), Color(0xFFFFCD70))
+
+@Composable
+private fun StudioSceneCard(index: Int, scene: JSONObject) {
+    val accent = sceneAccents[index % sceneAccents.size]
+    Surface(color = StudioColors.surface, border = BorderStroke(1.dp, accent.copy(alpha = .65f)), shape = PanelShape) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Text("Scene ${index + 1} · ${scene.optInt("duration_seconds")} s", color = Muted,
+                style = MaterialTheme.typography.labelMedium)
+            Text(scene.optString("title"), fontWeight = FontWeight.Bold)
+            scene.optString("narration").takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Muted, style = MaterialTheme.typography.bodySmall)
+            }
+        }
     }
 }
 

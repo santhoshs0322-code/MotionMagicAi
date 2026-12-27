@@ -280,7 +280,10 @@ private fun ActiveGenerationCard(job: CloudJob, activeCount: Int, openProjects: 
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp), color = colors.primary, trackColor = colors.border)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if(job.storyScenesTotal > 0) "${job.storyScenesDone} of ${job.storyScenesTotal} scenes ready" else "You can keep creating while this runs",
+                Text(if(job.storyScenesTotal > 0) {
+                    val step = if(job.studioProgress.isNotBlank()) "voiceovers" else "scenes"
+                    "${job.storyScenesDone} of ${job.storyScenesTotal} $step ready"
+                } else "You can keep creating while this runs",
                     Modifier.weight(1f), color = colors.muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("View projects", color = colors.primary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                 Icon(Icons.Rounded.ChevronRight, null, tint = colors.primary, modifier = Modifier.size(18.dp))

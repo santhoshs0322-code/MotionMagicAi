@@ -1,8 +1,48 @@
 """Shared validation and storyboard preparation for predefined videos."""
 
+import re
+
 from . import services
 from .errors import Problem
 from .limits import CREATION_PROMPT_MAX_LENGTH
+
+NARRATION_LIMIT = 330
+
+
+def scene_narration(prompt, scenes):
+    """Keep explicit scene lines or distribute a short script around scene timing."""
+    sections = [part.strip() for part in prompt.splitlines() if part.strip()]
+    if len(sections) == len(scenes):
+        return sections
+    words = re.findall(r"\S+", prompt)
+    lines = []
+    for index, scene in enumerate(scenes):
+        remaining_scenes = scenes[index:]
+        if len(remaining_scenes) == 1:
+            count = len(words)
+        elif len(words) >= len(remaining_scenes):
+            target = sum(len(word) + 1 for word in words) * scene["duration_seconds"] / sum(
+                item["duration_seconds"] for item in remaining_scenes
+            )
+            count = 0
+            size = 0
+            for word in words[:len(words) - len(remaining_scenes) + 1]:
+                sentence_break = count > 0 and size >= target * .7 and words[count - 1].endswith((".", "!", "?", "。", "！", "？"))
+                if count and (sentence_break or size + len(word) > target):
+                    break
+                count += 1
+                size += len(word) + 1
+        else:
+            count = min(1, len(words))
+        lines.append(" ".join(words[:count]))
+        words = words[count:]
+    spare = NARRATION_LIMIT - sum(map(len, lines))
+    for index, line in enumerate(lines):
+        if not line:
+            title = scenes[index]["title"][:max(0, spare)].rstrip()
+            lines[index] = title
+            spare -= len(title)
+    return lines
 
 
 def template_catalogue(templates, category):
@@ -61,6 +101,8 @@ def prepare_template_preview(account, slug, template, data):
             scene["photo_id"] = str(asset.pk)
         scenes.append(scene)
         elapsed += seconds
+    for scene, line in zip(scenes, scene_narration(prompt[:NARRATION_LIMIT], scenes), strict=True):
+        scene["narration"] = line
     return {
         "template_id": slug,
         "prompt": prompt,

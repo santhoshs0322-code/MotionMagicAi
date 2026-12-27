@@ -16,7 +16,7 @@ from django.conf import settings
 from django.utils import timezone
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
-from . import fal, fal_catalog, services, storage, video_studio_voices
+from . import fal, fal_catalog, services, storage, video_studio_voices, video_studio_render
 from .errors import Problem
 from .models import Job, Quote, Rate
 
@@ -125,9 +125,11 @@ def create_quote(account, kind, data, storyboard=None):
         if type(subtitles) is not bool:
             raise Problem("Choose whether to show subtitles.")
         narration = " ".join(storyboard["answers"].values())
+        if any(not scene["narration"] for scene in storyboard["scenes"]):
+            raise Problem("Add spaces or line breaks so the script can be split across scenes.")
         payload.update(scenes=storyboard["scenes"], duration=storyboard["duration_seconds"],
                        prompt=storyboard["prompt"], sample=data.get("sample") is True,
-                       narration=(" ".join(filter(None, (storyboard["prompt"], narration))))[:330],
+                       scene_voiceover=True,
                        voice_context=" ".join((storyboard.get("template_category", ""), narration)),
                        subtitles=subtitles)
     elif data.get("photo_id") is not None and kind != "avatar":
@@ -185,7 +187,16 @@ def _audio_key(job):
 
 def cleanup(job):
     if job.quote.payload.get("video_studio_export") in ("template", "avatar"):
-        storage.client().delete_object(Bucket=settings.S3_BUCKET, Key=_audio_key(job))
+        client = storage.client()
+        client.delete_object(Bucket=settings.S3_BUCKET, Key=_audio_key(job))
+        if job.quote.payload.get("scene_voiceover"):
+            count = min(job.provider_context.get("scenes_done", 0) + 1, len(job.quote.payload["scenes"]))
+            for index in range(count):
+                client.delete_object(Bucket=settings.S3_BUCKET, Key=_scene_audio_key(job, index))
+
+
+def _scene_audio_key(job, index):
+    return storage.output_prefix(job) + f"scene-{index}-voice.wav"
 
 
 def _copy_object(key, file, limit):
@@ -198,7 +209,7 @@ def _ffmpeg(*args):
                     *map(str, args)], check=True, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def _speech(job, text, duration, directory, voice_id):
+def _speech(job, text, duration, directory, voice_id, key=None, pause=0.15):
     original = directory / "voice.mp3"
     with requests.post(
         f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
@@ -213,12 +224,13 @@ def _speech(job, text, duration, directory, voice_id):
     _ffmpeg("-i", original, "-t", duration * 3, "-ar", 44100, "-ac", 1, raw)
     with wave.open(str(raw), "rb") as input_file:
         seconds = input_file.getnframes() / input_file.getframerate()
-    speed = max(1, seconds / (duration - 0.15))
+    speed = max(1, seconds / (duration - pause - .12))
     if speed > 2:
         raise SpeechTooLong
     output = directory / "voice.wav"
-    _ffmpeg("-i", raw, "-af", f"atempo={speed:.5f},apad", "-t", duration, output)
-    storage.client().upload_file(str(output), settings.S3_BUCKET, _audio_key(job), ExtraArgs={"ContentType": "audio/wav"})
+    delay = ",adelay=100" if key else ""
+    _ffmpeg("-i", raw, "-af", f"atempo={speed:.5f}{delay},apad", "-t", duration, output)
+    storage.client().upload_file(str(output), settings.S3_BUCKET, key or _audio_key(job), ExtraArgs={"ContentType": "audio/wav"})
     return output
 
 
@@ -247,7 +259,7 @@ def _slide(path, index, title, caption, photo=None):
     canvas.save(path)
 
 
-def _template(job, directory, voice):
+def _template_photo(job, directory):
     payload = job.quote.payload
     photo = None
     if payload.get("input_key") or payload.get("sample"):
@@ -261,6 +273,12 @@ def _template(job, directory, voice):
                 raise Image.DecompressionBombError
             photo = ImageOps.exif_transpose(source).convert("RGB")
             photo.thumbnail((452, 500))
+    return photo
+
+
+def _template(job, directory, voice):
+    payload = job.quote.payload
+    photo = _template_photo(job, directory)
     parts = textwrap.wrap(payload["narration"], width=66)
     manifest = []
     for index, scene in enumerate(payload["scenes"]):
@@ -278,6 +296,46 @@ def _template(job, directory, voice):
             "-r", 24, "-c:v", "libx264", "-threads", 2, "-preset", "veryfast",
             "-pix_fmt", "yuv420p", "-c:a", "aac", "-movflags", "+faststart", video)
     return _upload_video(job, video)
+
+
+def _scene_template(job, directory, stage):
+    payload = job.quote.payload
+    scenes = payload["scenes"]
+    index = job.provider_context.get("scenes_done", 0)
+    if stage == "scene_speech_requested":
+        # A timed-out synth may already have been billed.
+        return fal.terminal(job)
+    if index < len(scenes):
+        scene = scenes[index]
+        voice = video_studio_voices.choose(
+            scene["narration"], f"{payload.get('voice_context', '')} {scene['title']}",
+            previous=job.provider_context.get("last_voice", ""),
+        )
+        if not voice:
+            return fal.terminal(job, rejected=index == 0)
+        _save(job, "scene_speech_requested")
+        _speech(job, scene["narration"], scene["duration_seconds"], directory, voice,
+                key=_scene_audio_key(job, index), pause=.42)
+        _save(job, "scene_speech_ready", scenes_done=index + 1, last_voice=voice)
+        return {"state": "running", "id": "", "poll_after_seconds": 1}
+
+    _save(job, "assembling")
+    photo = _template_photo(job, directory)
+    files = []
+    for index, scene in enumerate(scenes):
+        audio = directory / f"voice-{index}.wav"
+        _copy_object(_scene_audio_key(job, index), audio, MAX_AUDIO)
+        clip = video_studio_render.render_scene(
+            _ffmpeg, directory, index, scene, audio, photo if scene["photo_slot"] else None, payload["subtitles"],
+        )
+        files.append(f"file '{clip.name}'")
+    listing = directory / "parts.txt"
+    listing.write_text("\n".join(files) + "\n", encoding="utf-8")
+    video = directory / "output.mp4"
+    _ffmpeg("-f", "concat", "-safe", 1, "-i", listing, "-c", "copy", "-movflags", "+faststart", video)
+    output = _upload_video(job, video)
+    _save(job, "stored", studio_output=output)
+    return fal.terminal(job, output)
 
 
 def _submit(job, kind, data):
@@ -360,6 +418,8 @@ def advance(job):
             if kind == "song":
                 return _submit(job, kind, {"tags": payload["prompt"], "lyrics": payload["lyrics"],
                                            "duration": DURATIONS[kind], "enable_safety_checker": True})
+            if kind == "template" and payload.get("scene_voiceover"):
+                return _scene_template(job, directory, stage)
             if stage == "speech_requested":
                 return fal.terminal(job)
             if stage in ("speech_ready", "assembling"):
@@ -394,6 +454,6 @@ def advance(job):
                 result["error_code"] = "speech_too_long"
             return result
         if (job.created_at < timezone.now() - timedelta(minutes=30)
-                or job.provider_context.get("studio_stage") in ("posting", "speech_requested")):
+                or job.provider_context.get("studio_stage") in ("posting", "speech_requested", "scene_speech_requested")):
             return fal.terminal(job)
         return {"state": "not_found"}

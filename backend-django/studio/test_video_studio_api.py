@@ -1,4 +1,6 @@
 from unittest.mock import patch
+from pathlib import Path
+from types import SimpleNamespace
 
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -6,6 +8,7 @@ from rest_framework.test import APIClient
 
 from .authentication import issue_token
 from .models import Account, Asset, Job, Quote, Rate
+from .video_studio_exports import _scene_template
 from .video_studio_voices import choose
 
 
@@ -67,6 +70,40 @@ class VideoStudioAPITests(TestCase):
         self.assertFalse(Quote.objects.exists())
         self.assertFalse(Job.objects.exists())
 
+    def test_preview_keeps_one_voiceover_per_scene(self):
+        url = self.base_url + "/party-surprise/preview"
+        lines = ["Hello Maya!", "Everyone is here.", "Close your eyes.", "Make a wish.", "Happy birthday!"]
+        response = self.api.post(url, {"prompt": "\n".join(lines)}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([scene["narration"] for scene in response.data["scenes"]], lines)
+        response = self.api.post(url, {"prompt": "Welcome!"}, format="json")
+        spoken = [scene["narration"] for scene in response.data["scenes"]]
+        self.assertEqual(spoken[0], "Welcome!")
+        self.assertEqual(len(set(spoken)), 5)
+        self.assertTrue(all(spoken))
+
+    def test_worker_saves_each_scene_voiceover_before_advancing(self):
+        scenes = [{"title": "First", "narration": "Welcome", "duration_seconds": 4},
+                  {"title": "Second", "narration": "Let's begin", "duration_seconds": 5}]
+        quote = SimpleNamespace(payload={"kind": "video", "scenes": scenes}, provider_cost_paise=3)
+        job = SimpleNamespace(pk="job", account_id="account", quote=quote, provider_context={})
+
+        def checkpoint(job, stage, **values):
+            job.provider_context.update(values, studio_stage=stage)
+
+        with patch("studio.video_studio_exports._save", side_effect=checkpoint), \
+                patch("studio.video_studio_exports._speech") as speak, \
+                patch("studio.video_studio_exports.video_studio_voices.choose", side_effect=["warm", "lively"]) as choose_voice:
+            self.assertEqual(_scene_template(job, Path("."), None)["state"], "running")
+            self.assertEqual(job.provider_context["scenes_done"], 1)
+            self.assertEqual(_scene_template(job, Path("."), "scene_speech_ready")["state"], "running")
+            self.assertEqual(job.provider_context["scenes_done"], 2)
+            self.assertEqual(speak.call_args_list[0].args[1:3], ("Welcome", 4))
+            self.assertEqual(speak.call_args_list[1].args[1:3], ("Let's begin", 5))
+            self.assertEqual(choose_voice.call_args.kwargs["previous"], "warm")
+            self.assertEqual(_scene_template(job, Path("."), "scene_speech_requested")["state"], "failed")
+            self.assertEqual(speak.call_count, 2)
+
     def test_invalid_answers_and_other_users_photos_are_rejected(self):
         photo = Asset.objects.create(account=self.other, key=f"accounts/{self.other.pk}/image/uploaded/photo",
                                      mime="image/jpeg", size=1200, ready=True)
@@ -86,6 +123,8 @@ class VideoStudioAPITests(TestCase):
         }, format="json")
         self.assertEqual(quote.status_code, 200, quote.data)
         self.assertEqual((quote.data["credits"], quote.data["duration_seconds"]), (0, 25))
+        self.assertEqual(len(quote.data["scenes"]), 5)
+        self.assertLessEqual(sum(len(scene["narration"]) for scene in quote.data["scenes"]), 330)
         payload = {"quote_id": quote.data["id"]}
         key = "studio-template-test-123"
         self.assertEqual(self.api.post("/api/v1/jobs", payload, format="json", HTTP_IDEMPOTENCY_KEY=key).status_code, 404)

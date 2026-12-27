@@ -31,6 +31,8 @@ data class CloudJob(
     val statusLabel: String get() {
         if(isGenerating && studioProgress.isNotBlank() && state != "queued" && state != "uncertain") return when(studioProgress) {
             "speech_requested" -> "Creating the voiceover"
+            "scene_speech_requested", "scene_speech_ready" ->
+                if(storyScenesDone >= storyScenesTotal) "Preparing final animation" else "Recording scene ${storyScenesDone + 1} of $storyScenesTotal"
             "speech_ready" -> "Preparing the visual assets"
             "assembling" -> "Assembling the final video"
             "posting" -> "Sending your creation to the model"

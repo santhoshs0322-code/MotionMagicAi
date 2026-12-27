@@ -129,7 +129,8 @@ fun ProjectsScreen(vm: MotionViewModel) {
                         Text("Your creation is taking shape", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                         if(job.storyScenesTotal > 0) {
                             LinearProgressIndicator(progress = { job.storyScenesDone.toFloat() / job.storyScenesTotal.coerceAtLeast(1) }, modifier = Modifier.fillMaxWidth())
-                            Text("${job.storyScenesDone} of ${job.storyScenesTotal} scenes ready", color = Muted, fontSize = 12.sp)
+                            val step = if(job.studioProgress.isNotBlank()) "voiceovers" else "scenes"
+                            Text("${job.storyScenesDone} of ${job.storyScenesTotal} $step ready", color = Muted, fontSize = 12.sp)
                         } else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         Text("Generation continues on the server. You can leave this screen; your result will appear here when it is saved.", color = Muted, fontSize = 13.sp)
                         OutlinedButton(onClick = { selectedKey = null }, modifier = Modifier.fillMaxWidth()) { Text("Back to projects") }

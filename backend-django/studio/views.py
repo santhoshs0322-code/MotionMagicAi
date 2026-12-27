@@ -257,6 +257,8 @@ def job_public(job, thumbnail_s3=None):
     if payload.get("video_studio_export"):
         public["duration"] = payload.get("duration", payload["units"])
         public["studio_progress"] = job.provider_context.get("studio_stage", "queued")
+        if payload.get("scene_voiceover"):
+            public["story_scenes_total"] = len(payload["scenes"])
     elif payload.get("video_studio_generation") or payload.get("video_studio_trial"):
         public["studio_progress"] = "motion"
     return public

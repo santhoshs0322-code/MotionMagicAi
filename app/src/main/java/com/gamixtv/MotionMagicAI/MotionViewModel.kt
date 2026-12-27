@@ -974,7 +974,6 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         refreshWallet()
         startCloudMonitor(account, restart = true)
         generationStartedNotice = GenerationStartedNotice(account, job.kind == "image")
-        tab(Screen.PROJECTS)
         viewModelScope.launch { loadStudioAccess(account) }
     }
 
