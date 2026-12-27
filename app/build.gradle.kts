@@ -57,6 +57,11 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        create("internal") {
+            initWith(getByName("release"))
+            matchingFallbacks += "release"
+            buildConfigField("boolean", "VIDEO_STUDIO_HOME_PREVIEW", "true")
+        }
     }
 
     signingConfigs {
@@ -80,10 +85,10 @@ android {
     }
 }
 
-// `bundleRelease` uses the current number, then advances it only after a
-// successful bundle. The next bundle is therefore always one higher.
+// Both Play build variants share the same application ID and version counter.
+val playBundleTasks = setOf("bundleRelease", "bundleInternal")
 tasks.configureEach {
-    if (name != "bundleRelease") return@configureEach
+    if (name !in playBundleTasks) return@configureEach
     // A Play upload must be a newly built bundle; never skip the increment
     // because Gradle considers an older release bundle up to date.
     outputs.upToDateWhen { false }
@@ -91,6 +96,12 @@ tasks.configureEach {
         versionProperties.setProperty("VERSION_CODE", (playVersionCode + 1).toString())
         FileOutputStream(versionPropertiesFile).use { versionProperties.store(it, "Next Google Play version code") }
         logger.lifecycle("Next Google Play version code: ${playVersionCode + 1}")
+    }
+}
+
+gradle.taskGraph.whenReady {
+    require(playBundleTasks.count { hasTask(":app:$it") } <= 1) {
+        "Build one Play bundle per invocation so each bundle has a unique version code."
     }
 }
 
