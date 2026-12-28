@@ -1066,6 +1066,7 @@
       const summary=text('div',''), trial=document.createElement('input');
       const category=document.createElement('select'), template=document.createElement('select');
       const questions=document.createElement('details'), photo=document.createElement('input');
+      const aspect=document.createElement('select');
       const subtitles=document.createElement('input'), consent=document.createElement('input');
       const output=document.createElement('select'), style=document.createElement('select'), duration=document.createElement('select');
       const focus=document.createElement('input'), lyrics=document.createElement('textarea');
@@ -1082,7 +1083,9 @@
         options(category,[['','All categories'],...data.categories.map(row=>[row.id,row.id])]);
         field(form,'Category',category);field(form,'Template',template);
         field(form,'Photo (optional)',photo);field(form,'Voiceover script',prompt);form.append(questions);
-        form.append(text('p','Use one line per scene to write each voiceover yourself. The review shows how your script is split.','muted'));
+        form.append(text('p','Write full sentences. The review shows which complete sentences each scene will speak.','muted'));
+        options(aspect,[['9:16','Portrait (9:16)'],['16:9','Landscape (16:9)'],['1:1','Square (1:1)']]);
+        field(form,'Video format',aspect);
         field(form,'Show subtitles',subtitles);
       }else if(kind==='avatar'){
         host.append(text('p','Animate a portrait with a five-second spoken line.'));
@@ -1108,15 +1111,18 @@
       function applyTemplate(){
         const selected=data.templates.find(item=>item.id===template.value);
         questions.replaceChildren(text('summary','Optional questions'));
-        prompt.value=selected?.default_prompt||'';
+        prompt.required=!selected;
+        questions.hidden=!selected;
+        if(selected)prompt.value=selected.default_prompt;
+        else if(data.templates.some(item=>item.default_prompt===prompt.value))prompt.value='';
         for(const row of selected?.questions||[]){
           const input=document.createElement('input');input.name=row.id;input.maxLength=240;
           field(questions,row.label,input);
         }
       }
       function filterTemplates(){
-        template.replaceChildren();options(template,data.templates.filter(item=>!category.value||item.category===category.value)
-          .map(item=>[item.id,item.title]));
+        template.replaceChildren();options(template,[["auto","Match my script"],...data.templates.filter(item=>!category.value||item.category===category.value)
+          .map(item=>[item.id,item.title])]);
         if(mode==='sample'&&!category.value)template.value='party-surprise';
         applyTemplate();
       }
@@ -1162,7 +1168,7 @@
             photoId=await upload(file,'image',state.epoch,null,active);uploaded=file;
           }
           if(file)request.photo_id=photoId;
-          if(isTemplate)Object.assign(request,{template_id:template.value,subtitles:subtitles.checked,
+          if(isTemplate)Object.assign(request,{template_id:template.value,category:category.value,aspect_ratio:aspect.value,subtitles:subtitles.checked,
             sample:mode==='sample'&&!file,answers:Object.fromEntries(Array.from(questions.querySelectorAll('input'))
               .filter(input=>input.value.trim()).map(input=>[input.name,input.value]))});
           if(kind==='avatar')request.consent=consent.checked;
@@ -1175,6 +1181,7 @@
           quote=result;key=crypto.randomUUID();
           summary.append(text('p',[result.model,result.duration_seconds?result.duration_seconds+' sec':'',
             result.credits?result.credits+' credits':'Uses your free allowance'].filter(Boolean).join(' · ')));
+          if(result.selection)summary.append(text("p",[result.selection,result.aspect_ratio].filter(Boolean).join(" · ")));
           if(result.scenes.length){
             const scenes=text('ol','');
             scenes.append(...result.scenes.map(scene=>{

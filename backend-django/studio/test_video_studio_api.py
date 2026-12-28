@@ -33,9 +33,53 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual(APIClient().get(self.base_url).status_code, 401)
         response = self.api.get(self.base_url, {"category": "training"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["total_count"], 20)
+        self.assertEqual(response.data["total_count"], 30)
         self.assertEqual(response.data["filtered_count"], 5)
         self.assertEqual(response.data["templates"][0]["id"], "new-hire-onboarding")
+
+    def test_each_category_has_five_complete_animated_scripts(self):
+        from .video_studio_api import TEMPLATES
+        from .video_studio_utils import prepare_template_preview
+
+        catalogue = self.api.get(self.base_url).data
+        self.assertEqual([item["count"] for item in catalogue["categories"]], [5] * 6)
+        for slug, template in TEMPLATES.items():
+            preview = prepare_template_preview(self.account, slug, template, {})
+            assets = Path(__file__).parent
+            self.assertTrue((assets / (preview["music"] + ".mp3")).is_file())
+            self.assertEqual(len({row["animation"] for row in preview["scenes"]}), 6)
+            for row in preview["scenes"]:
+                self.assertTrue(row["narration"])
+                self.assertTrue((assets / "motion" / (row["animation"] + ".mp4")).is_file())
+
+    @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
+                       ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="test",
+                       S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_script_match_saves_music_and_animation_on_quote(self):
+        result = self.api.post("/api/v2/video-studio/quotes", {
+            "kind": "template", "template_id": "auto", "category": "travel",
+            "prompt": "Let's take a peaceful beach holiday.",
+        }, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data["selection"], "Beach Escape / Gentle piano")
+        self.assertEqual(Quote.objects.get(pk=result.data["id"]).payload["music"], "gentle")
+        self.assertEqual(result.data["aspect_ratio"], "9:16")
+
+    @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
+                       ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="test",
+                       S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_template_export_formats(self):
+        url = "/api/v2/video-studio/quotes"
+        data = {"kind": "template", "template_id": "party-surprise", "prompt": "Happy birthday!"}
+        for ratio in ("9:16", "16:9", "1:1"):
+            result = self.api.post(url, dict(data, aspect_ratio=ratio), format="json")
+            self.assertEqual(result.status_code, 200, result.data)
+            self.assertEqual(result.data["aspect_ratio"], ratio)
+            self.assertEqual(Quote.objects.get(pk=result.data["id"]).payload["aspect_ratio"], ratio)
+        count = Quote.objects.count()
+        result = self.api.post(url, dict(data, aspect_ratio="3:2"), format="json")
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(Quote.objects.count(), count)
 
     def test_only_the_listed_test_account_can_preview(self):
         other = APIClient()
@@ -61,11 +105,11 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.data["prompt"])
         self.assertEqual(response.data["answers"], {})
-        self.assertEqual(response.data["duration_seconds"], 25)
+        self.assertEqual(response.data["duration_seconds"], 30)
         scenes = response.data["scenes"]
-        self.assertEqual(len({scene["id"] for scene in scenes}), 5)
-        self.assertEqual([scene["duration_seconds"] for scene in scenes], [4, 5, 5, 6, 5])
-        self.assertEqual([scene["start_seconds"] for scene in scenes], [0, 4, 9, 14, 20])
+        self.assertEqual(len({scene["id"] for scene in scenes}), 6)
+        self.assertEqual([scene["duration_seconds"] for scene in scenes], [4, 5, 5, 6, 5, 5])
+        self.assertEqual([scene["start_seconds"] for scene in scenes], [0, 4, 9, 14, 20, 25])
         self.assertEqual([scene["id"] for scene in scenes if scene.get("photo_id")], ["invitation", "finale"])
         self.assertFalse(Quote.objects.exists())
         self.assertFalse(Job.objects.exists())
@@ -75,12 +119,21 @@ class VideoStudioAPITests(TestCase):
         lines = ["Hello Maya!", "Everyone is here.", "Close your eyes.", "Make a wish.", "Happy birthday!"]
         response = self.api.post(url, {"prompt": "\n".join(lines)}, format="json")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([scene["narration"] for scene in response.data["scenes"]], lines)
-        response = self.api.post(url, {"prompt": "Welcome!"}, format="json")
-        spoken = [scene["narration"] for scene in response.data["scenes"]]
-        self.assertEqual(spoken[0], "Welcome!")
-        self.assertEqual(len(set(spoken)), 5)
-        self.assertTrue(all(spoken))
+        self.assertEqual([scene["narration"] for scene in response.data["scenes"] if scene["narration"]], lines)
+        long_sentence = "Dr. Maya wants everybody on the team to read the complete sentence before the next scene starts."
+        response = self.api.post(url, {"prompt": long_sentence + " Then take a break."}, format="json")
+        scenes = response.data["scenes"]
+        self.assertEqual([scene["narration"] for scene in scenes if scene["narration"]], [long_sentence, "Then take a break."])
+        self.assertGreater(scenes[0]["duration_seconds"], 4)
+
+    def test_more_sentences_than_slots_are_kept_whole(self):
+        url = self.base_url + "/party-surprise/preview"
+        lines = ["We are ready.", "Open the door.", "Everyone is here!", "Look at the cake.", "Make a wish.", "Happy birthday!"]
+        response = self.api.post(url, {"prompt": " ".join(lines)}, format="json")
+        scenes = response.data["scenes"]
+        self.assertEqual(len(scenes), 6)
+        self.assertEqual(" ".join(scene["narration"] for scene in scenes), " ".join(lines))
+        self.assertTrue(all(scene["narration"].endswith((".", "!")) for scene in scenes))
 
     def test_worker_saves_each_scene_voiceover_before_advancing(self):
         scenes = [{"title": "First", "narration": "Welcome", "duration_seconds": 4},
@@ -122,8 +175,8 @@ class VideoStudioAPITests(TestCase):
             "kind": "template", "template_id": "party-surprise", "sample": True, "trial": True,
         }, format="json")
         self.assertEqual(quote.status_code, 200, quote.data)
-        self.assertEqual((quote.data["credits"], quote.data["duration_seconds"]), (0, 25))
-        self.assertEqual(len(quote.data["scenes"]), 5)
+        self.assertEqual((quote.data["credits"], quote.data["duration_seconds"]), (0, 30))
+        self.assertEqual(len(quote.data["scenes"]), 6)
         self.assertLessEqual(sum(len(scene["narration"]) for scene in quote.data["scenes"]), 330)
         payload = {"quote_id": quote.data["id"]}
         key = "studio-template-test-123"
@@ -132,7 +185,7 @@ class VideoStudioAPITests(TestCase):
         repeat = self.api.post(base + "/jobs", payload, format="json", HTTP_IDEMPOTENCY_KEY=key)
         self.assertEqual((first.status_code, repeat.status_code), (202, 200))
         self.assertEqual(first.data["id"], repeat.data["id"])
-        self.assertEqual(first.data["duration"], 25)
+        self.assertEqual(first.data["duration"], 30)
         plans = self.api.get(base + "/plans").data
         self.assertEqual(plans["free_allowances"][0]["remaining"], 5)
         self.assertFalse(Rate.objects.get(pk="studio-export-template").enabled)

@@ -96,12 +96,13 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
     val genai = generation?.optJSONObject("genai")
     var outputMode by rememberSaveable { mutableStateOf(if(genai?.has("motion") == true) "motion" else "image") }
     var category by rememberSaveable { mutableStateOf("All") }
-    var templateId by rememberSaveable { mutableStateOf(if(sample) "party-surprise" else "") }
+    var templateId by rememberSaveable { mutableStateOf(if(sample) "party-surprise" else "auto") }
     var prompt by rememberSaveable { mutableStateOf("") }
     var focus by rememberSaveable { mutableStateOf("") }
     var lyrics by rememberSaveable { mutableStateOf("") }
     var style by rememberSaveable { mutableStateOf("cartoon") }
     var duration by rememberSaveable { mutableIntStateOf(0) }
+    var aspectRatio by rememberSaveable { mutableStateOf("9:16") }
     var subtitles by rememberSaveable { mutableStateOf(true) }
     var consent by rememberSaveable { mutableStateOf(false) }
     var trial by rememberSaveable { mutableStateOf(sample) }
@@ -163,21 +164,23 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 Text("Choose a template", fontWeight = FontWeight.Bold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf("All") + templates.map { it.optString("category") }.distinct()) { value ->
-                        FilterChip(category == value, { category = value }, { Text(value.replaceFirstChar { it.uppercase() }) }, enabled = !busy)
+                        FilterChip(category == value, { category = value; templateId = "auto" }, { Text(value.replaceFirstChar { it.uppercase() }) }, enabled = !busy)
                     }
                 }
                 val presets = templates.filter { category == "All" || it.optString("category") == category }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(templateId == "auto", { templateId = "auto" }, { Text("Match my script") }, enabled = !busy)
+                    }
                     items(presets, key = { it.optString("id") }) { item ->
                         FilterChip(item.optString("id") == templateId, {
                             templateId = item.optString("id")
-                            prompt = ""
                         }, { Text(item.optString("title")) }, enabled = !busy)
                     }
                 }
                 if(template != null) {
                     Text("${template.optInt("scene_count")} scenes · ${template.optInt("duration_seconds")} seconds", color = Muted)
-                    if(sample && photo == null) Text("Sample photo and script are preloaded.", color = StudioColors.primary)
+                    if(sample && photo == null) Text("Sample script preloaded. Preview a text-only video.", color = StudioColors.primary)
                 }
             }
             if(mode == "genai") {
@@ -214,7 +217,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, shape = PanelShape,
             )
             if(mode == "template") Text(
-                "Use one line per scene to write each voiceover yourself. The review shows how your script is split.",
+                "Write full sentences. The review shows which complete sentences each scene will speak.",
                 color = Muted, style = MaterialTheme.typography.bodySmall,
             )
             var showQuestions by rememberSaveable { mutableStateOf(false) }
@@ -235,7 +238,16 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 OutlinedTextField(lyrics, { if(it.length <= 600) lyrics = it }, enabled = !busy,
                     label = { Text("Original lyrics (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             }
-            if(mode == "template") StudioOption("Show subtitles", subtitles, !busy) { subtitles = it }
+            if(mode == "template") {
+                Text("Video format", fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("Portrait 9:16", "Landscape 16:9", "Square 1:1")) { label ->
+                        val ratio = label.substringAfter(" ")
+                        FilterChip(aspectRatio == ratio, { aspectRatio = ratio }, { Text(label) }, enabled = !busy)
+                    }
+                }
+                StudioOption("Show subtitles", subtitles, !busy) { subtitles = it }
+            }
             if(mode == "avatar") StudioOption("I have permission to animate this portrait", consent, !busy) { consent = it }
             if(freeAvailable) StudioOption("Use free allowance", trial, !busy) { trial = it }
             if(!available) Text("This creation service is unavailable. Check again after it is enabled.", color = Muted)
@@ -247,7 +259,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
         }
         Button(
             enabled = available && !busy && when(mode) {
-                "template" -> template != null
+                "template" -> template != null || (templateId == "auto" && prompt.isNotBlank() && templates.isNotEmpty())
                 "avatar" -> photo != null && consent && prompt.isNotBlank()
                 "genai" -> prompt.isNotBlank() && (outputMode == "image" || selectedDuration != null)
                 else -> prompt.isNotBlank()
@@ -263,8 +275,8 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                             data.put("photo_id", asset)
                         }
                         when(mode) {
-                            "template" -> data.put("template_id", templateId).put("answers", JSONObject(answers.toMap()))
-                                .put("subtitles", subtitles).put("sample", sample && photo == null)
+                            "template" -> data.put("template_id", templateId).put("category", if(category == "All") "" else category).put("answers", JSONObject(answers.toMap()))
+                                .put("aspect_ratio", aspectRatio).put("subtitles", subtitles).put("sample", sample && photo == null)
                             "genai" -> data.put("mode", outputMode).put("style", style).put("duration_seconds", selectedDuration).put("focus", focus)
                             "avatar" -> data.put("consent", consent)
                             "song" -> data.put("lyrics", lyrics)
@@ -293,7 +305,9 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                     val cost = quote.optLong("credits")
                     Surface(color = StudioColors.selected, shape = PanelShape) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            quote.optString("selection").takeIf { it.isNotBlank() }?.let { Text(it, color = StudioColors.primary) }
                             Text(quote.optString("model"), fontWeight = FontWeight.Bold)
+                            quote.optString("aspect_ratio").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted) }
                             quote.optInt("duration_seconds").takeIf { it > 0 }?.let { Text("$it seconds", color = Muted) }
                             Text(if(cost == 0L) "Uses your free allowance" else "$cost credits", color = StudioColors.primary)
                         }

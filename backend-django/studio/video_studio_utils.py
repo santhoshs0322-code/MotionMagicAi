@@ -1,48 +1,62 @@
 """Shared validation and storyboard preparation for predefined videos."""
 
+import math
 import re
 
 from . import services
+from .video_studio_styles import STYLES, soundtrack
 from .errors import Problem
 from .limits import CREATION_PROMPT_MAX_LENGTH
 
 NARRATION_LIMIT = 330
 
+SENTENCE_END = re.compile(r'[.!?…。！？]+["”’\)\]]*(?=\s|$)|[。！？]+')
+ABBREVIATION = re.compile(r"\b(?:(?i:mr|mrs|ms|dr|prof|sr|jr|st|vs|e\.g|i\.e)|[A-Z])\.$")
 
-def scene_narration(prompt, scenes):
-    """Keep explicit scene lines or distribute a short script around scene timing."""
-    sections = [part.strip() for part in prompt.splitlines() if part.strip()]
-    if len(sections) == len(scenes):
-        return sections
-    words = re.findall(r"\S+", prompt)
+
+def _sentence_lines(prompt, slots):
     lines = []
-    for index, scene in enumerate(scenes):
-        remaining_scenes = scenes[index:]
-        if len(remaining_scenes) == 1:
-            count = len(words)
-        elif len(words) >= len(remaining_scenes):
-            target = sum(len(word) + 1 for word in words) * scene["duration_seconds"] / sum(
-                item["duration_seconds"] for item in remaining_scenes
-            )
-            count = 0
-            size = 0
-            for word in words[:len(words) - len(remaining_scenes) + 1]:
-                sentence_break = count > 0 and size >= target * .7 and words[count - 1].endswith((".", "!", "?", "。", "！", "？"))
-                if count and (sentence_break or size + len(word) > target):
-                    break
-                count += 1
-                size += len(word) + 1
-        else:
-            count = min(1, len(words))
-        lines.append(" ".join(words[:count]))
-        words = words[count:]
-    spare = NARRATION_LIMIT - sum(map(len, lines))
-    for index, line in enumerate(lines):
-        if not line:
-            title = scenes[index]["title"][:max(0, spare)].rstrip()
-            lines[index] = title
-            spare -= len(title)
-    return lines
+    cursor = 0
+    for ending in SENTENCE_END.finditer(prompt):
+        line = prompt[cursor:ending.end()].strip()
+        if ending.group() == "." and ABBREVIATION.search(line) and prompt[ending.end():].strip():
+            continue
+        if line:
+            lines.append(line)
+            cursor = ending.end()
+    tail = prompt[cursor:].strip()
+    if tail:
+        lines.append(tail)
+    if len(lines) <= slots:
+        return lines
+    # Group whole sentences when the script has more than the template's slots.
+    return [
+        " ".join(lines[index * len(lines) // slots:(index + 1) * len(lines) // slots])
+        for index in range(slots)
+    ]
+
+
+def _scenes(template, prompt, asset=None):
+    elapsed = 0
+    result = []
+    shots = template["scenes"]
+    lines = _sentence_lines(prompt, len(shots))
+    # Keep short scripts intact and let the score carry the other title cards.
+    narration = {
+        i * (len(shots) - 1) // max(1, len(lines) - 1): line
+        for i, line in enumerate(lines)
+    }
+    for index, (scene_id, title, seconds, photo_slot) in enumerate(shots):
+        line = narration.get(index, "")
+        seconds = max(seconds, math.ceil(len(line) / 16) + 1)
+        row = {"id": scene_id, "layout_index": index, "title": title, "start_seconds": elapsed,
+               "duration_seconds": seconds, "photo_slot": photo_slot, "narration": line}
+        if asset is not None and (photo_slot or index == 0):
+            row["photo_id"] = str(asset.pk)
+            row["photo_slot"] = True
+        result.append(row)
+        elapsed += seconds
+    return result, elapsed
 
 
 def template_catalogue(templates, category):
@@ -53,12 +67,13 @@ def template_catalogue(templates, category):
         categories[name] = categories.get(name, 0) + 1
         if category and name != category:
             continue
+        scenes, duration = _scenes(template, template["default_prompt"])
         selected.append({
             "id": slug,
             "title": template["title"],
             "category": name,
-            "duration_seconds": sum(scene[2] for scene in template["scenes"]),
-            "scene_count": len(template["scenes"]),
+            "duration_seconds": duration,
+            "scene_count": len(scenes),
             "default_prompt": template["default_prompt"],
             "questions": [{"id": key, "label": label} for key, label in template["questions"]],
         })
@@ -77,7 +92,7 @@ def _optional_text(value, maximum):
 
 
 def prepare_template_preview(account, slug, template, data):
-    prompt = _optional_text(data.get("prompt", ""), CREATION_PROMPT_MAX_LENGTH) or template["default_prompt"]
+    prompt = _optional_text(data.get("prompt", ""), min(CREATION_PROMPT_MAX_LENGTH, NARRATION_LIMIT)) or template["default_prompt"]
     answers = data.get("answers", {})
     questions = dict(template["questions"])
     if not isinstance(answers, dict) or answers.keys() - questions.keys():
@@ -92,18 +107,11 @@ def prepare_template_preview(account, slug, template, data):
     if data.get("photo_id") is not None:
         asset = services.source_asset(account, data["photo_id"], "image", {})
 
-    elapsed = 0
-    scenes = []
-    for scene_id, title, seconds, photo_slot in template["scenes"]:
-        scene = {"id": scene_id, "title": title, "start_seconds": elapsed,
-                 "duration_seconds": seconds, "photo_slot": photo_slot}
-        if photo_slot and asset is not None:
-            scene["photo_id"] = str(asset.pk)
-        scenes.append(scene)
-        elapsed += seconds
-    for scene, line in zip(scenes, scene_narration(prompt[:NARRATION_LIMIT], scenes), strict=True):
-        scene["narration"] = line
+    scenes, elapsed = _scenes(template, prompt, asset)
+    for scene, animation in zip(scenes, STYLES[slug][1].split(), strict=True):
+        scene["animation"] = animation
     return {
+        "music": soundtrack(prompt, template["category"]),
         "template_id": slug,
         "prompt": prompt,
         "answers": response_answers,

@@ -116,19 +116,21 @@ def create_quote(account, kind, data, storyboard=None):
         "prompt": prompt.strip(), "units": DURATIONS.get(kind, 1), "revision": 1, "config": {},
         "storage_layout": "media-v1",
     }
-    if kind == "song" or storyboard:
+    if kind == "song":
         payload["aspect_ratio"] = "9:16"
     if kind in DURATIONS:
         payload["duration"] = DURATIONS[kind]
     if storyboard:
+        ratio = data.get("aspect_ratio", "9:16")
+        if not isinstance(ratio, str) or ratio not in video_studio_render.FORMATS:
+            raise Problem("Choose portrait, landscape or square.")
+        payload["aspect_ratio"] = ratio
         subtitles = data.get("subtitles", True)
         if type(subtitles) is not bool:
             raise Problem("Choose whether to show subtitles.")
         narration = " ".join(storyboard["answers"].values())
-        if any(not scene["narration"] for scene in storyboard["scenes"]):
-            raise Problem("Add spaces or line breaks so the script can be split across scenes.")
-        payload.update(scenes=storyboard["scenes"], duration=storyboard["duration_seconds"],
-                       prompt=storyboard["prompt"], sample=data.get("sample") is True,
+        payload.update(music=storyboard["music"], scenes=storyboard["scenes"], duration=storyboard["duration_seconds"],
+                       prompt=storyboard["prompt"], template_category=storyboard.get("template_category", ""),
                        scene_voiceover=True,
                        voice_context=" ".join((storyboard.get("template_category", ""), narration)),
                        subtitles=subtitles)
@@ -262,12 +264,9 @@ def _slide(path, index, title, caption, photo=None):
 def _template_photo(job, directory):
     payload = job.quote.payload
     photo = None
-    if payload.get("input_key") or payload.get("sample"):
+    if payload.get("input_key"):
         image = directory / "photo"
-        if payload.get("input_key"):
-            _copy_object(payload["input_key"], image, settings.GEMINI_MAX_INPUT_BYTES)
-        else:
-            image = Path(__file__).parent / "static/motion_web/brand-v3-hero-small.webp"
+        _copy_object(payload["input_key"], image, settings.GEMINI_MAX_INPUT_BYTES)
         with Image.open(image) as source:
             if source.width * source.height > 16_000_000:
                 raise Image.DecompressionBombError
@@ -305,6 +304,8 @@ def _scene_template(job, directory, stage):
     if stage == "scene_speech_requested":
         # A timed-out synth may already have been billed.
         return fal.terminal(job)
+    while index < len(scenes) and not scenes[index]["narration"]:
+        index += 1
     if index < len(scenes):
         scene = scenes[index]
         voice = video_studio_voices.choose(
@@ -324,15 +325,19 @@ def _scene_template(job, directory, stage):
     files = []
     for index, scene in enumerate(scenes):
         audio = directory / f"voice-{index}.wav"
-        _copy_object(_scene_audio_key(job, index), audio, MAX_AUDIO)
+        if scene["narration"]:
+            _copy_object(_scene_audio_key(job, index), audio, MAX_AUDIO)
+        else:
+            _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", scene["duration_seconds"], audio)
         clip = video_studio_render.render_scene(
             _ffmpeg, directory, index, scene, audio, photo if scene["photo_slot"] else None, payload["subtitles"],
+            category=payload.get("template_category", ""), aspect_ratio=payload.get("aspect_ratio", "9:16"),
         )
         files.append(f"file '{clip.name}'")
     listing = directory / "parts.txt"
     listing.write_text("\n".join(files) + "\n", encoding="utf-8")
     video = directory / "output.mp4"
-    _ffmpeg("-f", "concat", "-safe", 1, "-i", listing, "-c", "copy", "-movflags", "+faststart", video)
+    video_studio_render.mix_score(_ffmpeg, listing, video, payload["duration"], payload.get("music", "studio_music"))
     output = _upload_video(job, video)
     _save(job, "stored", studio_output=output)
     return fal.terminal(job, output)

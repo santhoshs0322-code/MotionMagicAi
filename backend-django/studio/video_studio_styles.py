@@ -1,0 +1,70 @@
+﻿"""Local template matching and reusable 3D scene sequences."""
+
+import re
+
+# Additional prompt cues and ordered animations for each six-shot preset.
+STYLES = {
+    "weekend-in-jaipur": ("jaipur rajasthan travel flight tourism", "plane city mountains camera sun compass"),
+    "beach-escape": ("beach sea ocean tropical island coast", "plane compass sun camera music spark"),
+    "mountain-trek": ("mountain hiking trek hike summit mountains", "books mountains compass sun camera team"),
+    "city-break": ("city skyline urban sightseeing", "plane city compass camera music heart"),
+    "road-trip": ("road highway drive driving car", "compass city mountains sun camera heart"),
+    "party-surprise": ("surprise party", "balloons team cake heart gift spark"),
+    "birthday-wishes": ("happy birthday wish wishes", "balloons camera spark team cake heart"),
+    "birthday-story": ("birthday story memories", "balloons compass team cake gift books"),
+    "birthday-party-invite": ("invite invitation rsvp", "mail balloons compass music cake calendar"),
+    "kids-birthday": ("kids child children toddler", "balloons badge play cake sun spark"),
+    "anniversary": ("anniversary years", "heart rings city sun music spark"),
+    "wedding-invitation": ("wedding marriage bride groom", "rings team calendar heart music mail"),
+    "congratulations": ("congrats promotion achievement", "spark books target chat gift sun"),
+    "thank-you": ("thanks gratitude appreciation", "mail team heart chat gift spark"),
+    "graduation-day": ("college diploma graduate graduation", "books team spark badge camera sun"),
+    "new-hire-onboarding": ("onboarding employee hire orientation", "team chat badge check target mail"),
+    "safety-briefing": ("hazard safety emergency", "target compass books badge chat check"),
+    "product-walkthrough": ("walkthrough dashboard software", "target screen spark badge check play"),
+    "quick-tutorial": ("tutorial lesson learn training course", "books screen play check chat target"),
+    "team-playbook": ("collaboration teamwork playbook", "target team chart chat books check"),
+    "company-introduction": ("company business corporate brand", "city team screen chat play chart"),
+    "company-update": ("update changes meeting", "mail calendar chart books team chat"),
+    "product-launch": ("launch product release", "target spark screen check play mail"),
+    "service-explainer": ("support service customers", "chat team calendar chart check mail"),
+    "investor-pitch": ("investors startup pitch funding investment", "city screen team chart target mail"),
+    "event-teaser": ("event teaser festival concert", "spark city team calendar mail badge"),
+    "weekly-recap": ("week weekly recap highlights", "calendar play camera books heart target"),
+    "creator-reel": ("reel reels shorts creator social", "camera play music spark heart chat"),
+    "flash-sale": ("sale discount deal offer", "spark gift screen calendar chat check"),
+    "podcast-preview": ("podcast episode interview", "music team chat books calendar play"),
+}
+
+TRACKS = {"gentle": "Gentle piano", "energy": "Electric pop", "focus": "Studio groove", "studio_music": "Sunny strings"}
+
+
+def match_template(templates, prompt, category):
+    if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 330:
+        raise ValueError("Enter a script of up to 330 characters.")
+    words = set(re.findall(r"\w+", prompt.casefold()))
+    candidates = [slug for slug, item in templates.items() if not category or item["category"] == category]
+    if not candidates:
+        raise ValueError("Choose an available category.")
+
+    def score(slug):
+        title = set(slug.split("-")) - {"in", "a", "new", "day"}
+        return len(words.intersection(STYLES[slug][0].split())) * 2 + len(words & title)
+
+    choice = max(candidates, key=score)
+    if not score(choice) and not category:
+        raise ValueError("Choose a category to help match this script.")
+    return choice
+
+
+def soundtrack(prompt, category):
+    words = set(re.findall(r"\w+", prompt.casefold()))
+    for name, cues in (
+        ("gentle", "romantic calm gentle peaceful memories emotional wedding piano"),
+        ("energy", "energetic exciting upbeat party dance fast adventure exciting pop"),
+        ("focus", "professional business corporate focus training tutorial"),
+        ("studio_music", "cheerful fun happy playful sunny"),
+    ):
+        if words.intersection(cues.split()):
+            return name
+    return {"celebration": "gentle", "corporate": "focus", "training": "focus", "social": "energy"}.get(category, "studio_music")

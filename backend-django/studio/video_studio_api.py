@@ -10,50 +10,67 @@ from . import video_studio_exports
 from .video_studio_generation import create_trial_quote, remaining_trial, trial_eligible, trial_options
 from .video_studio_plans import FREE_ALLOWANCES, FREE_AVATAR_SECONDS, plan_catalogue
 from .video_studio_presets import additional_templates
+from .video_studio_styles import TRACKS, match_template
 from .video_studio_utils import prepare_template_preview, template_catalogue
 from .views import Private, body, job_public, ok
 
 
 # Each scene has its own shot ID, title, duration and optional user-photo slot.
 TEMPLATES = {
+    "weekend-in-jaipur": {
+        "title": "Weekend in Jaipur",
+        "category": "travel",
+        "default_prompt": "Catch the morning flight to Jaipur. Walk through the pink gates of the old city. Climb to the fort before sunset. Save a postcard from the market. Stop for a warm kachori. Mark your favorite stop for the next trip.",
+        "questions": (("destination", "Where are you going?"), ("highlight", "Which stop should viewers remember?")),
+        "scenes": (
+            ("ticket", "Jaipur awaits", 4, True),
+            ("route", "Through the Pink City", 5, False),
+            ("lookout", "The sunset climb", 5, True),
+            ("postcard", "A market keepsake", 6, True),
+            ("compass-extra", "A taste of Jaipur", 5, False),
+            ("compass", "Until the next trip", 5, False),
+        ),
+    },
     "party-surprise": {
         "title": "Party Surprise",
         "category": "birthday",
-        "default_prompt": "Surprise, Maya! Happy birthday from all of us. Make a wish, enjoy the cake, and get ready for a year full of good stories. We’re so glad we get to celebrate with you.",
+        "default_prompt": "Surprise, Maya! Your friends are here to celebrate. The cake is ready. Close your eyes and make a wish. We have one more surprise. Happy birthday from all of us!",
         "questions": (
             ("recipient", "Who is celebrating?"),
             ("message", "What would you like to say?"),
             ("tone", "Should it feel heartfelt, playful, or festive?"),
         ),
         "scenes": (
-            ("invitation", "The invitation", 4, True),
-            ("surprise", "Surprise entrance", 5, False),
+            ("invitation", "Happy birthday!", 4, True),
+            ("surprise", "Look who’s here!", 5, False),
             ("candles", "Cake and candles", 5, False),
             ("wishes", "Birthday wishes", 6, False),
-            ("finale", "Confetti finale", 5, True),
+            ("finale-extra", "Open your gift", 5, False),
+            ("finale", "Here’s to you!", 5, True),
         ),
     },
     "new-hire-onboarding": {
         "title": "New Hire Onboarding",
         "category": "training",
-        "default_prompt": "Welcome to the team! Start by meeting your trainer, picking up your access badge, and opening your first-day checklist. If you get stuck, ask your team lead. We’re glad you’re here.",
+        "default_prompt": "Welcome to the team! Meet your trainer first. Pick up your access badge. Then open your first-day checklist. Start with a small task. Ask your team lead if you need help.",
         "questions": (
             ("company", "What is the company or team name?"),
             ("checklist", "What should people do on their first day?"),
             ("contact", "Who can help with questions?"),
         ),
         "scenes": (
-            ("welcome", "Welcome title", 4, False),
+            ("welcome", "You belong here", 4, False),
             ("trainer", "Meet your trainer", 5, True),
-            ("workplace", "Workplace overview", 5, False),
+            ("workplace", "Your first badge", 5, False),
             ("checklist", "First-day checklist", 6, False),
+            ("contact-extra", "Your first task", 5, False),
             ("contact", "Where to get help", 5, False),
         ),
     },
     "company-introduction": {
         "title": "Company Introduction",
         "category": "corporate",
-        "default_prompt": "Meet the people behind our work. We help teams turn their ideas into practical tools, from the first conversation to the final launch. Get in touch to tell us what you’re building.",
+        "default_prompt": "Meet the people behind our work. We help good ideas get off the ground. We build tools for your team. Your customers get a simpler experience. Watch a short demonstration. Tell us what you want to build.",
         "questions": (
             ("company", "What is the company name?"),
             ("offering", "What do you offer?"),
@@ -61,11 +78,12 @@ TEMPLATES = {
             ("action", "What should viewers do next?"),
         ),
         "scenes": (
-            ("brand", "Brand introduction", 4, True),
+            ("brand", "Behind the work", 4, True),
             ("team", "Meet the team", 5, False),
             ("offering", "What we offer", 6, False),
             ("customers", "Who we serve", 5, False),
-            ("next-step", "Next steps", 5, False),
+            ("next-step-extra", "See the demo", 5, False),
+            ("next-step", "Let’s build together", 5, False),
         ),
     },
 }
@@ -116,7 +134,7 @@ class TrialQuote(VideoStudioAPI):
         authentication.rate_limit("video-studio-quote:" + str(request.user.pk), 20)
         data = body(request, ("kind", "prompt", "duration_seconds", "aspect_ratio"))
         quote = create_trial_quote(request.user, data.get("kind"), data)
-        return ok(id=str(quote.pk), credits=quote.charge_paise, expires_at=quote.expires_at)
+        return ok(id=str(quote.pk), aspect_ratio=quote.payload.get("aspect_ratio", ""), credits=quote.charge_paise, expires_at=quote.expires_at)
 
 
 class TrialJobs(VideoStudioAPI):
@@ -140,7 +158,7 @@ class TemplatePreview(VideoStudioAPI):
 class StudioQuote(VideoStudioAPI):
     def post(self, request):
         authentication.rate_limit("video-studio-quote:" + str(request.user.pk), 20)
-        data = body(request, ("kind", "prompt", "template_id", "photo_id", "answers", "mode", "style",
+        data = body(request, ("kind", "prompt", "category", "template_id", "aspect_ratio", "photo_id", "answers", "mode", "style",
                               "focus", "duration_seconds", "subtitles", "lyrics", "consent", "trial", "sample"))
         kind = data.get("kind")
         if kind == "genai":
@@ -168,6 +186,11 @@ class StudioQuote(VideoStudioAPI):
             storyboard = None
             if kind == "template":
                 slug = data.get("template_id")
+                if slug == "auto":
+                    try:
+                        slug = match_template(TEMPLATES, data.get("prompt"), data.get("category", ""))
+                    except ValueError as exc:
+                        raise Problem(str(exc)) from exc
                 if not isinstance(slug, str) or slug not in TEMPLATES:
                     raise Problem("Choose a video template.")
                 storyboard = prepare_template_preview(
@@ -178,6 +201,7 @@ class StudioQuote(VideoStudioAPI):
             duration = storyboard["duration_seconds"] if storyboard else video_studio_exports.DURATIONS[kind]
         else:
             raise Problem("Choose a Video Studio creation type.")
-        return ok(id=str(quote.pk), credits=quote.charge_paise, expires_at=quote.expires_at,
+        return ok(id=str(quote.pk), aspect_ratio=quote.payload.get("aspect_ratio", ""), credits=quote.charge_paise, expires_at=quote.expires_at,
                   duration_seconds=duration, model=quote.rate.title if kind != "genai" else "AI Image" if duration is None else "AI Motion",
+                  selection=f'{TEMPLATES[slug]["title"]} / {TRACKS[storyboard["music"]]}' if kind == "template" else "",
                   scenes=storyboard["scenes"] if kind == "template" else [])
