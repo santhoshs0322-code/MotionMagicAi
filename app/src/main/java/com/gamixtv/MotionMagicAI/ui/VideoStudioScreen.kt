@@ -31,11 +31,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gamixtv.MotionMagicAI.MotionViewModel
+import com.gamixtv.MotionMagicAI.cloud.CloudException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
+
+internal suspend fun templateDraft(
+    templates: List<JSONObject>, category: String, prompt: String,
+    analyze: suspend () -> JSONObject,
+): JSONObject = try {
+    analyze()
+} catch (failure: CloudException) {
+    // Older deployments support the catalogue and quotes without the planning route.
+    if (failure.status != 404) throw failure
+    val presets = templates.filter { it.optString("category") == category }
+    val first = presets.firstOrNull() ?: throw failure
+    val inputs = JSONObject()
+    for (preset in presets) {
+        inputs.put(preset.getString("id"), JSONObject()
+            .put("questions", preset.optJSONArray("questions") ?: JSONArray())
+            .put("photo_label", "Add a photo"))
+    }
+    JSONObject().put("source", "catalogue").put("template_id", first.getString("id"))
+        .put("script", prompt).put("inputs", inputs)
+}
 
 private data class StudioChoice(val id: String, val title: String, val detail: String, val art: Artwork)
 private val studioChoices = listOf(
@@ -229,9 +250,10 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                             else -> "Maya"
                         }
                     } }
-                    if(category == "birthday") Text("Happy birthday, $name!", color = StudioColors.primary)
+                    val personalized = category == "birthday" && analysis?.optString("source") != "catalogue"
+                    if(personalized) Text("Happy birthday, $name!", color = StudioColors.primary)
                     val draft = analysis?.optString("script").orEmpty().ifBlank { template.optString("default_prompt") }
-                    Text(if(category == "birthday") draft.replace("[name]", name) else draft, color = Muted)
+                    Text(if(personalized) draft.replace("[name]", name) else draft, color = Muted)
                     if(pixabay) key(templateId, analysisText) {
                         StockPicker(templateId, stockSelection, busy) { query ->
                             vm.studioRequest(account, "POST", "/stock/search", JSONObject().put("query", query))
@@ -333,7 +355,9 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 scope.launch {
                     try {
                         if(analyzing) {
-                            val result = vm.studioRequest(account, "POST", "/templates/analyze", JSONObject().put("category", category).put("prompt", prompt))
+                            val result = templateDraft(templates, category, prompt) {
+                                vm.studioRequest(account, "POST", "/templates/analyze", JSONObject().put("category", category).put("prompt", prompt))
+                            }
                             templateId = result.getString("template_id")
                             category = templates.first { it.optString("id") == templateId }.getString("category")
                             analysisText = result.toString()
@@ -347,7 +371,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                         }
                         when(mode) {
                             "template" -> data.put("template_id", templateId).put("category", category)
-                                .put("titles", analysis?.optJSONArray("titles") ?: JSONArray())
+                                .apply { analysis?.optJSONArray("titles")?.let { put("titles", it) } }
                                 .put("answers", JSONObject(answers.toMap()).apply {
                                     val name = analysis?.optString("recipient").orEmpty()
                                     if(category == "birthday" && name.isNotBlank()) put("recipient", name)
