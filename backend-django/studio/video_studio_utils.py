@@ -40,7 +40,9 @@ def _scenes(template, prompt, asset=None):
     elapsed = 0
     result = []
     shots = template["scenes"]
-    lines = _sentence_lines(prompt, len(shots))
+    lines = [line.strip() for line in prompt.splitlines() if line.strip()]
+    if len(lines) != len(shots) or not all(line.endswith((".", "!", "?", "。", "！", "？", "।")) for line in lines):
+        lines = _sentence_lines(prompt, len(shots))
     # Keep short scripts intact and let the score carry the other title cards.
     narration = {
         i * (len(shots) - 1) // max(1, len(lines) - 1): line
@@ -51,7 +53,7 @@ def _scenes(template, prompt, asset=None):
         seconds = max(seconds, math.ceil(len(line) / 16) + 1)
         row = {"id": scene_id, "layout_index": index, "title": title, "start_seconds": elapsed,
                "duration_seconds": seconds, "photo_slot": photo_slot, "narration": line}
-        if asset is not None and (photo_slot or index == 0):
+        if asset is not None and photo_slot:
             row["photo_id"] = str(asset.pk)
             row["photo_slot"] = True
         result.append(row)
@@ -91,10 +93,93 @@ def _optional_text(value, maximum):
     return value.strip()
 
 
+# A photo can always be skipped. The existing animation fills its slot.
+PHOTO_SUGGESTIONS = {
+    "birthday": "Add a photo of the birthday star",
+    "celebration": "Add a photo of the occasion",
+    "travel": "Add a photo from your trip",
+    "company-introduction": "Add a team photo",
+    "product-launch": "Add a product photo",
+    "new-hire-onboarding": "Add a team photo",
+    "weekly-recap": "Add a highlight photo",
+}
+ANSWER_SHOTS = {"recipient": 0, "audience": 1, "message": 3, "destination": 0, "highlight": 3,
+                "company": 0, "checklist": 3, "contact": 5, "offering": 2, "action": 5}
+
+
+def template_inputs(slug, template, prompt):
+    category = template["category"]
+    photo = PHOTO_SUGGESTIONS.get(slug, PHOTO_SUGGESTIONS.get(category, ""))
+    if re.search(r"\b(?:no|without|skip) (?:a |any )?(?:photos?|images?|pictures?)\b|text[ -]only", prompt, re.I):
+        photo = ""
+    elif re.search(r"\b(?:photos?|pictures?|images?)\b", prompt, re.I):
+        photo = photo or "Add your photo"
+    if not any(shot[3] for shot in template["scenes"]):
+        photo = ""
+    questions = dict(template["questions"])
+    if category == "birthday":
+        questions = {("recipient" if k == "audience" else k): v for k, v in questions.items() if k != "action"}
+        questions["recipient"] = "Whose birthday is it?"
+    if category == "travel" and slug != "weekend-in-jaipur":
+        questions = {"message": "Which place should we highlight?"}
+    if category == "celebration":
+        questions = {"audience": "Who are we celebrating?", "message": "What is your personal message?"}
+    if category in ("training", "corporate", "social") and "message" in questions:
+        questions.pop("audience", None)
+    known = {
+        "recipient": r"birthday(?:,\s*|\s+(?:to |for )?)(?!(?:party|invite|invitation|video|wishes|wish|surprise|story|greeting|card|to|for)\b)\w+|\bfor \w+",
+        "message": r"message|wish you|wishing|say |[.!?].+\w",
+        "tone": r"heartfelt|festive|playful|emotional|fun|happy|upbeat|gentle",
+        "audience": r"\bfor \w+",
+        "company": r"\b(?:at|called|named|from) \w+",
+        "destination": r"jaipur|\bto \w+",
+        "highlight": r"visit|stop|highlight",
+        "offering": r"offer|sell|provide",
+        "action": r"subscribe|call |visit|contact|order|sign up|follow|register",
+        "contact": r"contact|email|@",
+        "checklist": r"first day|checklist",
+    }
+    missing = [{"id": key, "label": label} for key, label in questions.items()
+               if not re.search(known[key], prompt, re.I)]
+    return {"photo_label": photo, "questions": missing if len(_sentence_lines(prompt, 6)) < 6 else []}
+
+
+def birthday_name(prompt):
+    match = re.search(r"\bbirthday(?: wishes| party| video)?(?:,\s*|\s+(?:to|for)\s+|\s+)([^\W\d_][\w'-]{0,47})", prompt, re.I)
+    if match and match[1].casefold() not in {
+        "to", "for", "wishes", "wish", "party", "invitation", "invite", "story", "video",
+        "surprise", "card", "greeting", "greetings", "with", "my", "our", "a", "the", "no", "without",
+    }:
+        return match[1]
+    return ""
+
+
+def _short_title(value):
+    words = " ".join(value.split()).strip(" .!?")
+    if len(words) > 40:
+        words = words[:40].rsplit(" ", 1)[0]
+    return words
+
+
+def _script_headings(scenes):
+    """Use custom script lines when a client has no matching AI title set."""
+    for scene in scenes:
+        text = scene["narration"]
+        if not text:
+            continue
+        title = _short_title(re.sub(
+            r"^(?:please )?(?:make|create|generate) (?:a |an )?(?:short )?(?:video|reel) (?:for|about|of) ",
+            "", text, flags=re.I))
+        if title:
+            scene["title"] = title
+
+
 def prepare_template_preview(account, slug, template, data):
     prompt = _optional_text(data.get("prompt", ""), min(CREATION_PROMPT_MAX_LENGTH, NARRATION_LIMIT)) or template["default_prompt"]
     answers = data.get("answers", {})
     questions = dict(template["questions"])
+    if template["category"] == "birthday":
+        questions["recipient"] = "Whose birthday is it?"
     if not isinstance(answers, dict) or answers.keys() - questions.keys():
         raise Problem("Use only the optional questions for this template.")
     response_answers = {}
@@ -103,15 +188,53 @@ def prepare_template_preview(account, slug, template, data):
         if text:
             response_answers[question] = text
 
+    titles = data.get("titles", [])
+    if not isinstance(titles, list) or len(titles) not in (0, 6):
+        raise Problem("Choose six scene titles.")
+    titles = [_optional_text(title, 40) for title in titles]
+    if any(not title for title in titles):
+        raise Problem("Scene titles cannot be empty.")
+    birthday = template["category"] == "birthday"
+    name = response_answers.get("recipient") or birthday_name(prompt) or "Maya"
+    if birthday:
+        if len(name) > 48:
+            raise Problem("Use a birthday name of up to 48 characters.")
+        if slug == "party-surprise" and prompt == template["default_prompt"]:
+            prompt = prompt.replace("Maya", name)
+        prompt = _optional_text(prompt.replace("[name]", name), NARRATION_LIMIT)
     asset = None
     if data.get("photo_id") is not None:
         asset = services.source_asset(account, data["photo_id"], "image", {})
 
+    destination = response_answers.get("destination")
+    if destination and len(destination) > 48:
+        raise Problem("Use a destination of up to 48 characters.")
+    if destination and slug == "weekend-in-jaipur" and prompt == template["default_prompt"] and destination.casefold() != "jaipur":
+        prompt = (f"Welcome to {destination}. Let us explore the streets. Take in the view. "
+                  "Find a favourite spot. Try the local food. Until next time!")
     scenes, elapsed = _scenes(template, prompt, asset)
+    if slug == "weekend-in-jaipur" and "jaipur" not in prompt.casefold():
+        scenes[4]["title"] = "Local flavours"
+        scenes[0]["title"] = "The journey begins"
+        scenes[1]["title"] = "Explore the streets"
+    if not titles and data.get("prompt", "").strip() and prompt != template["default_prompt"]:
+        _script_headings(scenes)
+    for scene, title in zip(scenes, titles):
+        scene["title"] = title.replace("[name]", name, 1) if birthday else title
+    if birthday:
+        scenes[0]["title"] = f"Happy birthday, {name}!"
+    if template["category"] == "travel" and not destination and "message" in response_answers:
+        scenes[0]["title"] = _short_title(response_answers["message"]) or scenes[0]["title"]
+    for key, value in response_answers.items():
+        if template["category"] == "travel" and key == "message":
+            continue
+        if key in ANSWER_SHOTS and key != "recipient" and len(value) <= 48:
+            scenes[ANSWER_SHOTS[key]]["title"] = value
     for scene, animation in zip(scenes, STYLES[slug][1].split(), strict=True):
         scene["animation"] = animation
+        scene["template_id"] = slug
     return {
-        "music": soundtrack(prompt, template["category"]),
+        "music": soundtrack(response_answers.get("tone", prompt), template["category"]),
         "template_id": slug,
         "prompt": prompt,
         "answers": response_answers,

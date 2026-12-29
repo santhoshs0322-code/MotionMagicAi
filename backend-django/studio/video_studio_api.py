@@ -10,6 +10,7 @@ from . import video_studio_exports
 from .video_studio_generation import create_trial_quote, remaining_trial, trial_eligible, trial_options
 from .video_studio_plans import FREE_ALLOWANCES, FREE_AVATAR_SECONDS, plan_catalogue
 from .video_studio_presets import additional_templates
+from .video_studio_analysis import analyze
 from .video_studio_styles import TRACKS, match_template
 from .video_studio_utils import prepare_template_preview, template_catalogue
 from .views import Private, body, job_public, ok
@@ -106,6 +107,16 @@ class Templates(VideoStudioAPI):
         return ok(**template_catalogue(TEMPLATES, category))
 
 
+class TemplateAnalysis(VideoStudioAPI):
+    def post(self, request):
+        authentication.rate_limit("studio-analysis:" + str(request.user.pk), 30)
+        data = body(request, ("prompt", "category"))
+        prompt = data.get("prompt", "")
+        if not isinstance(prompt, str) or len(prompt) > 330 or "\x00" in prompt:
+            raise Problem("Enter a script of up to 330 characters.")
+        return ok(**analyze(TEMPLATES, data.get("category", ""), prompt.strip(), request.user))
+
+
 class Plans(VideoStudioAPI):
     def get(self, request):
         options = trial_options() if trial_eligible(request.user) else {}
@@ -151,14 +162,14 @@ class TemplatePreview(VideoStudioAPI):
         template = TEMPLATES.get(slug)
         if template is None:
             raise Problem("Video template is unavailable.", 404)
-        data = body(request, ("prompt", "answers", "photo_id"))
+        data = body(request, ("prompt", "answers", "photo_id", "titles"))
         return ok(**prepare_template_preview(request.user, slug, template, data))
 
 
 class StudioQuote(VideoStudioAPI):
     def post(self, request):
         authentication.rate_limit("video-studio-quote:" + str(request.user.pk), 20)
-        data = body(request, ("kind", "prompt", "category", "template_id", "aspect_ratio", "photo_id", "answers", "mode", "style",
+        data = body(request, ("kind", "prompt", "category", "template_id", "titles", "aspect_ratio", "photo_id", "answers", "mode", "style",
                               "focus", "duration_seconds", "subtitles", "lyrics", "consent", "trial", "sample"))
         kind = data.get("kind")
         if kind == "genai":
@@ -194,7 +205,7 @@ class StudioQuote(VideoStudioAPI):
                 if not isinstance(slug, str) or slug not in TEMPLATES:
                     raise Problem("Choose a video template.")
                 storyboard = prepare_template_preview(
-                    request.user, slug, TEMPLATES[slug], {key: data[key] for key in ("prompt", "answers", "photo_id") if key in data},
+                    request.user, slug, TEMPLATES[slug], {key: data[key] for key in ("prompt", "answers", "photo_id", "titles") if key in data},
                 )
                 storyboard["template_category"] = TEMPLATES[slug]["category"]
             quote = video_studio_exports.create_quote(request.user, kind, data, storyboard)

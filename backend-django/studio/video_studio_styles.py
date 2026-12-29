@@ -1,4 +1,4 @@
-﻿"""Local template matching and reusable 3D scene sequences."""
+"""Local template matching and reusable 3D scene sequences."""
 
 import re
 
@@ -10,9 +10,9 @@ STYLES = {
     "city-break": ("city skyline urban sightseeing", "plane city compass camera music heart"),
     "road-trip": ("road highway drive driving car", "compass city mountains sun camera heart"),
     "party-surprise": ("surprise party", "balloons team cake heart gift spark"),
-    "birthday-wishes": ("happy birthday wish wishes", "balloons camera spark team cake heart"),
-    "birthday-story": ("birthday story memories", "balloons compass team cake gift books"),
-    "birthday-party-invite": ("invite invitation rsvp", "mail balloons compass music cake calendar"),
+    "birthday-wishes": ("happy bday wish wishes", "balloons camera spark team cake heart"),
+    "birthday-story": ("story memories", "balloons compass team cake gift books"),
+    "birthday-party-invite": ("invite invitation rsvp venue", "mail balloons compass music cake calendar"),
     "kids-birthday": ("kids child children toddler", "balloons badge play cake sun spark"),
     "anniversary": ("anniversary years", "heart rings city sun music spark"),
     "wedding-invitation": ("wedding marriage bride groom", "rings team calendar heart music mail"),
@@ -47,23 +47,38 @@ def match_template(templates, prompt, category):
     if not candidates:
         raise ValueError("Choose an available category.")
 
+    # Explicit occasions should outweigh incidental words like "party" or "team".
+    if not category:
+        for cues, group in (({"birthday", "bday"}, "birthday"),
+                            ({"wedding", "anniversary", "graduation"}, "celebration"),
+                            ({"vacation", "holiday", "trip", "travel"}, "travel"),
+                            ({"onboarding", "training", "tutorial"}, "training"),
+                            ({"corporate", "business", "startup"}, "corporate")):
+            if words & cues:
+                candidates = [key for key in candidates if templates[key]["category"] == group]
+                category = group
+                break
+
+    if category == "birthday" and words & {"invite", "invitation", "rsvp"}:
+        return "birthday-party-invite"
+
     def score(slug):
         title = set(slug.split("-")) - {"in", "a", "new", "day"}
         return len(words.intersection(STYLES[slug][0].split())) * 2 + len(words & title)
 
     choice = max(candidates, key=score)
     if not score(choice) and not category:
-        raise ValueError("Choose a category to help match this script.")
+        return "creator-reel"
     return choice
 
 
 def soundtrack(prompt, category):
     words = set(re.findall(r"\w+", prompt.casefold()))
     for name, cues in (
-        ("gentle", "romantic calm gentle peaceful memories emotional wedding piano"),
+        ("gentle", "romantic heartfelt calm gentle peaceful memories emotional wedding piano"),
         ("energy", "energetic exciting upbeat party dance fast adventure exciting pop"),
         ("focus", "professional business corporate focus training tutorial"),
-        ("studio_music", "cheerful fun happy playful sunny"),
+        ("studio_music", "cheerful fun happy playful festive sunny"),
     ):
         if words.intersection(cues.split()):
             return name

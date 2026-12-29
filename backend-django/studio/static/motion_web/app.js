@@ -1079,14 +1079,33 @@
       photo.type='file';photo.accept='image/jpeg,image/png,image/webp';
       prompt.rows=4;prompt.maxLength={template:330,avatar:100,song:300,genai:500}[kind];
       prompt.required=!isTemplate;
+      const details=text('div',''), suggestion=text('p','','muted'), script=text('p','','muted');
+      let analysis=null;
+      const skip=button('Skip optional details',()=>{
+        if(locked)return;
+        reset();
+        if(questions.hidden)applyTemplate();
+        else{
+          questions.hidden=true;questions.replaceChildren();photo.value='';
+          skip.textContent='Personalise this video';questions.oninput();
+        }
+      });
       if(isTemplate){
-        options(category,[['','All categories'],...data.categories.map(row=>[row.id,row.id])]);
-        field(form,'Category',category);field(form,'Template',template);
-        field(form,'Photo (optional)',photo);field(form,'Voiceover script',prompt);form.append(questions);
-        form.append(text('p','Write full sentences. The review shows which complete sentences each scene will speak.','muted'));
+        options(category,[['','Choose a category'],...data.categories.map(row=>[row.id,row.id])]);
+        category.required=true;
+        if(mode==='sample')category.value='birthday';
+        field(form,'Category',category);
+        field(form,'Describe your idea',prompt);
+        prompt.placeholder='Describe the occasion, names and mood';
+        form.append(text('p','Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.','muted'),details);
+        details.hidden=true;
+        details.append(suggestion);
+        field(details,'Template',template);
+        details.append(script,skip,questions);
         options(aspect,[['9:16','Portrait (9:16)'],['16:9','Landscape (16:9)'],['1:1','Square (1:1)']]);
-        field(form,'Video format',aspect);
-        field(form,'Show subtitles',subtitles);
+        field(details,'Video format',aspect);
+        field(details,'Show subtitles',subtitles);
+        prompt.oninput=()=>{analysis=null;details.hidden=true;photo.value='';questions.replaceChildren();};
       }else if(kind==='avatar'){
         host.append(text('p','Animate a portrait with a five-second spoken line.'));
         field(form,'Portrait photo',photo);photo.required=true;
@@ -1110,20 +1129,29 @@
       form.append(review,summary,confirm);host.append(form);
       function applyTemplate(){
         const selected=data.templates.find(item=>item.id===template.value);
-        questions.replaceChildren(text('summary','Optional questions'));
-        prompt.required=!selected;
-        questions.hidden=!selected;
-        if(selected)prompt.value=selected.default_prompt;
-        else if(data.templates.some(item=>item.default_prompt===prompt.value))prompt.value='';
-        for(const row of selected?.questions||[]){
-          const input=document.createElement('input');input.name=row.id;input.maxLength=240;
+        const inputs=analysis.inputs[template.value];
+        const preview=()=>{
+          const name=analysis.recipient||questions.querySelector('[name=recipient]')?.value.trim()||'Maya';
+          const draft=analysis.script||selected.default_prompt;
+          script.textContent=category.value==='birthday'?'Happy birthday, '+name+'! '+draft.replaceAll('[name]',name):draft;
+        };
+        questions.oninput=preview;
+        photo.value='';photoId=null;uploaded=null;
+        questions.replaceChildren(text('summary','Personalise your video (optional)'));
+        questions.open=true;
+        skip.textContent='Skip optional details';
+        skip.hidden=questions.hidden=!inputs.photo_label&&!inputs.questions.length;
+        for(const row of inputs.questions){
+          const input=document.createElement('input');input.name=row.id;input.maxLength=48;
           field(questions,row.label,input);
         }
+        if(inputs.photo_label)field(questions,inputs.photo_label+' (optional)',photo);
+        preview();
       }
       function filterTemplates(){
-        template.replaceChildren();options(template,[["auto","Match my script"],...data.templates.filter(item=>!category.value||item.category===category.value)
-          .map(item=>[item.id,item.title])]);
-        if(mode==='sample'&&!category.value)template.value='party-surprise';
+        const presets=data.templates.filter(item=>!category.value||item.category===category.value);
+        template.replaceChildren();options(template,presets.map(item=>[item.id,item.title]));
+        if(presets.some(item=>item.id===analysis.template_id))template.value=analysis.template_id;
         applyTemplate();
       }
       function updateOptions(){
@@ -1131,7 +1159,7 @@
           genai:output.value==='motion'?'motion_seconds':'images'}[kind];
         const free=plans.trial_options[allowance]||[];
         if(!free.length)trial.checked=false;
-        trial.parentElement.hidden=!free.length;
+        trial.parentElement.hidden=!free.length||(isTemplate&&!analysis);
         if(kind==='genai'){
           const previous=duration.value;
           const seconds=trial.checked?free:plans.generation.genai.motion||[];
@@ -1140,7 +1168,9 @@
           duration.parentElement.hidden=output.value!=='motion';
         }
         const paid=kind==='genai'?Object.hasOwn(plans.generation.genai,output.value):plans.generation.exports[kind];
-        review.disabled=locked||!(paid||trial.checked);
+        const analyzing=isTemplate&&!analysis;
+        review.textContent=analyzing?(prompt.value.trim()?'Analyse idea':'Use a sample'):'Review creation';
+        review.disabled=locked||!(analyzing||paid||trial.checked);
         status.textContent=paid||trial.checked?'':'This creation service is temporarily unavailable.';
       }
       function reset(){
@@ -1152,7 +1182,7 @@
         confirm.disabled=value;updateOptions();
       }
       if(isTemplate){
-        filterTemplates();category.onchange=filterTemplates;template.onchange=applyTemplate;
+        category.onchange=prompt.oninput;template.onchange=applyTemplate;
         trial.checked=mode==='sample';
       }
       form.oninput=()=>{reset();updateOptions();};
@@ -1162,15 +1192,30 @@
         event.preventDefault();if(locked)return;
         reset();lock(true);status.textContent='Getting the credit cost…';
         try{
-          const request={kind,prompt:prompt.value,trial:trial.checked};
+          if(isTemplate&&!analysis){
+            status.textContent='Matching your script…';
+            const result=await send('/templates/analyze',{prompt:prompt.value,category:category.value});
+            if(!active())return;
+            const selected=data.templates.find(item=>item.id===result.template_id);
+            if(!selected)throw new Error('Please reopen AI Video to reload templates.');
+            analysis=result;category.value=selected.category;
+            suggestion.textContent=(result.source==='llm'?'AI draft':'Template draft')+' · '+selected.title;
+            filterTemplates();details.hidden=false;
+            return;
+          }
+          const request={kind,prompt:analysis?.script||prompt.value,trial:trial.checked};
           const file=photo.files?.[0];
           if(file&&file!==uploaded){
             photoId=await upload(file,'image',state.epoch,null,active);uploaded=file;
           }
           if(file)request.photo_id=photoId;
           if(isTemplate)Object.assign(request,{template_id:template.value,category:category.value,aspect_ratio:aspect.value,subtitles:subtitles.checked,
-            sample:mode==='sample'&&!file,answers:Object.fromEntries(Array.from(questions.querySelectorAll('input'))
+            sample:mode==='sample'&&!file,answers:Object.fromEntries(Array.from(questions.querySelectorAll('input[name]'))
               .filter(input=>input.value.trim()).map(input=>[input.name,input.value]))});
+          if(isTemplate){
+            request.titles=analysis.titles||[];
+            if(category.value==='birthday'&&analysis.recipient)request.answers.recipient=analysis.recipient;
+          }
           if(kind==='avatar')request.consent=consent.checked;
           if(kind==='song')request.lyrics=lyrics.value;
           if(kind==='genai')Object.assign(request,{mode:output.value,style:style.value,focus:focus.value,

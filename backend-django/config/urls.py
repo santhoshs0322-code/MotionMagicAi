@@ -73,6 +73,7 @@ urlpatterns = [
     path("auth/motion-ai/me", v.Me.as_view()), path("auth/motion-ai/logout", v.Logout.as_view()),
     path("api/v1/capabilities", v.Capabilities.as_view()),
     path("api/v2/video-studio/templates", video_studio_api.Templates.as_view()),
+    path("api/v2/video-studio/templates/analyze", video_studio_api.TemplateAnalysis.as_view()),
     path("api/v2/video-studio/templates/<slug:slug>/preview", video_studio_api.TemplatePreview.as_view()),
     path("api/v2/video-studio/plans", video_studio_api.Plans.as_view()),
     path("api/v2/video-studio/trial/quotes", video_studio_api.TrialQuote.as_view()),

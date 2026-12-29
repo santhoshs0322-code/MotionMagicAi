@@ -32,7 +32,7 @@ import java.util.UUID
 
 private data class StudioChoice(val id: String, val title: String, val detail: String, val art: Artwork)
 private val studioChoices = listOf(
-    StudioChoice("template", "AI Video", "Start with a template, add your story and voice", Artwork.Cinematic),
+    StudioChoice("template", "AI Video", "Choose a category and describe your idea", Artwork.Cinematic),
     StudioChoice("genai", "GenAI Video", "Create original images or motion from a prompt", Artwork.Anime),
     StudioChoice("avatar", "Avatar Video", "Make a photo speak with lip sync", Artwork.Beach),
     StudioChoice("song", "AI Song + Video", "Create original music with an animated visualizer", Artwork.Love),
@@ -95,7 +95,9 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
     val generation = plans.optJSONObject("generation")
     val genai = generation?.optJSONObject("genai")
     var outputMode by rememberSaveable { mutableStateOf(if(genai?.has("motion") == true) "motion" else "image") }
-    var category by rememberSaveable { mutableStateOf("All") }
+    var category by rememberSaveable { mutableStateOf(if(sample) "birthday" else "") }
+    var analysisText by rememberSaveable { mutableStateOf<String?>(null) }
+    val analysis = remember(analysisText) { analysisText?.let { JSONObject(it) } }
     var templateId by rememberSaveable { mutableStateOf(if(sample) "party-surprise" else "auto") }
     var prompt by rememberSaveable { mutableStateOf("") }
     var focus by rememberSaveable { mutableStateOf("") }
@@ -117,6 +119,16 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
     var submission by rememberSaveable { mutableStateOf("") }
     val answers = remember(templateId) { mutableStateMapOf<String, String>() }
     val template = templates.firstOrNull { it.optString("id") == templateId }
+    val inputs = analysis?.optJSONObject("inputs")?.optJSONObject(templateId)
+    val photoLabel = inputs?.optString("photo_label").orEmpty()
+    val questions = inputs?.optJSONArray("questions").objects()
+    var skip by remember(templateId, analysisText) { mutableStateOf(false) }
+    fun clearDetails() {
+        answers.clear()
+        photo = null
+        uploadedPhoto = null
+    }
+    val analyzing = mode == "template" && analysis == null
     val trialKey = when(mode) {
         "template" -> "template_videos"
         "avatar" -> "avatar_videos"
@@ -161,26 +173,63 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
             Text(choice.detail, color = Muted)
             if(mode == "template") {
                 if(catalogueLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text("Choose a template", fontWeight = FontWeight.Bold)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("All") + templates.map { it.optString("category") }.distinct()) { value ->
-                        FilterChip(category == value, { category = value; templateId = "auto" }, { Text(value.replaceFirstChar { it.uppercase() }) }, enabled = !busy)
+                Text("Choose a category", fontWeight = FontWeight.Bold)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for(value in templates.map { it.getString("category") }.distinct()) {
+                        FilterChip(category == value, {
+                            if(category != value) {
+                                clearDetails()
+                                analysisText = null
+                                category = value
+                                error = ""
+                            }
+                        }, { Text(value.replaceFirstChar { it.uppercase() }) }, enabled = !busy)
                     }
                 }
-                val presets = templates.filter { category == "All" || it.optString("category") == category }
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    item {
-                        FilterChip(templateId == "auto", { templateId = "auto" }, { Text("Match my script") }, enabled = !busy)
+                OutlinedTextField(prompt, {
+                    if(it.length <= 330) {
+                        prompt = it
+                        analysisText = null
+                        clearDetails()
+                        error = ""
                     }
+                }, label = { Text("Describe your idea") },
+                    placeholder = { Text("Describe the occasion, names and mood") },
+                    enabled = !busy, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, shape = PanelShape)
+                Text("Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.", color = Muted)
+            }
+            if(mode == "template" && !analyzing) {
+                val presets = templates.filter { it.optString("category") == category }
+                Text(if(analysis?.optString("source") == "llm") "AI draft" else "Template draft", fontWeight = FontWeight.Bold)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(presets, key = { it.optString("id") }) { item ->
                         FilterChip(item.optString("id") == templateId, {
+                            if(templateId != item.optString("id")) clearDetails()
                             templateId = item.optString("id")
                         }, { Text(item.optString("title")) }, enabled = !busy)
                     }
                 }
                 if(template != null) {
                     Text("${template.optInt("scene_count")} scenes · ${template.optInt("duration_seconds")} seconds", color = Muted)
-                    if(sample && photo == null) Text("Sample script preloaded. Preview a text-only video.", color = StudioColors.primary)
+                    val name = answers["recipient"]?.trim().orEmpty().ifBlank { analysis?.optString("recipient").orEmpty().ifBlank { "Maya" } }
+                    if(category == "birthday") Text("Happy birthday, $name!", color = StudioColors.primary)
+                    val draft = analysis?.optString("script").orEmpty().ifBlank { template.optString("default_prompt") }
+                    Text(if(category == "birthday") draft.replace("[name]", name) else draft, color = Muted)
+                    if(questions.isNotEmpty() || photoLabel.isNotBlank()) {
+                        TextButton(enabled = !busy, onClick = {
+                            if(!skip) clearDetails()
+                            skip = !skip
+                        }) { Text(if(skip) "Personalise this video" else "Skip optional details") }
+                    }
+                    if(!skip && questions.isNotEmpty()) {
+                        Text("Optional on-screen details", color = Muted)
+                        for(question in questions) {
+                            val id = question.optString("id")
+                            OutlinedTextField(answers[id].orEmpty(), { if(it.length <= 48) answers[id] = it },
+                                label = { Text(question.optString("label")) }, enabled = !busy,
+                                modifier = Modifier.fillMaxWidth())
+                        }
+                    }
                 }
             }
             if(mode == "genai") {
@@ -197,39 +246,30 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                     for(seconds in durations) FilterChip(selectedDuration == seconds, { duration = seconds }, { Text("$seconds s") }, enabled = !busy)
                 }
             }
-            if(mode == "template" || mode == "avatar") {
+            if((mode == "template" && !skip && photoLabel.isNotBlank()) || mode == "avatar") {
                 if(mode == "avatar") Text("Example · A portrait speaks your script in a 5-second clip.", color = Muted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(enabled = !busy, onClick = {
                         picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }) { Text(if(photo == null) if(mode == "avatar") "Upload a portrait" else "Add a photo (optional)" else "Replace photo") }
+                    }) { Text(if(photo == null) if(mode == "avatar") "Upload a portrait" else "$photoLabel (optional)" else "Replace photo") }
                     if(photo != null) TextButton(enabled = !busy, onClick = { photo = null; uploadedPhoto = null; consent = false }) {
                         Text("Remove")
                     }
                 }
             }
-            val maximum = when(mode) { "avatar" -> 100; "template" -> 330; "song" -> 300; else -> 500 }
-            val placeholder = template?.optString("default_prompt").orEmpty()
-            OutlinedTextField(
-                prompt, { if(it.length <= maximum) prompt = it }, enabled = !busy,
-                label = { Text(when(mode) { "avatar" -> "What should they say?"; "song" -> "Genre and mood"; "template" -> "Voiceover script"; else -> "Describe what you want to create" }) },
-                placeholder = if(placeholder.isBlank()) null else ({ Text(placeholder) }),
-                modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, shape = PanelShape,
-            )
-            if(mode == "template") Text(
-                "Write full sentences. The review shows which complete sentences each scene will speak.",
-                color = Muted, style = MaterialTheme.typography.bodySmall,
-            )
+            if(mode != "template") {
+                val maximum = when(mode) { "avatar" -> 100; "song" -> 300; else -> 500 }
+                OutlinedTextField(
+                    prompt, { if(it.length <= maximum) prompt = it }, enabled = !busy,
+                    label = { Text(when(mode) { "avatar" -> "What should they say?"; "song" -> "Genre and mood"; else -> "Describe what you want to create" }) },
+                    modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, shape = PanelShape,
+                )
+            }
             var showQuestions by rememberSaveable { mutableStateOf(false) }
-            if(mode == "template" || mode == "genai") {
+            if(mode == "genai") {
                 TextButton(enabled = !busy, onClick = { showQuestions = !showQuestions }) {
                     Text(if(showQuestions) "Hide optional details" else "Add optional details")
                 }
-            }
-            if(showQuestions && mode == "template") for(question in template?.optJSONArray("questions").objects()) {
-                val id = question.optString("id")
-                OutlinedTextField(answers[id].orEmpty(), { if(it.length <= 240) answers[id] = it },
-                    label = { Text(question.optString("label")) }, enabled = !busy, modifier = Modifier.fillMaxWidth())
             }
             if(showQuestions && mode == "genai") OutlinedTextField(focus, { if(it.length <= 120) focus = it },
                 label = { Text("What should viewers notice first?") }, enabled = !busy, modifier = Modifier.fillMaxWidth())
@@ -238,7 +278,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 OutlinedTextField(lyrics, { if(it.length <= 600) lyrics = it }, enabled = !busy,
                     label = { Text("Original lyrics (optional)") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
             }
-            if(mode == "template") {
+            if(mode == "template" && !analyzing) {
                 Text("Video format", fontWeight = FontWeight.Bold)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf("Portrait 9:16", "Landscape 16:9", "Square 1:1")) { label ->
@@ -249,7 +289,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 StudioOption("Show subtitles", subtitles, !busy) { subtitles = it }
             }
             if(mode == "avatar") StudioOption("I have permission to animate this portrait", consent, !busy) { consent = it }
-            if(freeAvailable) StudioOption("Use free allowance", trial, !busy) { trial = it }
+            if(freeAvailable && !analyzing) StudioOption("Use free allowance", trial, !busy) { trial = it }
             if(!available) Text("This creation service is unavailable. Check again after it is enabled.", color = Muted)
             if(error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         }
@@ -258,24 +298,37 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
             Text(stage, Modifier.padding(top = 6.dp), color = Muted)
         }
         Button(
-            enabled = available && !busy && when(mode) {
-                "template" -> template != null || (templateId == "auto" && prompt.isNotBlank() && templates.isNotEmpty())
+            enabled = (available || analyzing) && !busy && when(mode) {
+                "template" -> category.isNotBlank() && templates.isNotEmpty() && (analyzing || template != null)
                 "avatar" -> photo != null && consent && prompt.isNotBlank()
                 "genai" -> prompt.isNotBlank() && (outputMode == "image" || selectedDuration != null)
                 else -> prompt.isNotBlank()
             },
             onClick = {
-                stage = if(photo != null && uploadedPhoto == null) "Saving your reference photo" else "Getting the credit cost"
+                stage = if(analyzing) "Matching your script" else if(photo != null && uploadedPhoto == null) "Saving your reference photo" else "Getting the credit cost"
                 error = ""
                 scope.launch {
                     try {
-                        val data = JSONObject().put("kind", mode).put("prompt", prompt).put("trial", useTrial)
+                        if(analyzing) {
+                            val result = vm.studioRequest(account, "POST", "/templates/analyze", JSONObject().put("category", category).put("prompt", prompt))
+                            templateId = result.getString("template_id")
+                            category = templates.first { it.optString("id") == templateId }.getString("category")
+                            analysisText = result.toString()
+                            return@launch
+                        }
+                        val draft = analysis?.optString("script").orEmpty().ifBlank { prompt }
+                        val data = JSONObject().put("kind", mode).put("prompt", draft).put("trial", useTrial)
                         photo?.let { selected ->
                             val asset = uploadedPhoto ?: vm.uploadStudioPhoto(account, selected).also { uploadedPhoto = it }
                             data.put("photo_id", asset)
                         }
                         when(mode) {
-                            "template" -> data.put("template_id", templateId).put("category", if(category == "All") "" else category).put("answers", JSONObject(answers.toMap()))
+                            "template" -> data.put("template_id", templateId).put("category", category)
+                                .put("titles", analysis?.optJSONArray("titles") ?: JSONArray())
+                                .put("answers", JSONObject(answers.toMap()).apply {
+                                    val name = analysis?.optString("recipient").orEmpty()
+                                    if(category == "birthday" && name.isNotBlank()) put("recipient", name)
+                                })
                                 .put("aspect_ratio", aspectRatio).put("subtitles", subtitles).put("sample", sample && photo == null)
                             "genai" -> data.put("mode", outputMode).put("style", style).put("duration_seconds", selectedDuration).put("focus", focus)
                             "avatar" -> data.put("consent", consent)
@@ -295,7 +348,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 }
             },
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).heightIn(min = 48.dp),
-        ) { Text("Review creation") }
+        ) { Text(if(analyzing) if(prompt.isBlank()) "Use a sample" else "Analyse idea" else "Review creation") }
     }
     review?.let { quote ->
         AlertDialog(

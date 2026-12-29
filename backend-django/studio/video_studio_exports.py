@@ -298,6 +298,7 @@ def _template(job, directory, voice):
 
 
 def _scene_template(job, directory, stage):
+    from .video_studio_stock import StockFootage
     payload = job.quote.payload
     scenes = payload["scenes"]
     index = job.provider_context.get("scenes_done", 0)
@@ -323,16 +324,26 @@ def _scene_template(job, directory, stage):
     _save(job, "assembling")
     photo = _template_photo(job, directory)
     files = []
+    category = payload.get("template_category", "")
+    ratio = payload.get("aspect_ratio", "9:16")
+    stock = StockFootage(category, ratio)
     for index, scene in enumerate(scenes):
         audio = directory / f"voice-{index}.wav"
         if scene["narration"]:
             _copy_object(_scene_audio_key(job, index), audio, MAX_AUDIO)
         else:
             _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", scene["duration_seconds"], audio)
-        clip = video_studio_render.render_scene(
-            _ffmpeg, directory, index, scene, audio, photo if scene["photo_slot"] else None, payload["subtitles"],
-            category=payload.get("template_category", ""), aspect_ratio=payload.get("aspect_ratio", "9:16"),
-        )
+        args = (_ffmpeg, directory, index, scene, audio, photo if scene["photo_slot"] else None, payload["subtitles"])
+        source = stock.fetch(scene, directory) if scene.get("template_id") else None
+        try:
+            clip = video_studio_render.render_scene(*args, category=category, aspect_ratio=ratio, stock_clip=source)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+            if source is None:
+                raise
+            clip = video_studio_render.render_scene(*args, category=category, aspect_ratio=ratio)
+        finally:
+            if source is not None:
+                source.unlink(missing_ok=True)
         files.append(f"file '{clip.name}'")
     listing = directory / "parts.txt"
     listing.write_text("\n".join(files) + "\n", encoding="utf-8")

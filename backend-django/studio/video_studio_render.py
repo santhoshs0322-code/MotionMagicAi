@@ -147,6 +147,8 @@ def _typography(headline, spoken, accent, shot, category, size, bounds):
     heading, title, title_height = _fit(draw, headline, face, 74 if birthday else 62,
                                          width - 14, min(164, height // 2))
     total = title_height
+    if spoken.rstrip(" .!?").casefold() == headline.rstrip(" .!?").casefold():
+        spoken = ""
     if spoken:
         body, words, body_height = _fit(draw, spoken, "DejaVuSans.ttf", 28, width, height - total - 28)
         total += body_height + 28
@@ -164,7 +166,29 @@ def _typography(headline, spoken, accent, shot, category, size, bounds):
     return layer
 
 
-def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, category="", aspect_ratio="9:16"):
+def _stock_type(headline, spoken, category, bounds, size, accent):
+    layer = Image.new("RGBA", size)
+    draw = ImageDraw.Draw(layer)
+    x, top, width, height = bounds
+    serif = category in {"birthday", "celebration", "travel"}
+    face = "DejaVuSerif-Bold.ttf" if serif else "DejaVuSans-Bold.ttf"
+    if category == "social":
+        headline = headline.upper()
+    if spoken.rstrip(" .!?").casefold() == headline.rstrip(" .!?").casefold():
+        spoken = ""
+    font, title, h = _fit(draw, headline, face, 74, width - 8, min(208, height // 2))
+    if spoken:
+        body, caption, ch = _fit(draw, spoken, "DejaVuSans.ttf", 26, width, height - h - 46)
+    y = top + (height - h - (ch + 28 if spoken else 0)) // 2
+    draw.rounded_rectangle((x, y - 15, x + 64, y - 10), 2, fill=accent)
+    draw.multiline_text((x, y), title, font=font, fill="#fff3ce" if serif else "white",
+                        spacing=5, stroke_width=1, stroke_fill="#14102066")
+    if spoken:
+        draw.multiline_text((x, y + h + 28), caption, font=body, fill="white", spacing=5)
+    return layer
+
+
+def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, category="", aspect_ratio="9:16", stock_clip=None):
     size = FORMATS[aspect_ratio]
     base, glow, first, second = PALETTES.get(category, PALETTES["social"])
     accent = (first, second)[index % 2]
@@ -172,10 +196,22 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
     overlay_file = directory / f"type-{index}.png"
     photo_file = directory / f"photo-{index}.png"
     shot = scene.get("layout_index", index) % 6
+    if stock_clip is not None and category == "birthday" and size[0] < size[1]:
+        shot = 0
     bounds, art = _layout(size, shot)
-    _background(base, glow, size, art, category, accent).save(background_file, quality=92)
-    _typography(scene["title"], scene["narration"] if subtitles else "", accent, shot,
-                category, size, bounds).save(overlay_file)
+    slug = scene.get("template_id")
+    orientation = {"9:16": "portrait", "16:9": "landscape", "1:1": "square"}[aspect_ratio]
+    clip = Path(__file__).parent / "motion" / slug / orientation / f"{shot+1:02d}.mp4" if slug in STYLES else None
+    if stock_clip is not None:
+        clip = stock_clip
+    has_clip = clip is not None and clip.is_file()
+    if not has_clip:
+        _background(base, glow, size, art, category, accent).save(background_file, quality=92)
+    spoken = scene["narration"] if subtitles else ""
+    if stock_clip is not None:
+        _stock_type(scene["title"], spoken, category, bounds, size, accent).save(overlay_file)
+    else:
+        _typography(scene["title"], spoken, accent, shot, category, size, bounds).save(overlay_file)
     animation = scene.get("animation")
     if not animation:
         # Earlier quotes predate the animation field.
@@ -216,15 +252,40 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
         motion = f"x='{x}-75+150*t/{seconds}':y='{y}+22-44*t/{seconds}'"
     elif photo is None and animation == "balloons":
         motion = f"x='{x}+12*sin(t*2)':y='{y}+32-64*t/{seconds}'"
+    if has_clip:
+        # Text-safe side alternates with the layout. Keep the supplied footage moving.
+        inputs = ["-protocol_whitelist", "file", "-f", "mov", "-stream_loop", -1, "-i", clip, "-i", overlay_file, "-i", audio]
+        width_px, height_px = size
+        shade = Image.new("RGBA", size)
+        shade_draw = ImageDraw.Draw(shade)
+        horizontal = width_px > height_px
+        length = width_px if horizontal else height_px
+        for pos in range(length):
+            distance = pos / length if horizontal or shot % 2 else 1 - pos / length
+            opacity = int(178 * min(1, max(0, (0.68 - distance) / 0.25)))
+            line = (pos, 0, pos, height_px) if horizontal else (0, pos, width_px, pos)
+            shade_draw.line(line, fill=(8, 5, 20, opacity))
+        shade_file = directory / f"shade-{index}.png"
+        shade.save(shade_file)
+        inputs += ["-i", shade_file]
+        layers = (
+            f"[0:v]scale={width_px}:{height_px}:force_original_aspect_ratio=increase,"
+            f"crop={width_px}:{height_px},setsar=1,fps=24[film];[film][3:v]overlay[bg];"
+            f"{photo_filter}{background}"
+        )
+    else:
+        inputs = ["-i", background_file, "-i", overlay_file, "-i", audio, "-stream_loop", -1, "-i", motif_file]
+        layers = (
+            f"[0:v]zoompan=z='1+0.0004*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':"
+            f"d={seconds * 24}:s={size[0]}x{size[1]}:fps=24[bg];{photo_filter}"
+            f"[3:v]scale={width}:-2,format=rgba,colorkey=black:0.06:0.07[art];"
+            f"{background}[art]overlay={motion}[illustrated];[illustrated]"
+        )
     visual = (
-        f"[0:v]zoompan=z='1+0.0004*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':"
-        f"d={seconds * 24}:s={size[0]}x{size[1]}:fps=24[bg];{photo_filter}"
-        f"[3:v]scale={width}:-2,format=rgba,colorkey=black:0.06:0.07[art];"
-        f"{background}[art]overlay={motion}[illustrated];"
-        f"[illustrated][1:v]overlay=x='{entrance}':y='{lift}',"
+        f"{layers}[1:v]overlay=x='{entrance}':y='{lift}',"
         f"fade=t=in:d=0.14,fade=t=out:st={seconds - .18}:d=0.18,format=yuv420p[v]"
     )
-    ffmpeg("-filter_complex_threads", 1, "-i", background_file, "-i", overlay_file, "-i", audio, "-stream_loop", -1, "-i", motif_file, *photo_args,
+    ffmpeg("-filter_complex_threads", 1, *inputs, *photo_args,
            "-filter_complex", visual, "-map", "[v]", "-map", "2:a", "-t", seconds,
            "-c:v", "libx264", "-threads", 2, "-preset", "veryfast", "-c:a", "aac", video)
     return video

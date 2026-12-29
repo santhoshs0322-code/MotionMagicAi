@@ -52,6 +52,88 @@ class VideoStudioAPITests(TestCase):
                 self.assertTrue(row["narration"])
                 self.assertTrue((assets / "motion" / (row["animation"] + ".mp4")).is_file())
 
+    @override_settings(OPENAI_API_KEY="fake")
+    def test_category_analysis_to_named_storyboard(self):
+        import json
+        plan = dict(template_id="birthday-wishes", recipient="Priya", ask=["message"], photo=False,
+                    lines=["Happy birthday, [name]!", "We miss you.", "Make a wish.", "Enjoy today.",
+                           "Have some cake.", "See you soon!"],
+                    titles=["Celebrate", "We miss you", "A wish", "Today", "Cake time", "See you soon"])
+        with patch("studio.video_studio_analysis.requests.post") as post:
+            post.return_value.__enter__.return_value.iter_content.return_value = [
+                json.dumps({"status": "completed", "output": [{"type": "message", "content": [
+                    {"type": "output_text", "text": json.dumps(plan)}]}]}).encode()]
+            result = self.api.post(self.base_url + "/analyze", {
+                "category": "birthday", "prompt": "Birthday for Priya"}, format="json").data
+            self.assertFalse(post.call_args.kwargs["json"]["store"])
+        self.assertEqual(result["source"], "llm")
+        self.assertEqual(len(result["inputs"]), 5)
+        self.assertFalse(result["inputs"]["birthday-wishes"]["photo_label"])
+        preview = self.api.post(self.base_url + "/birthday-wishes/preview", {
+            "prompt": result["script"], "answers": {"recipient": result["recipient"]},
+            "titles": result["titles"]}, format="json").data
+        self.assertEqual(preview["scenes"][0]["title"], "Happy birthday, Priya!")
+        self.assertEqual(preview["scenes"][0]["narration"], "Happy birthday, Priya!")
+        self.assertEqual(preview["scenes"][1]["title"], "We miss you")
+
+    @override_settings(OPENAI_API_KEY="fake")
+    def test_analysis_fallback_and_default_name(self):
+        import requests
+        with patch("studio.video_studio_analysis.requests.post", side_effect=requests.Timeout):
+            result = self.api.post(self.base_url + "/analyze", {
+                "category": "birthday", "prompt": "Beach holiday"}, format="json").data
+        self.assertEqual(result["source"], "template")
+        self.assertEqual(result["category"], "birthday")
+        self.assertEqual(self.api.post(self.base_url + "/analyze", {"category": "bad"}, format="json").status_code, 400)
+        preview = self.api.post(self.base_url + "/birthday-wishes/preview", {}, format="json")
+        self.assertEqual(preview.data["scenes"][0]["title"], "Happy birthday, Maya!")
+
+    def test_analysis_is_optional_private_and_does_not_create_jobs_or_quotes(self):
+        url = self.base_url + "/analyze"
+        self.assertIn(APIClient().post(url, {}, format="json").status_code, (401, 403))
+        self.assertEqual(self.api.post(url, {"prompt": "x" * 331}, format="json").status_code, 400)
+        for script, expected in [
+            ("", "creator-reel"), ("Cricket champions", "creator-reel"),
+            ("Birthday party invitation", "birthday-party-invite"),
+            ("Wedding invitation", "wedding-invitation"),
+            ("Beach holiday", "beach-escape"), ("Safety training", "safety-briefing"),
+            ("Corporate product launch", "product-launch"), ("Podcast interview", "podcast-preview"),
+        ]:
+            result = self.api.post(url, {"prompt": script}, format="json")
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.data["template_id"], expected, script)
+        self.assertFalse(Quote.objects.exists())
+        self.assertFalse(Job.objects.exists())
+
+    def test_analysis_only_asks_for_missing_details(self):
+        def fields(script):
+            result = self.api.post(self.base_url + "/analyze", {"prompt": script}, format="json")
+            return result.data["inputs"][result.data["template_id"]]
+
+        missing = fields("Birthday wishes")
+        self.assertTrue(missing["photo_label"])
+        self.assertIn("recipient", [q["id"] for q in missing["questions"]])
+        filled = fields("Happy birthday, Maya! Wishing you joy. No photos.")
+        self.assertFalse(filled["photo_label"])
+        self.assertEqual(filled["questions"], [])
+        self.assertFalse(fields("Safety training")["photo_label"])
+        self.assertTrue(fields("Safety training with a photo")["photo_label"])
+
+    def test_all_analyzed_questions_can_be_answered_or_skipped(self):
+        result = self.api.post(self.base_url + "/analyze", {}, format="json")
+        for slug, details in result.data["inputs"].items():
+            answers = {q["id"]: "Asha" for q in details["questions"]}
+            url = f"{self.base_url}/{slug}/preview"
+            for values in (answers, {}):
+                preview = self.api.post(url, {"answers": values}, format="json")
+                self.assertEqual(preview.status_code, 200, slug)
+                self.assertEqual(len(preview.data["scenes"]), 6)
+                self.assertIsNone(preview.data["photo"])
+                self.assertTrue(all(scene["animation"] for scene in preview.data["scenes"]))
+                if "recipient" in values:
+                    self.assertIn("Asha", preview.data["scenes"][0]["title"])
+                    self.assertNotIn("Maya", preview.data["prompt"])
+
     @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
                        ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="test",
                        S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
