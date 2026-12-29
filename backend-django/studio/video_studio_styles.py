@@ -2,6 +2,8 @@
 
 import re
 
+from .video_studio_presets import EXTRA
+
 # Additional prompt cues and ordered animations for each six-shot preset.
 STYLES = {
     "weekend-in-jaipur": ("jaipur rajasthan travel flight tourism", "plane city mountains camera sun compass"),
@@ -36,6 +38,19 @@ STYLES = {
     "podcast-preview": ("podcast episode interview", "music team chat books calendar play"),
 }
 
+_FALLBACK = {
+    "birthday": "balloons gift cake music heart spark",
+    "travel": "plane compass camera mountains sun city",
+    "corporate": "city team chart screen target mail",
+    "training": "books team screen check chat badge",
+    "celebration": "heart rings mail calendar gift spark",
+    "social": "camera play music spark chat heart",
+}
+for _slug, (_category, _, _shots) in EXTRA.items():
+    _words = set(_slug.split("-")) - {"for", "the", "birthday", "day"}
+    STYLES[_slug] = (" ".join(sorted(_words)), _FALLBACK[_category])
+
+
 TRACKS = {"gentle": "Gentle piano", "energy": "Electric pop", "focus": "Studio groove", "studio_music": "Sunny strings"}
 
 
@@ -63,7 +78,7 @@ def match_template(templates, prompt, category):
         return "birthday-party-invite"
 
     def score(slug):
-        title = set(slug.split("-")) - {"in", "a", "new", "day"}
+        title = set(slug.split("-")) - {"in", "a", "new", "day", "for", "the", "birthday"}
         return len(words.intersection(STYLES[slug][0].split())) * 2 + len(words & title)
 
     choice = max(candidates, key=score)

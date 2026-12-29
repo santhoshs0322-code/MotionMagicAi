@@ -195,12 +195,13 @@ def prepare_template_preview(account, slug, template, data):
     if any(not title for title in titles):
         raise Problem("Scene titles cannot be empty.")
     birthday = template["category"] == "birthday"
-    name = response_answers.get("recipient") or birthday_name(prompt) or "Maya"
+    default_name = {"birthday-for-mom": "Mom", "birthday-for-dad": "Dad"}.get(slug, "Maya")
+    name = response_answers.get("recipient") or birthday_name(prompt) or default_name
     if birthday:
         if len(name) > 48:
             raise Problem("Use a birthday name of up to 48 characters.")
-        if slug == "party-surprise" and prompt == template["default_prompt"]:
-            prompt = prompt.replace("Maya", name)
+        if prompt == template["default_prompt"] and slug in {"party-surprise", "birthday-for-mom", "birthday-for-dad"}:
+            prompt = prompt.replace(default_name, name, 1)
         prompt = _optional_text(prompt.replace("[name]", name), NARRATION_LIMIT)
     asset = None
     if data.get("photo_id") is not None:

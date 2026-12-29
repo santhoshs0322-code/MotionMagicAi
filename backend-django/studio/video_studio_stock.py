@@ -9,6 +9,8 @@ from django.conf import settings
 from django.core.cache import cache
 
 from .fal import read_json
+from .video_studio_presets import EXTRA
+from .video_studio_pixabay import valid as valid_pixabay
 
 LOG = logging.getLogger(__name__)
 SEARCH = "https://api.pexels.com/v1/videos/search"
@@ -58,6 +60,9 @@ PRESET_TOPICS = {
     "safety-briefing": "safety helmet|construction site|safety equipment|industrial workshop|safety training|protective gloves",
     "product-launch": "product studio|product showcase|product details|product design|product demo|studio lighting",
 }
+
+
+PRESET_TOPICS.update({slug: "|".join(shots) for slug, (_, _, shots) in EXTRA.items()})
 
 
 def keywords(category, scene):
@@ -113,14 +118,17 @@ class StockFootage:
         self.remaining = 30
         self.enabled = bool(settings.PEXELS_API_KEY and category in TOPICS)
 
-    def fetch(self, scene, directory):
-        if not self.enabled or self.remaining <= 0:
+    def fetch(self, scene, directory, selected=None):
+        if selected is not None and (not settings.PIXABAY_API_KEY or not valid_pixabay(selected)):
+            return None
+        if (selected is None and not self.enabled) or self.remaining <= 0:
             return None
         started = time.monotonic()
         target = directory / f"stock-{scene['layout_index']}.mp4"
         try:
-            for identifier, url in candidates(keywords(self.category, scene), self.orientation):
-                if identifier in self.used or not safe_url(url):
+            rows = [(None, selected)] if selected else candidates(keywords(self.category, scene), self.orientation)
+            for identifier, url in rows:
+                if selected is None and (identifier in self.used or not safe_url(url)):
                     continue
                 with requests.get(url, stream=True, timeout=(2, 5), allow_redirects=False) as response:
                     if response.status_code != 200 or response.headers.get("Content-Type", "").split(";")[0] != "video/mp4":
@@ -133,11 +141,13 @@ class StockFootage:
                 with target.open("rb") as inp:
                     if inp.read(8)[4:] != b"ftyp":
                         raise ValueError("Invalid video")
-                self.used.add(identifier)
-                LOG.info("studio_stock_source pexels_id=%d", identifier)
+                if selected is None:
+                    self.used.add(identifier)
+                    LOG.info("studio_stock_source pexels_id=%d", identifier)
                 return target
         except (requests.RequestException, OSError, ValueError, KeyError, TypeError, AttributeError):
-            self.enabled = False
+            if selected is None:
+                self.enabled = False
             LOG.warning("studio_stock_unavailable")
         finally:
             self.remaining -= time.monotonic() - started

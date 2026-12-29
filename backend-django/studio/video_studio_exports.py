@@ -131,7 +131,7 @@ def create_quote(account, kind, data, storyboard=None):
         narration = " ".join(storyboard["answers"].values())
         payload.update(music=storyboard["music"], scenes=storyboard["scenes"], duration=storyboard["duration_seconds"],
                        prompt=storyboard["prompt"], template_category=storyboard.get("template_category", ""),
-                       scene_voiceover=True,
+                       stock_clips=storyboard.get("stock_clips", []), scene_voiceover=True,
                        voice_context=" ".join((storyboard.get("template_category", ""), narration)),
                        subtitles=subtitles)
     elif data.get("photo_id") is not None and kind != "avatar":
@@ -327,6 +327,7 @@ def _scene_template(job, directory, stage):
     category = payload.get("template_category", "")
     ratio = payload.get("aspect_ratio", "9:16")
     stock = StockFootage(category, ratio)
+    selected = payload.get("stock_clips", [])
     for index, scene in enumerate(scenes):
         audio = directory / f"voice-{index}.wav"
         if scene["narration"]:
@@ -334,7 +335,10 @@ def _scene_template(job, directory, stage):
         else:
             _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", scene["duration_seconds"], audio)
         args = (_ffmpeg, directory, index, scene, audio, photo if scene["photo_slot"] else None, payload["subtitles"])
-        source = stock.fetch(scene, directory) if scene.get("template_id") else None
+        if index < len(selected):
+            source = stock.fetch(scene, directory, selected[index])
+        else:
+            source = stock.fetch(scene, directory) if scene.get("template_id") else None
         try:
             clip = video_studio_render.render_scene(*args, category=category, aspect_ratio=ratio, stock_clip=source)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):

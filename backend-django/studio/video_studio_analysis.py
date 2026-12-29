@@ -94,10 +94,11 @@ def analyze(templates, category, prompt, account):
         name = birthday_name(prompt)
     category = templates[slug]["category"]
     if category == "birthday":
-        for fields in inputs.values():
+        for key, fields in inputs.items():
             fields["questions"] = [q for q in fields["questions"] if q["id"] != "recipient"]
             if not name:
-                fields["questions"].insert(0, {"id": "recipient", "label": "Birthday name (default Maya)"})
+                default = {"birthday-for-mom": "Mom", "birthday-for-dad": "Dad"}.get(key, "Maya")
+                fields["questions"].insert(0, {"id": "recipient", "label": f"Birthday name (default {default})"})
     return dict(template_id=slug, category=templates[slug]["category"], inputs=inputs,
                 recipient=name if category == "birthday" else "",
                 script="\n".join(plan["lines"]) if plan else prompt,

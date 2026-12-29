@@ -1,6 +1,13 @@
 package com.gamixtv.MotionMagicAI.ui
 
 import android.net.Uri
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -117,6 +124,8 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
     var reviewText by rememberSaveable { mutableStateOf<String?>(null) }
     val review = remember(reviewText) { reviewText?.let { JSONObject(it) } }
     var submission by rememberSaveable { mutableStateOf("") }
+    var pixabay by remember { mutableStateOf(false) }
+    val stockSelection = remember(templateId, analysisText) { mutableStateListOf<JSONObject>() }
     val answers = remember(templateId) { mutableStateMapOf<String, String>() }
     val template = templates.firstOrNull { it.optString("id") == templateId }
     val inputs = analysis?.optJSONObject("inputs")?.optJSONObject(templateId)
@@ -154,7 +163,9 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
     LaunchedEffect(account, mode) {
         if(mode != "template") return@LaunchedEffect
         try {
-            templates = vm.studioRequest(account, "GET", "/templates").optJSONArray("templates").objects()
+            val catalogue = vm.studioRequest(account, "GET", "/templates")
+            pixabay = catalogue.optBoolean("pixabay")
+            templates = catalogue.optJSONArray("templates").objects()
         } catch(error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -211,10 +222,22 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 }
                 if(template != null) {
                     Text("${template.optInt("scene_count")} scenes · ${template.optInt("duration_seconds")} seconds", color = Muted)
-                    val name = answers["recipient"]?.trim().orEmpty().ifBlank { analysis?.optString("recipient").orEmpty().ifBlank { "Maya" } }
+                    val name = answers["recipient"]?.trim().orEmpty().ifBlank { analysis?.optString("recipient").orEmpty().ifBlank {
+                        when(templateId) {
+                            "birthday-for-mom" -> "Mom"
+                            "birthday-for-dad" -> "Dad"
+                            else -> "Maya"
+                        }
+                    } }
                     if(category == "birthday") Text("Happy birthday, $name!", color = StudioColors.primary)
                     val draft = analysis?.optString("script").orEmpty().ifBlank { template.optString("default_prompt") }
                     Text(if(category == "birthday") draft.replace("[name]", name) else draft, color = Muted)
+                    if(pixabay) key(templateId, analysisText) {
+                        StockPicker(templateId, stockSelection, busy) { query ->
+                            vm.studioRequest(account, "POST", "/stock/search", JSONObject().put("query", query))
+                                .optJSONArray("results").objects()
+                        }
+                    }
                     if(questions.isNotEmpty() || photoLabel.isNotBlank()) {
                         TextButton(enabled = !busy, onClick = {
                             if(!skip) clearDetails()
@@ -335,6 +358,9 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                             "song" -> data.put("lyrics", lyrics)
                         }
                         stage = "Getting the credit cost"
+                        if(mode == "template" && stockSelection.isNotEmpty()) {
+                            data.put("stock_tokens", JSONArray(stockSelection.map { it.getString("token") }))
+                        }
                         val quote = vm.studioRequest(account, "POST", "/quotes", data)
                         submission = UUID.randomUUID().toString()
                         reviewText = quote.toString()
@@ -416,4 +442,99 @@ private fun StudioOption(label: String, checked: Boolean, enabled: Boolean, chan
         Text(label, Modifier.weight(1f))
         Switch(checked, change, enabled = enabled)
     }
+}
+
+@Composable
+private fun StockPicker(
+    template: String,
+    picks: MutableList<JSONObject>,
+    busy: Boolean,
+    search: suspend (String) -> List<JSONObject>,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    var query by remember { mutableStateOf(template.replace('-', ' ')) }
+    var results by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var note by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val links = LocalUriHandler.current
+    OutlinedButton(enabled = !busy, onClick = { expanded = !expanded }) {
+        Text("Video backgrounds (" + picks.size + "/6)")
+    }
+    if(!expanded) return
+    Text("Only search terms go to Pixabay. Leave out personal details. Other scenes use default backgrounds.", color = Muted)
+    OutlinedTextField(query, { if(it.length <= 80) query = it }, enabled = !busy && !loading,
+        label = { Text("Search videos") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    Button(enabled = !busy && !loading && query.trim().length >= 2, onClick = {
+        loading = true
+        results = emptyList()
+        note = ""
+        scope.launch {
+            try {
+                results = search(query.trim())
+                note = if(results.isEmpty()) "No clips found. Try another search." else "Choose clips in scene order."
+            } catch(e: CancellationException) {
+                throw e
+            } catch(_: Exception) {
+                note = "Pixabay unavailable. Retry or use default backgrounds."
+            } finally { loading = false }
+        }
+    }) { Text(if(loading) "Searching..." else "Search Pixabay") }
+    TextButton(onClick = { links.openUri("https://pixabay.com/") }) { Text("Videos by Pixabay") }
+    if(note.isNotBlank()) Text(note, color = Muted)
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(results, key = { it.getLong("id") }) { clip ->
+            val index = picks.indexOfFirst { it.getLong("id") == clip.getLong("id") }
+            Column(Modifier.width(144.dp).clipForStudio().clickable(enabled = !busy) {
+                if(index >= 0) picks.removeAt(index)
+                else if(picks.size < 6) picks.add(clip)
+                else note = "Remove a clip to change your selection."
+            }.padding(5.dp)) {
+                StockThumbnail(clip.getString("thumbnail"))
+                Text(clip.optString("author") + " / " + clip.optInt("duration") + "s", maxLines = 1)
+                Text(if(index < 0) "Select" else "Scene " + (index+1), color = StudioColors.primary)
+            }
+        }
+    }
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(picks.size) { i ->
+            OutlinedButton(enabled = !busy, onClick = { if(i in picks.indices) picks.removeAt(i) }) {
+                Text("Scene " + (i+1) + " / Remove")
+            }
+        }
+    }
+}
+
+@Composable
+private fun StockThumbnail(url: String) {
+    val bitmap by produceState<android.graphics.Bitmap?>(null, url) {
+        value = withContext(Dispatchers.IO) {
+            val uri = Uri.parse(url)
+            if(uri.scheme != "https" || uri.authority != "cdn.pixabay.com") return@withContext null
+            try {
+                val connection = java.net.URL(url).openConnection() as javax.net.ssl.HttpsURLConnection
+                try {
+                    connection.instanceFollowRedirects = false
+                    connection.connectTimeout = 4000
+                    connection.readTimeout = 5000
+                    if(connection.responseCode != 200) return@withContext null
+                    connection.inputStream.use { input ->
+                        val buffer = ByteArray(512 * 1024)
+                        var length = 0
+                        while(length < buffer.size) {
+                            val n = input.read(buffer, length, buffer.size-length)
+                            if(n <= 0) break
+                            length += n
+                        }
+                        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        BitmapFactory.decodeByteArray(buffer, 0, length, options)
+                        if(options.outWidth !in 1..960 || options.outHeight !in 1..960) null
+                        else BitmapFactory.decodeByteArray(buffer, 0, length)
+                    }
+                } finally { connection.disconnect() }
+            } catch(_: java.io.IOException) { null }
+        }
+    }
+    val frame = Modifier.fillMaxWidth().height(92.dp).clipForStudio()
+    bitmap?.let { Image(it.asImageBitmap(), null, frame, contentScale = ContentScale.Crop) } ?: Spacer(frame)
 }

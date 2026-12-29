@@ -33,16 +33,16 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual(APIClient().get(self.base_url).status_code, 401)
         response = self.api.get(self.base_url, {"category": "training"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["total_count"], 30)
-        self.assertEqual(response.data["filtered_count"], 5)
+        self.assertEqual(response.data["total_count"], 120)
+        self.assertEqual(response.data["filtered_count"], 20)
         self.assertEqual(response.data["templates"][0]["id"], "new-hire-onboarding")
 
-    def test_each_category_has_five_complete_animated_scripts(self):
+    def test_each_category_has_twenty_complete_animated_scripts(self):
         from .video_studio_api import TEMPLATES
         from .video_studio_utils import prepare_template_preview
 
         catalogue = self.api.get(self.base_url).data
-        self.assertEqual([item["count"] for item in catalogue["categories"]], [5] * 6)
+        self.assertEqual([item["count"] for item in catalogue["categories"]], [20] * 6)
         for slug, template in TEMPLATES.items():
             preview = prepare_template_preview(self.account, slug, template, {})
             assets = Path(__file__).parent
@@ -67,7 +67,7 @@ class VideoStudioAPITests(TestCase):
                 "category": "birthday", "prompt": "Birthday for Priya"}, format="json").data
             self.assertFalse(post.call_args.kwargs["json"]["store"])
         self.assertEqual(result["source"], "llm")
-        self.assertEqual(len(result["inputs"]), 5)
+        self.assertEqual(len(result["inputs"]), 20)
         self.assertFalse(result["inputs"]["birthday-wishes"]["photo_label"])
         preview = self.api.post(self.base_url + "/birthday-wishes/preview", {
             "prompt": result["script"], "answers": {"recipient": result["recipient"]},
@@ -121,7 +121,10 @@ class VideoStudioAPITests(TestCase):
 
     def test_all_analyzed_questions_can_be_answered_or_skipped(self):
         result = self.api.post(self.base_url + "/analyze", {}, format="json")
-        for slug, details in result.data["inputs"].items():
+        for index, (slug, details) in enumerate(result.data["inputs"].items()):
+            # Split the catalogue sweep into separate rate-limit windows.
+            if index and index % 20 == 0:
+                cache.clear()
             answers = {q["id"]: "Asha" for q in details["questions"]}
             url = f"{self.base_url}/{slug}/preview"
             for values in (answers, {}):

@@ -1081,6 +1081,68 @@
       prompt.required=!isTemplate;
       const details=text('div',''), suggestion=text('p','','muted'), script=text('p','','muted');
       let analysis=null;
+      const stockSelected=new Map(), stockPanel=document.createElement('details');
+      const stockQuery=document.createElement('input'), stockResults=text('div',''), stockNote=text('p','','muted');
+      const stockOrder=text('p','','muted');
+      let stockVersion=0;
+      function stockPicker(){
+        stockSelected.clear();stockVersion++;
+        stockResults.replaceChildren();stockOrder.textContent='';stockNote.textContent='';
+        stockQuery.value=template.value.replaceAll('-',' ');
+        stockPanel.open=false;
+      }
+      if(isTemplate&&data.pixabay){
+        stockQuery.maxLength=80;
+        stockQuery.placeholder='Try Kerala backwaters';
+        stockQuery.addEventListener('keydown',event=>{
+          if(event.key==='Enter'){event.preventDefault();search.click();}
+        });
+        const search=button('Search Pixabay',async()=>{
+          if(locked||stockQuery.value.trim().length<2)return;
+          const version=++stockVersion;
+          stockResults.replaceChildren();stockNote.textContent='Searching Pixabay...';
+          try{
+            const response=await send('/stock/search',{query:stockQuery.value.trim()});
+            if(version!==stockVersion||!active())return;
+            stockNote.textContent=response.results.length?'Choose clips in scene order. Tap again to remove.':'No clips found. Try a different search.';
+            for(const clip of response.results){
+              const tile=button('',()=>{
+                if(locked)return;
+                if(stockSelected.has(clip.id))stockSelected.delete(clip.id);
+                else if(stockSelected.size<6)stockSelected.set(clip.id,clip);
+                else{stockNote.textContent='Six clips selected. Remove one to change it.';return;}
+                reset();refresh();
+              });
+              const img=document.createElement('img');
+              img.src=clip.thumbnail;img.width=128;img.height=82;img.loading='lazy';img.alt='Video by '+clip.author;
+              img.referrerPolicy='no-referrer';img.style.objectFit='cover';
+              tile.dataset.clip=String(clip.id);
+              tile.append(img,text('span',clip.author+' ? '+clip.duration+'s'),text('strong',''));
+              stockResults.append(tile);
+            }
+            refresh();
+          }catch(e){if(version===stockVersion)stockNote.textContent='Pixabay unavailable. Retry or use default backgrounds.';}
+        });
+        function refresh(){
+          const ids=Array.from(stockSelected.keys());
+          stockOrder.replaceChildren();
+          ids.forEach((id,i)=>stockOrder.append(button('Scene '+(i+1)+' ? Remove',()=>{
+            if(!locked){stockSelected.delete(id);reset();refresh();}
+          })));
+          for(const tile of stockResults.children){
+            const pos=ids.indexOf(Number(tile.dataset.clip));
+            tile.setAttribute('aria-pressed',String(pos>=0));
+            tile.lastChild.textContent=pos<0?'':'Scene '+(pos+1);
+          }
+        }
+        const credit=text('a','Videos by Pixabay');
+        credit.href='https://pixabay.com/';credit.target='_blank';credit.rel='noopener noreferrer';
+        stockResults.style.cssText='display:flex;gap:8px;overflow-x:auto;padding:8px 0';
+        stockPanel.append(text('summary','Choose video backgrounds (optional)'),credit,
+          text('p','Only your search terms go to Pixabay. Leave out personal details. Unassigned scenes use default backgrounds.','muted'));
+        field(stockPanel,'Search videos',stockQuery);
+        stockPanel.append(search,stockNote,stockOrder,stockResults);
+      }
       const skip=button('Skip optional details',()=>{
         if(locked)return;
         reset();
@@ -1102,6 +1164,7 @@
         details.append(suggestion);
         field(details,'Template',template);
         details.append(script,skip,questions);
+        if(data.pixabay)details.append(stockPanel);
         options(aspect,[['9:16','Portrait (9:16)'],['16:9','Landscape (16:9)'],['1:1','Square (1:1)']]);
         field(details,'Video format',aspect);
         field(details,'Show subtitles',subtitles);
@@ -1128,10 +1191,11 @@
       review.type='submit';confirm.hidden=true;
       form.append(review,summary,confirm);host.append(form);
       function applyTemplate(){
+        stockPicker();
         const selected=data.templates.find(item=>item.id===template.value);
         const inputs=analysis.inputs[template.value];
         const preview=()=>{
-          const name=analysis.recipient||questions.querySelector('[name=recipient]')?.value.trim()||'Maya';
+          const name=analysis.recipient||questions.querySelector('[name=recipient]')?.value.trim()||({'birthday-for-mom':'Mom','birthday-for-dad':'Dad'}[template.value]||'Maya');
           const draft=analysis.script||selected.default_prompt;
           script.textContent=category.value==='birthday'?'Happy birthday, '+name+'! '+draft.replaceAll('[name]',name):draft;
         };
@@ -1213,6 +1277,7 @@
             sample:mode==='sample'&&!file,answers:Object.fromEntries(Array.from(questions.querySelectorAll('input[name]'))
               .filter(input=>input.value.trim()).map(input=>[input.name,input.value]))});
           if(isTemplate){
+            if(stockSelected.size)request.stock_tokens=Array.from(stockSelected.values(),clip=>clip.token);
             request.titles=analysis.titles||[];
             if(category.value==='birthday'&&analysis.recipient)request.answers.recipient=analysis.recipient;
           }

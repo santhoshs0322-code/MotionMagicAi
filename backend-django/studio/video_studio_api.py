@@ -6,7 +6,7 @@ from rest_framework.response import Response
 from . import authentication, services
 from .errors import Problem
 from .video_studio_access import preview_allowed
-from . import video_studio_exports
+from . import video_studio_exports, video_studio_pixabay
 from .video_studio_generation import create_trial_quote, remaining_trial, trial_eligible, trial_options
 from .video_studio_plans import FREE_ALLOWANCES, FREE_AVATAR_SECONDS, plan_catalogue
 from .video_studio_presets import additional_templates
@@ -101,10 +101,16 @@ class VideoStudioAPI(Private):
             raise Problem("Video Studio is unavailable.", 404)
 
 
+class StockSearch(VideoStudioAPI):
+    def post(self, request):
+        data = body(request, ("query",))
+        return ok(results=video_studio_pixabay.search(request.user, data.get("query")))
+
+
 class Templates(VideoStudioAPI):
     def get(self, request):
         category = request.query_params.get("category", "")
-        return ok(**template_catalogue(TEMPLATES, category))
+        return ok(pixabay=bool(settings.PIXABAY_API_KEY), **template_catalogue(TEMPLATES, category))
 
 
 class TemplateAnalysis(VideoStudioAPI):
@@ -170,7 +176,7 @@ class StudioQuote(VideoStudioAPI):
     def post(self, request):
         authentication.rate_limit("video-studio-quote:" + str(request.user.pk), 20)
         data = body(request, ("kind", "prompt", "category", "template_id", "titles", "aspect_ratio", "photo_id", "answers", "mode", "style",
-                              "focus", "duration_seconds", "subtitles", "lyrics", "consent", "trial", "sample"))
+                              "stock_tokens", "focus", "duration_seconds", "subtitles", "lyrics", "consent", "trial", "sample"))
         kind = data.get("kind")
         if kind == "genai":
             if data.get("trial") is True:
@@ -207,6 +213,7 @@ class StudioQuote(VideoStudioAPI):
                 storyboard = prepare_template_preview(
                     request.user, slug, TEMPLATES[slug], {key: data[key] for key in ("prompt", "answers", "photo_id", "titles") if key in data},
                 )
+                storyboard["stock_clips"] = video_studio_pixabay.resolve(request.user, data.get("stock_tokens", []))
                 storyboard["template_category"] = TEMPLATES[slug]["category"]
             quote = video_studio_exports.create_quote(request.user, kind, data, storyboard)
             duration = storyboard["duration_seconds"] if storyboard else video_studio_exports.DURATIONS[kind]

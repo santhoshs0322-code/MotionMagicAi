@@ -1,5 +1,21 @@
 """Editorial shot lists for short, predefined videos."""
 
+from pathlib import Path
+
+
+def _load_shots():
+    rows = {}
+    for line in Path(__file__).with_name("video_studio_shots.txt").read_text(encoding="utf8").splitlines():
+        category, slug, script, *shots = line.split("|")
+        if slug in rows or len(set(shots)) != 6 or len(shots) != 6:
+            raise ValueError(f"Invalid storyboard for {slug}")
+        rows[slug] = (category, script, shots)
+    return rows
+
+
+EXTRA = _load_shots()
+
+
 PRESETS = (
     ("birthday", "Birthday Wishes", "Happy birthday!|A favorite memory|The birthday wish|A message from everyone|Cake time|Signed with love"),
     ("birthday", "Birthday Story", "Once upon a birthday|A little adventure|Friends arrive|Make a wish|A special gift|The next chapter"),
@@ -60,6 +76,9 @@ SCRIPTS = (
 
 
 def additional_templates():
+    extra = [(category, slug.replace("-", " ").title(), "|".join(s.capitalize() for s in shots))
+             for slug, (category, _, shots) in EXTRA.items()]
+    scripts = [script for _, script, _ in EXTRA.values()]
     return {
         title.lower().replace(" ", "-"): {
             "title": title,
@@ -75,5 +94,5 @@ def additional_templates():
                 for index, scene in enumerate(shots.split("|"))
             ),
         }
-        for (category, title, shots), script in zip(PRESETS, SCRIPTS, strict=True)
+        for (category, title, shots), script in zip((*PRESETS, *extra), (*SCRIPTS, *scripts), strict=True)
     }
