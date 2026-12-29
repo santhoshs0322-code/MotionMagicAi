@@ -15,7 +15,7 @@ from .video_studio_pixabay import resolve
 from .video_studio_stock import StockFootage
 
 
-@override_settings(PIXABAY_API_KEY="fake-key", PEXELS_API_KEY="", VIDEO_STUDIO_ENABLED=True,
+@override_settings(PIXABAY_API_KEY="fake-key", VIDEO_STUDIO_ENABLED=True,
                    VIDEO_STUDIO_TESTER_EMAILS=frozenset({"editor@example.test"}),
                    VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
                    ELEVENLABS_API_KEY="fake", ELEVENLABS_VOICE_ID="test", S3_BUCKET="test",
@@ -91,7 +91,7 @@ class PixabaySearchTests(TestCase):
         response.status_code = 200
         response.headers = {"Content-Type": "video/mp4"}
         response.iter_content.return_value = [b"0000ftypisom"]
-        stock = StockFootage("birthday", "9:16")
+        stock = StockFootage()
         with TemporaryDirectory() as directory:
             scene = {"layout_index": 0}
             self.assertIsNone(stock.fetch(scene, Path(directory), "file:///tmp/input.mp4"))

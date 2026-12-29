@@ -326,7 +326,7 @@ def _scene_template(job, directory, stage):
     files = []
     category = payload.get("template_category", "")
     ratio = payload.get("aspect_ratio", "9:16")
-    stock = StockFootage(category, ratio)
+    stock = StockFootage()
     selected = payload.get("stock_clips", [])
     for index, scene in enumerate(scenes):
         audio = directory / f"voice-{index}.wav"
@@ -335,10 +335,7 @@ def _scene_template(job, directory, stage):
         else:
             _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", scene["duration_seconds"], audio)
         args = (_ffmpeg, directory, index, scene, audio, photo if scene["photo_slot"] else None, payload["subtitles"])
-        if index < len(selected):
-            source = stock.fetch(scene, directory, selected[index])
-        else:
-            source = stock.fetch(scene, directory) if scene.get("template_id") else None
+        source = stock.fetch(scene, directory, selected[index]) if index < len(selected) else None
         try:
             clip = video_studio_render.render_scene(*args, category=category, aspect_ratio=ratio, stock_clip=source)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
