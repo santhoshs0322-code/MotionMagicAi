@@ -815,3 +815,19 @@ html[data-theme=light] .priced-model-row[data-tier=bronze] {--price-glow: #bd843
   .photo-tool-grid {grid-template-columns: repeat(2,minmax(0,1fr));gap:10px}
   .photo-tools-banner {min-height: 92px; padding: 12px 14px}
 }
+
+/* Shared creation and review surfaces across all Video Studio modes. */
+#video-studio-dialog [hidden]{display:none!important}
+#video-studio-dialog .studio-flow{display:grid;gap:14px;min-width:0}
+#video-studio-dialog .studio-flow > *{min-width:0}
+#video-studio-dialog .studio-flow label{margin-block:10px}
+#video-studio-dialog .studio-flow summary{color:var(--accent);cursor:pointer;padding:12px 0;font-weight:600}
+#video-studio-dialog .studio-script,#video-studio-dialog .studio-review li{
+  background:linear-gradient(135deg,var(--selected),var(--panel));
+  border:1px solid var(--line);border-radius:18px;padding:16px;
+  white-space:pre-line;overflow-wrap:anywhere;line-height:1.55
+}
+#video-studio-dialog .studio-review ol{display:grid;gap:10px;list-style:none;padding:0}
+#video-studio-dialog .studio-review strong,#video-studio-status{color:var(--accent)}
+#video-studio-dialog progress{accent-color:var(--accent);width:100%;height:8px}
+#video-studio-dialog .studio-flow[aria-busy=true] .primary{cursor:progress}

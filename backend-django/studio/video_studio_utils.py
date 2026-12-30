@@ -37,12 +37,12 @@ def _sentence_lines(prompt, slots):
     ]
 
 
-def _scenes(template, prompt, asset=None):
+def _scenes(template, prompt, asset=None, *, planned=False):
     elapsed = 0
     result = []
     shots = template["scenes"]
     lines = [line.strip() for line in prompt.splitlines() if line.strip()]
-    if len(lines) != len(shots) or not all(line.endswith((".", "!", "?", "。", "！", "？", "।")) for line in lines):
+    if len(lines) != len(shots) or not (planned or all(line.endswith((".", "!", "?", "。", "！", "？", "।")) for line in lines)):
         lines = _sentence_lines(prompt, len(shots))
     # Keep short scripts intact and let the score carry the other title cards.
     narration = {
@@ -214,7 +214,7 @@ def prepare_template_preview(account, slug, template, data):
     if destination and slug == "weekend-in-jaipur" and prompt == template["default_prompt"] and destination.casefold() != "jaipur":
         prompt = (f"Welcome to {destination}. Let us explore the streets. Take in the view. "
                   "Find a favourite spot. Try the local food. Until next time!")
-    scenes, elapsed = _scenes(template, prompt, asset)
+    scenes, elapsed = _scenes(template, prompt, asset, planned=bool(titles))
     if slug == "weekend-in-jaipur" and "jaipur" not in prompt.casefold():
         scenes[4]["title"] = "Local flavours"
         scenes[0]["title"] = "The journey begins"

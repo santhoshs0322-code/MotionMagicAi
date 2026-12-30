@@ -22,7 +22,7 @@
     const abortFromCaller=()=>controller.abort();
     if(options.signal){if(options.signal.aborted)controller.abort();else options.signal.addEventListener('abort',abortFromCaller,{once:true});}
     state.requests.add(controller);
-    const timer=setTimeout(()=>controller.abort(),25000);
+    const timer=setTimeout(()=>controller.abort(),path==='/api/v2/video-studio/templates/analyze'?35000:25000);
     try {
       const response=await fetch(address,{...options,credentials:'same-origin',signal:controller.signal,
         headers:{'Accept':'application/json',...(options.body?{'Content-Type':'application/json'}:{}),'X-CSRFToken':state.csrf,...(state.user?{'X-Motion-Account':state.user.id}:{}),...options.headers}});
@@ -1080,6 +1080,11 @@
       prompt.rows=4;prompt.maxLength={template:330,avatar:100,song:300,genai:500}[kind];
       prompt.required=!isTemplate;
       const details=text('div',''), suggestion=text('p','','muted'), script=text('p','','muted');
+      const idea=text('div',''), extra=document.createElement('details');
+      const loader=$('video-studio-loader');
+      form.className='studio-flow';
+      summary.className='studio-review';
+      script.className='studio-script';
       let analysis=null;
       const stockSelected=new Map(), stockPanel=document.createElement('details');
       const stockQuery=document.createElement('input'), stockResults=text('div',''), stockNote=text('p','','muted');
@@ -1156,19 +1161,25 @@
         options(category,[['','Choose a category'],...data.categories.map(row=>[row.id,row.id])]);
         category.required=true;
         if(mode==='sample')category.value='birthday';
-        field(form,'Category',category);
-        field(form,'Describe your idea',prompt);
+        field(idea,'Choose a category',category);
+        field(idea,'Describe your idea',prompt);
         prompt.placeholder='Describe the occasion, names and mood';
-        form.append(text('p','Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.','muted'),details);
+        const hint=text('p','Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.','muted');
+        idea.append(hint);
+        form.append(idea,details);
+        const showPrompt=()=>{hint.hidden=prompt.parentElement.hidden=!category.value;};
+        showPrompt();
         details.hidden=true;
-        details.append(suggestion);
-        field(details,'Template',template);
-        details.append(script,skip,questions);
-        if(data.pixabay)details.append(stockPanel);
+        details.append(button('Edit idea',()=>{
+          if(locked)return;
+          reset();idea.hidden=false;prompt.oninput();updateOptions();prompt.focus();
+        }),suggestion,script,skip,questions,extra);
+        extra.append(text('summary','Video options'));
+        if(data.pixabay)extra.append(stockPanel);
         options(aspect,[['9:16','Portrait (9:16)'],['16:9','Landscape (16:9)'],['1:1','Square (1:1)']]);
-        field(details,'Video format',aspect);
-        field(details,'Show subtitles',subtitles);
-        prompt.oninput=()=>{analysis=null;details.hidden=true;photo.value='';questions.replaceChildren();};
+        field(extra,'Video format',aspect);
+        field(extra,'Show subtitles',subtitles);
+        prompt.oninput=()=>{analysis=null;details.hidden=true;photo.value='';questions.replaceChildren();showPrompt();};
       }else if(kind==='avatar'){
         host.append(text('p','Animate a portrait with a five-second spoken line.'));
         field(form,'Portrait photo',photo);photo.required=true;
@@ -1197,7 +1208,7 @@
         const preview=()=>{
           const name=analysis.recipient||questions.querySelector('[name=recipient]')?.value.trim()||({'birthday-for-mom':'Mom','birthday-for-dad':'Dad'}[template.value]||'Maya');
           const draft=analysis.script||selected.default_prompt;
-          script.textContent=category.value==='birthday'?'Happy birthday, '+name+'! '+draft.replaceAll('[name]',name):draft;
+          script.textContent=category.value==='birthday'?draft.replaceAll('[name]',name):draft;
         };
         questions.oninput=preview;
         photo.value='';photoId=null;uploaded=null;
@@ -1233,15 +1244,18 @@
         }
         const paid=kind==='genai'?Object.hasOwn(plans.generation.genai,output.value):plans.generation.exports[kind];
         const analyzing=isTemplate&&!analysis;
-        review.textContent=analyzing?(prompt.value.trim()?'Analyse idea':'Use a sample'):'Review creation';
-        review.disabled=locked||!(analyzing||paid||trial.checked);
-        status.textContent=paid||trial.checked?'':'This creation service is temporarily unavailable.';
+        review.textContent=analyzing?(!category.value?'Choose a category':prompt.value.trim()?'Write my script':'Use a sample'):'Review creation';
+        review.disabled=locked||(analyzing&&!category.value)||!(analyzing||paid||trial.checked);
+        if(!locked)status.textContent=paid||trial.checked||analyzing?'':'This creation service is temporarily unavailable.';
       }
       function reset(){
         quote=null;key=null;summary.replaceChildren();confirm.hidden=true;
       }
       function lock(value){
         locked=value;
+        loader.hidden=!value;
+        form.setAttribute('aria-busy',String(value));
+        if(value)status.scrollIntoView({block:'nearest'});
         for(const input of form.querySelectorAll('input,textarea,select'))input.disabled=value;
         confirm.disabled=value;updateOptions();
       }
@@ -1257,19 +1271,21 @@
         reset();lock(true);status.textContent='Getting the credit cost…';
         try{
           if(isTemplate&&!analysis){
-            status.textContent='Matching your script…';
+            status.textContent='Planning your scenes and writing the script…';
             const result=await send('/templates/analyze',{prompt:prompt.value,category:category.value});
             if(!active())return;
             const selected=data.templates.find(item=>item.id===result.template_id);
             if(!selected)throw new Error('Please reopen AI Video to reload templates.');
             analysis=result;category.value=selected.category;
             suggestion.textContent=(result.source==='llm'?'AI draft':'Template draft')+' · '+selected.title;
-            filterTemplates();details.hidden=false;
-            return;
+            filterTemplates();details.hidden=false;idea.hidden=true;
+            if(!questions.hidden||(!plans.generation.exports.template&&!trial.checked))return;
+            status.textContent='Getting the credit cost…';
           }
           const request={kind,prompt:analysis?.script||prompt.value,trial:trial.checked};
           const file=photo.files?.[0];
           if(file&&file!==uploaded){
+            status.textContent='Saving your reference photo…';
             photoId=await upload(file,'image',state.epoch,null,active);uploaded=file;
           }
           if(file)request.photo_id=photoId;
@@ -1286,10 +1302,11 @@
           if(kind==='genai')Object.assign(request,{mode:output.value,style:style.value,focus:focus.value,
             duration_seconds:output.value==='motion'?Number(duration.value):null});
           if(!active())return;
+          status.textContent='Getting the credit cost…';
           const result=await send('/quotes',request);
           if(!active())return;
           quote=result;key=crypto.randomUUID();
-          summary.append(text('p',[result.model,result.duration_seconds?result.duration_seconds+' sec':'',
+          summary.append(text('p',[result.model,result.duration_seconds?(isTemplate?'About '+result.duration_seconds+' sec · Timed to the voiceover':result.duration_seconds+' sec'):'',
             result.credits?result.credits+' credits':'Uses your free allowance'].filter(Boolean).join(' · ')));
           if(result.selection)summary.append(text("p",[result.selection,result.aspect_ratio].filter(Boolean).join(" · ")));
           if(result.scenes.length){
@@ -1303,7 +1320,12 @@
             summary.append(scenes);
           }
           confirm.hidden=false;
-        }catch(error){if(active()&&error.name!=='AbortError'){lock(false);status.textContent=error.message;}}
+          summary.scrollIntoView({block:'start'});
+        }catch(error){if(active()){
+          lock(false);
+          status.textContent=error.name==='AbortError'?'Planning timed out. Your idea is saved here. Please retry.':error.message;
+          status.scrollIntoView({block:'nearest'});
+        }}
         finally{if(active()&&locked)lock(false);}
       };
       confirm.onclick=async()=>{
@@ -1315,10 +1337,7 @@
           savedStore.removeItem(recoveryKey);
           if(!active())return;
           updateJobs([result]);renderProjects();schedulePoll();
-          $('video-studio-dialog-title').textContent='Your creation is queued';
-          status.textContent='Follow progress in My Projects while your creation runs.';
-          host.replaceChildren(button('View My Projects',()=>{dialog.close();showPage('projects');},'primary'),
-            button('Keep creating',()=>dialog.close(),'secondary'));
+          dialog.close();showPage('projects');toast('Your creation is queued in My Projects.');
         }catch(error){
           if(error.status>=400&&error.status<500&&error.status!==429)savedStore.removeItem(recoveryKey);
           if(active()){lock(false);status.textContent=error.message;}
@@ -1331,6 +1350,7 @@
       const recoveryKey='motion-video-studio-submit:'+state.user.id;
       $('video-studio-dialog-title').textContent={plans:'My Plan & Usage',templates:'AI Video',sample:'Try a sample',
         trial:'GenAI Video',avatar:'Avatar Video',song:'AI Song + Video'}[mode];
+      $('video-studio-loader').hidden=false;
       status.textContent='Loading…';host.replaceChildren();
       if(!dialog.open)dialog.showModal();
       try{
@@ -1354,10 +1374,11 @@
         status.textContent='';
         if(mode==='plans')renderUsage(plans);
         else renderCreation(mode,templates,plans,current);
-      }catch(error){if(current===screen&&error.name!=='AbortError')status.textContent=error.message;}
+      }catch(error){if(current===screen)status.textContent=error.name==='AbortError'?'Loading timed out. Reopen Video Studio to retry.':error.message;}
+      finally{if(current===screen)$('video-studio-loader').hidden=true;}
     }
 
-    dialog.addEventListener('close',()=>{screen++;host.replaceChildren();});
+    dialog.addEventListener('close',()=>{screen++;host.replaceChildren();$('video-studio-loader').hidden=true;});
     document.querySelectorAll('[data-video-studio]').forEach(control=>control.onclick=()=>open(control.dataset.videoStudio));
   }
   setupVideoStudio();

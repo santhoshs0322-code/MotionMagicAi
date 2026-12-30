@@ -1,5 +1,6 @@
 """Private export quotes and durable jobs for template, avatar and song videos."""
 
+import base64
 import json
 import logging
 import re
@@ -131,7 +132,7 @@ def create_quote(account, kind, data, storyboard=None):
         narration = " ".join(storyboard["answers"].values())
         payload.update(music=storyboard["music"], scenes=storyboard["scenes"], duration=storyboard["duration_seconds"],
                        prompt=storyboard["prompt"], template_category=storyboard.get("template_category", ""),
-                       stock_clips=storyboard.get("stock_clips", []), scene_voiceover=True,
+                       stock_clips=storyboard.get("stock_clips", []), continuous_voiceover=True,
                        voice_context=" ".join((storyboard.get("template_category", ""), narration)),
                        subtitles=subtitles)
     elif data.get("photo_id") is not None and kind != "avatar":
@@ -297,11 +298,79 @@ def _template(job, directory, voice):
     return _upload_video(job, video)
 
 
-def _scene_template(job, directory, stage):
+def _voice_cuts(lines, alignment, seconds, duration):
+    """Return cumulative frame boundaries, matching the spoken text when timestamps exist."""
+    text = " ".join(lines)
+    total = round(duration * 24)
+    cuts = [0]
+    offset = 0
+    for line in lines[:-1]:
+        offset += len(line) + 1
+        fraction = offset / len(text)
+        try:
+            if "".join(alignment["characters"]) == text:
+                fraction = float(alignment["character_start_times_seconds"][offset]) / seconds
+        except (KeyError, IndexError, ValueError, TypeError):
+            pass
+        if not 0 < fraction < 1:
+            fraction = offset / len(text)
+        remaining = len(lines) - len(cuts)
+        cuts.append(min(total - remaining * 12, max(cuts[-1] + 12, round(fraction * total))))
+    return cuts + [total]
+
+
+def _continuous_template(job, directory, stage):
+    payload = job.quote.payload
+    voice = directory / "narration.wav"
+    if stage == "speech_requested":
+        # A timed-out request may have been billed. Never synthesize it twice.
+        return fal.terminal(job)
+    if stage in ("speech_ready", "assembling"):
+        _copy_object(_audio_key(job), voice, MAX_AUDIO)
+        cuts = job.provider_context["voice_cuts"]
+    else:
+        lines = [scene["narration"].strip() or scene["title"] for scene in payload["scenes"]]
+        text = " ".join(lines)
+        voice_id = video_studio_voices.choose(text, payload.get("voice_context", ""))
+        if not voice_id:
+            return fal.terminal(job, rejected=True)
+        _save(job, "speech_requested")
+        with requests.post(
+            f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps",
+            params={"output_format": "mp3_44100_128"}, headers={"xi-api-key": settings.ELEVENLABS_API_KEY},
+            json={"text": text, "model_id": video_studio_voices.MODEL},
+            timeout=(5, 50), stream=True, allow_redirects=False,
+        ) as response:
+            if response.status_code != 200:
+                raise ValueError("Speech request failed")
+            response.raw.decode_content = True
+            result = json.loads(storage.LimitedReader(response.raw, MAX_AUDIO).read())
+        original = directory / "voice.mp3"
+        original.write_bytes(base64.b64decode(result["audio_base64"], validate=True))
+        raw = directory / "voice-raw.wav"
+        _ffmpeg("-i", original, "-t", 90, "-ar", 44100, "-ac", 1, raw)
+        with wave.open(str(raw), "rb") as audio:
+            seconds = audio.getnframes() / audio.getframerate()
+        target = payload["duration"]
+        if seconds < 3 or seconds >= 89 or seconds > target * 2:
+            raise SpeechTooLong
+        # Short scripts end naturally instead of filling the remaining seconds with silence.
+        tempo = max(.9, seconds / target)
+        _ffmpeg("-i", raw, "-af", f"atempo={tempo:.6f}", voice)
+        with wave.open(str(voice), "rb") as audio:
+            duration = audio.getnframes() / audio.getframerate()
+        cuts = _voice_cuts(lines, result.get("alignment"), seconds, duration)
+        storage.client().upload_file(str(voice), settings.S3_BUCKET, _audio_key(job),
+                                     ExtraArgs={"ContentType": "audio/wav"})
+        _save(job, "speech_ready", voice_cuts=cuts)
+    return _scene_template(job, directory, "speech_ready", narration=voice, cuts=cuts)
+
+
+def _scene_template(job, directory, stage, *, narration=None, cuts=None):
     from .video_studio_stock import StockFootage
     payload = job.quote.payload
     scenes = payload["scenes"]
-    index = job.provider_context.get("scenes_done", 0)
+    index = len(scenes) if narration else job.provider_context.get("scenes_done", 0)
     if stage == "scene_speech_requested":
         # A timed-out synth may already have been billed.
         return fal.terminal(job)
@@ -330,7 +399,10 @@ def _scene_template(job, directory, stage):
     selected = payload.get("stock_clips", [])
     for index, scene in enumerate(scenes):
         audio = directory / f"voice-{index}.wav"
-        if scene["narration"]:
+        if narration:
+            scene = dict(scene, duration_seconds=(cuts[index + 1] - cuts[index]) / 24)
+            audio = None
+        elif scene["narration"]:
             _copy_object(_scene_audio_key(job, index), audio, MAX_AUDIO)
         else:
             _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", scene["duration_seconds"], audio)
@@ -349,7 +421,9 @@ def _scene_template(job, directory, stage):
     listing = directory / "parts.txt"
     listing.write_text("\n".join(files) + "\n", encoding="utf-8")
     video = directory / "output.mp4"
-    video_studio_render.mix_score(_ffmpeg, listing, video, payload["duration"], payload.get("music", "studio_music"))
+    duration = cuts[-1] / 24 if narration else payload["duration"]
+    video_studio_render.mix_score(_ffmpeg, listing, video, duration, payload.get("music", "studio_music"),
+                                  narration=narration)
     output = _upload_video(job, video)
     _save(job, "stored", studio_output=output)
     return fal.terminal(job, output)
@@ -435,6 +509,8 @@ def advance(job):
             if kind == "song":
                 return _submit(job, kind, {"tags": payload["prompt"], "lyrics": payload["lyrics"],
                                            "duration": DURATIONS[kind], "enable_safety_checker": True})
+            if kind == "template" and payload.get("continuous_voiceover"):
+                return _continuous_template(job, directory, stage)
             if kind == "template" and payload.get("scene_voiceover"):
                 return _scene_template(job, directory, stage)
             if stage == "speech_requested":

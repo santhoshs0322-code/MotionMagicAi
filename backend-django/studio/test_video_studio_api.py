@@ -8,7 +8,7 @@ from rest_framework.test import APIClient
 
 from .authentication import issue_token
 from .models import Account, Asset, Job, Quote, Rate
-from .video_studio_exports import _scene_template
+from .video_studio_exports import _continuous_template, _scene_template, _voice_cuts
 from .video_studio_voices import choose
 
 
@@ -105,6 +105,22 @@ class VideoStudioAPITests(TestCase):
         self.assertFalse(Quote.objects.exists())
         self.assertFalse(Job.objects.exists())
 
+    @override_settings(OPENAI_API_KEY="")
+    def test_short_brief_falls_back_to_a_complete_script_in_each_category(self):
+        for category in ("birthday", "travel", "celebration", "social", "training", "corporate"):
+            brief = "Create a short clip without photos"
+            plan = self.api.post(self.base_url + "/analyze", {
+                "prompt": brief, "category": category,
+            }, format="json").data
+            self.assertEqual(plan["category"], category)
+            self.assertNotIn(brief, plan["script"])
+            fields = plan["inputs"][plan["template_id"]]
+            self.assertFalse(fields["photo_label"])
+            self.assertLessEqual(len(fields["questions"]), 3)
+            preview = self.api.post(self.base_url + "/" + plan["template_id"] + "/preview",
+                                    {"prompt": plan["script"]}, format="json").data
+            self.assertTrue(all(scene["narration"] for scene in preview["scenes"]))
+
     def test_analysis_only_asks_for_missing_details(self):
         def fields(script):
             result = self.api.post(self.base_url + "/analyze", {"prompt": script}, format="json")
@@ -161,6 +177,8 @@ class VideoStudioAPITests(TestCase):
             self.assertEqual(result.status_code, 200, result.data)
             self.assertEqual(result.data["aspect_ratio"], ratio)
             saved = Quote.objects.get(pk=result.data["id"]).payload
+            self.assertTrue(saved["continuous_voiceover"])
+            self.assertTrue(all(scene["narration"] for scene in saved["scenes"]))
             self.assertEqual(saved["aspect_ratio"], ratio)
             cards = [scene["birthday_card"] for scene in result.data["scenes"]]
             self.assertEqual(cards, [scene["birthday_card"] for scene in saved["scenes"]])
@@ -224,6 +242,24 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual(len(scenes), 6)
         self.assertEqual(" ".join(scene["narration"] for scene in scenes), " ".join(lines))
         self.assertTrue(all(scene["narration"].endswith((".", "!")) for scene in scenes))
+
+    def test_voice_cuts_follow_timestamps_or_use_text_lengths_without_new_audio(self):
+        lines = ["One.", "Two."]
+        alignment = {"characters": list("One. Two."), "character_start_times_seconds": [0]*5 + [3]*4}
+        self.assertEqual(_voice_cuts(lines, alignment, 10, 8), [0, 58, 192])
+        self.assertEqual(_voice_cuts(lines, None, 10, 8), [0, 107, 192])
+
+    def test_continuous_voice_retry_reuses_audio_and_timing(self):
+        job = SimpleNamespace(quote=SimpleNamespace(payload={}), provider_context={"voice_cuts": [0, 96]})
+        with patch("studio.video_studio_exports._copy_object") as copy, \
+                patch("studio.video_studio_exports._audio_key", return_value="saved.wav"), \
+                patch("studio.video_studio_exports.requests.post") as request, \
+                patch("studio.video_studio_exports._scene_template") as render:
+            for stage in ("speech_ready", "assembling"):
+                _continuous_template(job, Path("."), stage)
+                self.assertEqual(render.call_args.kwargs["cuts"], [0, 96])
+            self.assertEqual(copy.call_count, 2)
+            request.assert_not_called()
 
     def test_worker_saves_each_scene_voiceover_before_advancing(self):
         scenes = [{"title": "First", "narration": "Welcome", "duration_seconds": 4},

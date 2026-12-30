@@ -215,6 +215,11 @@ class StudioQuote(VideoStudioAPI):
                 )
                 storyboard["stock_clips"] = video_studio_pixabay.resolve(request.user, data.get("stock_tokens", []))
                 storyboard["template_category"] = TEMPLATES[slug]["category"]
+                for scene in storyboard["scenes"]:
+                    if not scene["narration"].strip():
+                        scene["narration"] = scene["title"]
+                if len(" ".join(s["narration"] for s in storyboard["scenes"])) > 330:
+                    raise Problem("Shorten the narration to 330 characters.")
             quote = video_studio_exports.create_quote(request.user, kind, data, storyboard)
             duration = storyboard["duration_seconds"] if storyboard else video_studio_exports.DURATIONS[kind]
         else:

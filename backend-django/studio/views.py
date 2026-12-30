@@ -256,6 +256,8 @@ def job_public(job, thumbnail_s3=None):
             "title": payload.get("prompt", "AI creation")[:55], "kind": payload.get("kind"), "aspect_ratio": payload.get("aspect_ratio"), "duration": payload.get("units", 0) if payload.get("kind") == "video" else 0}
     if payload.get("video_studio_export"):
         public["duration"] = payload.get("duration", payload["units"])
+        if job.provider_context.get("voice_cuts"):
+            public["duration"] = round(job.provider_context["voice_cuts"][-1] / 24)
         public["studio_progress"] = job.provider_context.get("studio_stage", "queued")
         if payload.get("scene_voiceover"):
             public["story_scenes_total"] = len(payload["scenes"])

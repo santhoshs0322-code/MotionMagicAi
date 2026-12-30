@@ -973,7 +973,8 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         cloudJobs = (listOf(job) + cloudJobs).distinctBy { it.id }
         refreshWallet()
         startCloudMonitor(account, restart = true)
-        generationStartedNotice = GenerationStartedNotice(account, job.kind == "image")
+        projectViewRevision++
+        tab(Screen.PROJECTS)
         viewModelScope.launch { loadStudioAccess(account) }
     }
 

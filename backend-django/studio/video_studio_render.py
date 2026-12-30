@@ -26,13 +26,14 @@ TITLE_FONTS = {
 }
 
 
-def mix_score(ffmpeg, listing, video, duration, track="studio_music"):
+def mix_score(ffmpeg, listing, video, duration, track="studio_music", *, narration=None):
     music = Path(__file__).with_name(f"{track}.mp3" if track in TRACKS else "studio_music.mp3")
     mix = (
         f"[1:a]volume=0.14,afade=t=in:d=0.5,afade=t=out:st={duration - 1}:d=1[bed];"
-        "[0:a][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false[mix]"
+        f"[{2 if narration else 0}:a][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95:level=false[mix]"
     )
     ffmpeg("-f", "concat", "-safe", 1, "-i", listing, "-stream_loop", -1, "-i", music,
+           *(["-i", narration] if narration else []),
            "-filter_complex", mix, "-map", "0:v", "-map", "[mix]", "-c:v", "copy",
            "-c:a", "aac", "-movflags", "+faststart", video)
 
@@ -191,6 +192,12 @@ def _stock_type(headline, spoken, category, bounds, size, accent):
 
 def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, category="", aspect_ratio="9:16", stock_clip=None):
     size = FORMATS[aspect_ratio]
+    # Continuous narration is muxed once after concatenation, avoiding AAC padding between shots.
+    audio_input = ["-i", audio] if audio else []
+    def encode(seconds, audio_index):
+        if audio:
+            return ["-map", f"{audio_index}:a", "-t", seconds, "-c:a", "aac"]
+        return ["-an", "-frames:v", round(seconds * 24)]
     base, glow, first, second = PALETTES.get(category, PALETTES["social"])
     accent = (first, second)[index % 2]
     background_file = directory / f"visual-{index}.jpg"
@@ -210,9 +217,9 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
         )
         ffmpeg("-filter_complex_threads", 1, "-loop", 1, "-framerate", 24, "-i", background_file,
                "-stream_loop", -1, "-ss", index * .6, "-i", birthday.ART / "foil.mp4",
-               "-i", overlay_file, "-i", audio, "-filter_complex", visual, "-map", "[v]",
-               "-map", "3:a", "-t", seconds, "-c:v", "libx264", "-threads", 2,
-               "-preset", "veryfast", "-c:a", "aac", video)
+               "-i", overlay_file, *audio_input, "-filter_complex", visual, "-map", "[v]",
+               *encode(seconds, 3), "-c:v", "libx264", "-threads", 2,
+               "-preset", "veryfast", video)
         return video
     shot = scene.get("layout_index", index) % 6
     if stock_clip is not None and category == "birthday" and size[0] < size[1]:
@@ -248,7 +255,7 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
     if photo is not None:
         _photo_layer(photo, accent, size, art).save(photo_file)
         photo_args = ["-i", photo_file]
-        photo_filter = "[bg][4:v]overlay[framed];"
+        photo_filter = f"[bg][{4 if audio else 3}:v]overlay[framed];"
         background = "[framed]"
         width = 108
         x += w - width
@@ -271,9 +278,10 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
         motion = f"x='{x}-75+150*t/{seconds}':y='{y}+22-44*t/{seconds}'"
     elif photo is None and animation == "balloons":
         motion = f"x='{x}+12*sin(t*2)':y='{y}+32-64*t/{seconds}'"
+    art_index = 3 if audio else 2
     if has_clip:
         # Text-safe side alternates with the layout. Keep the supplied footage moving.
-        inputs = ["-protocol_whitelist", "file", "-f", "mov", "-stream_loop", -1, "-i", clip, "-i", overlay_file, "-i", audio]
+        inputs = ["-protocol_whitelist", "file", "-f", "mov", "-stream_loop", -1, "-i", clip, "-i", overlay_file, *audio_input]
         width_px, height_px = size
         shade = Image.new("RGBA", size)
         shade_draw = ImageDraw.Draw(shade)
@@ -289,15 +297,15 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
         inputs += ["-i", shade_file]
         layers = (
             f"[0:v]scale={width_px}:{height_px}:force_original_aspect_ratio=increase,"
-            f"crop={width_px}:{height_px},setsar=1,fps=24[film];[film][3:v]overlay[bg];"
+            f"crop={width_px}:{height_px},setsar=1,fps=24[film];[film][{art_index}:v]overlay[bg];"
             f"{photo_filter}{background}"
         )
     else:
-        inputs = ["-i", background_file, "-i", overlay_file, "-i", audio, "-stream_loop", -1, "-i", motif_file]
+        inputs = ["-i", background_file, "-i", overlay_file, *audio_input, "-stream_loop", -1, "-i", motif_file]
         layers = (
             f"[0:v]zoompan=z='1+0.0004*on':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':"
-            f"d={seconds * 24}:s={size[0]}x{size[1]}:fps=24[bg];{photo_filter}"
-            f"[3:v]scale={width}:-2,format=rgba,colorkey=black:0.06:0.07[art];"
+            f"d={round(seconds * 24)}:s={size[0]}x{size[1]}:fps=24[bg];{photo_filter}"
+            f"[{art_index}:v]scale={width}:-2,format=rgba,colorkey=black:0.06:0.07[art];"
             f"{background}[art]overlay={motion}[illustrated];[illustrated]"
         )
     visual = (
@@ -305,6 +313,6 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
         f"fade=t=in:d=0.14,fade=t=out:st={seconds - .18}:d=0.18,format=yuv420p[v]"
     )
     ffmpeg("-filter_complex_threads", 1, *inputs, *photo_args,
-           "-filter_complex", visual, "-map", "[v]", "-map", "2:a", "-t", seconds,
-           "-c:v", "libx264", "-threads", 2, "-preset", "veryfast", "-c:a", "aac", video)
+           "-filter_complex", visual, "-map", "[v]", *encode(seconds, 2),
+           "-c:v", "libx264", "-threads", 2, "-preset", "veryfast", video)
     return video
