@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageStat
 from .video_studio_styles import TRACKS, STYLES
+from . import video_studio_birthday as birthday
 
 FORMATS = {"9:16": (540, 960), "16:9": (960, 540), "1:1": (720, 720)}
 FONT = Path("/usr/share/fonts/truetype/dejavu")
@@ -195,6 +196,24 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
     background_file = directory / f"visual-{index}.jpg"
     overlay_file = directory / f"type-{index}.png"
     photo_file = directory / f"photo-{index}.png"
+    if category == "birthday" and stock_clip is None and "birthday_card" in scene:
+        paper, layer = birthday.compose(scene["birthday_card"], size, scene["title"],
+                                        scene["narration"] if subtitles else "", photo, _wrap)
+        paper.save(background_file, quality=95)
+        layer.save(overlay_file)
+        seconds = scene["duration_seconds"]
+        video = directory / f"part-{index}.mp4"
+        visual = (
+            f"[1:v]scale={size[0]}:{size[1]},format=rgba,colorkey=black:0.06:0.12[foil];"
+            f"[0:v][foil]overlay[paper];[paper][2:v]overlay,"
+            f"fade=in:d=0.18,fade=out:st={seconds - .18}:d=0.18,format=yuv420p[v]"
+        )
+        ffmpeg("-filter_complex_threads", 1, "-loop", 1, "-framerate", 24, "-i", background_file,
+               "-stream_loop", -1, "-ss", index * .6, "-i", birthday.ART / "foil.mp4",
+               "-i", overlay_file, "-i", audio, "-filter_complex", visual, "-map", "[v]",
+               "-map", "3:a", "-t", seconds, "-c:v", "libx264", "-threads", 2,
+               "-preset", "veryfast", "-c:a", "aac", video)
+        return video
     shot = scene.get("layout_index", index) % 6
     if stock_clip is not None and category == "birthday" and size[0] < size[1]:
         shot = 0

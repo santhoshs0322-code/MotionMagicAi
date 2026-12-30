@@ -4,6 +4,7 @@ import math
 import re
 
 from . import services
+from .video_studio_birthday import shuffle_cards
 from .video_studio_styles import STYLES, soundtrack
 from .errors import Problem
 from .limits import CREATION_PROMPT_MAX_LENGTH
@@ -224,6 +225,7 @@ def prepare_template_preview(account, slug, template, data):
         scene["title"] = title.replace("[name]", name, 1) if birthday else title
     if birthday:
         scenes[0]["title"] = f"Happy birthday, {name}!"
+        shuffle_cards(scenes)
     if template["category"] == "travel" and not destination and "message" in response_answers:
         scenes[0]["title"] = _short_title(response_answers["message"]) or scenes[0]["title"]
     for key, value in response_answers.items():

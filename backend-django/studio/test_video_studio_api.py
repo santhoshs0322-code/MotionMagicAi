@@ -160,7 +160,12 @@ class VideoStudioAPITests(TestCase):
             result = self.api.post(url, dict(data, aspect_ratio=ratio), format="json")
             self.assertEqual(result.status_code, 200, result.data)
             self.assertEqual(result.data["aspect_ratio"], ratio)
-            self.assertEqual(Quote.objects.get(pk=result.data["id"]).payload["aspect_ratio"], ratio)
+            saved = Quote.objects.get(pk=result.data["id"]).payload
+            self.assertEqual(saved["aspect_ratio"], ratio)
+            cards = [scene["birthday_card"] for scene in result.data["scenes"]]
+            self.assertEqual(cards, [scene["birthday_card"] for scene in saved["scenes"]])
+            self.assertEqual(len(set(cards)), 6)
+            self.assertEqual(sorted(card // 4 for card in cards), [0, 0, 1, 1, 2, 2])
         count = Quote.objects.count()
         result = self.api.post(url, dict(data, aspect_ratio="3:2"), format="json")
         self.assertEqual(result.status_code, 400)
