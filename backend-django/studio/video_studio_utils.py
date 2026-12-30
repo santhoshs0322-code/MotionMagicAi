@@ -4,14 +4,15 @@ import math
 import re
 
 from . import services
-from .video_studio_birthday import shuffle_cards
+from .video_studio_language import GREETINGS, checked_language, language
+from .video_studio_cards import plan_cards
 from .video_studio_styles import STYLES, soundtrack
 from .errors import Problem
 from .limits import CREATION_PROMPT_MAX_LENGTH
 
 NARRATION_LIMIT = 330
 
-SENTENCE_END = re.compile(r'[.!?…。！？]+["”’\)\]]*(?=\s|$)|[。！？]+')
+SENTENCE_END = re.compile(r'[.!?।…。！？]+["”’\)\]]*(?=\s|$)|[。！？]+')
 ABBREVIATION = re.compile(r"\b(?:(?i:mr|mrs|ms|dr|prof|sr|jr|st|vs|e\.g|i\.e)|[A-Z])\.$")
 
 
@@ -148,7 +149,7 @@ def template_inputs(slug, template, prompt):
 def birthday_name(prompt):
     match = re.search(r"\bbirthday(?: wishes| party| video)?(?:,\s*|\s+(?:to|for)\s+|\s+)([^\W\d_][\w'-]{0,47})", prompt, re.I)
     if match and match[1].casefold() not in {
-        "to", "for", "wishes", "wish", "party", "invitation", "invite", "story", "video",
+        "to", "for", "from", "in", "wishes", "wish", "party", "invitation", "invite", "story", "video",
         "surprise", "card", "greeting", "greetings", "with", "my", "our", "a", "the", "no", "without",
     }:
         return match[1]
@@ -195,6 +196,7 @@ def prepare_template_preview(account, slug, template, data):
     titles = [_optional_text(title, 40) for title in titles]
     if any(not title for title in titles):
         raise Problem("Scene titles cannot be empty.")
+    code = checked_language(data.get("language_code", "")) or language(prompt)
     birthday = template["category"] == "birthday"
     default_name = {"birthday-for-mom": "Mom", "birthday-for-dad": "Dad"}.get(slug, "Maya")
     name = response_answers.get("recipient") or birthday_name(prompt) or default_name
@@ -224,8 +226,11 @@ def prepare_template_preview(account, slug, template, data):
     for scene, title in zip(scenes, titles):
         scene["title"] = title.replace("[name]", name, 1) if birthday else title
     if birthday:
-        scenes[0]["title"] = f"Happy birthday, {name}!"
-        shuffle_cards(scenes)
+        greeting = GREETINGS.get(code)
+        if greeting:
+            scenes[0]["title"] = greeting.format(name)
+        elif name.casefold() not in scenes[0]["title"].casefold():
+            scenes[0]["title"] += " · " + name
     if template["category"] == "travel" and not destination and "message" in response_answers:
         scenes[0]["title"] = _short_title(response_answers["message"]) or scenes[0]["title"]
     for key, value in response_answers.items():
@@ -236,6 +241,25 @@ def prepare_template_preview(account, slug, template, data):
     for scene, animation in zip(scenes, STYLES[slug][1].split(), strict=True):
         scene["animation"] = animation
         scene["template_id"] = slug
+    if "scene_edits" in data:
+        edits = data["scene_edits"]
+        if not isinstance(edits, list) or len(edits) != len(scenes):
+            raise Problem("Edit all six scenes together.")
+        elapsed = 0
+        for scene, row in zip(scenes, edits):
+            if not isinstance(row, dict):
+                raise Problem("Invalid scene.")
+            title = _optional_text(row.get("title"), 96)
+            line = _optional_text(row.get("narration"), 330)
+            if not title or not line:
+                raise Problem("Each scene needs a title and a voiceover.")
+            duration = max(template["scenes"][scene["layout_index"]][2], math.ceil(len(line) / 16) + 1)
+            scene.update(title=title, narration=line, start_seconds=elapsed, duration_seconds=duration)
+            elapsed += duration
+        prompt = " ".join(s["narration"] for s in scenes)
+        if len(prompt) > NARRATION_LIMIT:
+            raise Problem("Keep the full voiceover within 330 characters.")
+    plan_cards(account, scenes, template["category"])
     return {
         "music": soundtrack(response_answers.get("tone", prompt), template["category"]),
         "template_id": slug,

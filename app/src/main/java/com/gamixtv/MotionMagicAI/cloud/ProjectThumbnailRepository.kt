@@ -13,7 +13,8 @@ import kotlinx.coroutines.sync.withPermit
 import java.io.File
 import java.security.MessageDigest
 
-internal data class CloudThumbnailSource(val assetId: String, val accountId: String, val url: String?, val state: String)
+internal data class CloudThumbnailSource(val assetId: String, val accountId: String, val url: String?, val state: String,
+                                        val videoPreviewSize: Int? = null)
 
 /** Private, bounded caches. URLs expire; cache identity is account + API + immutable output ID. */
 internal object ProjectThumbnailRepository {
@@ -24,7 +25,8 @@ internal object ProjectThumbnailRepository {
     }
 
     suspend fun load(context: Context, source: CloudThumbnailSource): Bitmap? = withContext(Dispatchers.IO) {
-        val identity = AuthConfig.fromBuildConfig().normalizedBaseUrl + "|" + source.accountId + "|" + source.assetId
+        val revision = source.videoPreviewSize?.let { "|video-v2|$it" }.orEmpty()
+        val identity = AuthConfig.fromBuildConfig().normalizedBaseUrl + "|" + source.accountId + "|" + source.assetId + revision
         val key = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString("") { "%02x".format(it) }
         synchronized(images) { images.get(key) }?.let { return@withContext it }
         run {

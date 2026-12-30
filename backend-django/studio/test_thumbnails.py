@@ -1,8 +1,11 @@
 import io
+import subprocess
+import tempfile
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -129,6 +132,46 @@ class ThumbnailTests(TestCase):
             thumbnails.generate(self.asset.pk)
         self.asset.refresh_from_db()
         self.assertEqual((self.asset.thumbnail_state, self.asset.thumbnail_attempts), ("ready", 2))
+
+    @patch("studio.thumbnails.subprocess.run")
+    def test_video_skips_fade_and_short_clips_fall_back_to_first_frame(self, run):
+        with tempfile.TemporaryDirectory() as folder:
+            preview = Path(folder) / "cover.jpg"
+            thumbnails.render(Path("short.mp4"), preview)
+            self.assertEqual(run.call_count, 2)
+            first, fallback = [call.args[0] for call in run.call_args_list]
+            self.assertEqual(first[first.index("-ss") + 1], "0.75")
+            self.assertNotIn("-ss", fallback)
+            run.reset_mock()
+            run.side_effect = [subprocess.CalledProcessError(1, "ffmpeg"), None]
+            thumbnails.render(Path("short.mp4"), preview)
+            self.assertNotIn("-ss", run.call_args.args[0])
+            run.reset_mock()
+            run.side_effect = lambda *args, **kwargs: preview.write_bytes(JPEG)
+            thumbnails.render(Path("video.mp4"), preview)
+            self.assertEqual(run.call_count, 1)
+            thumbnails.render(Path("image.jpg"), preview)
+            self.assertNotIn("-ss", run.call_args.args[0])
+
+    def test_refresh_videos_only_requeues_completed_outputs(self):
+        rate = Rate.objects.create(slug="movie", title="Video", kind="video", provider_model="test", unit_cost_paise=1)
+        quote = Quote.objects.create(account=self.account, rate=rate, payload={"kind": "video"},
+                                     payload_hash="test", provider_cost_paise=1, overhead_paise=0,
+                                     markup_bps=0, fee_bps=0, charge_paise=2, expires_at=timezone.now())
+        budget = Budget.objects.create(day=timezone.now().date(), shard=0)
+        output = Asset.objects.create(account=self.account, key="generated.mp4", mime="video/mp4", size=4,
+                                      ready=True, thumbnail_state="ready")
+        upload = Asset.objects.create(account=self.account, key="input.mp4", mime="video/mp4", size=4,
+                                      ready=True, thumbnail_state="ready")
+        job = Job.objects.create(account=self.account, quote=quote, budget=budget, output=output, state="succeeded",
+                                 charged_paise=2, idempotency_key="refresh-test", next_attempt_at=timezone.now())
+        call_command("retry_project_thumbnails", "--refresh-videos", stdout=io.StringIO())
+        output.refresh_from_db()
+        upload.refresh_from_db()
+        job.refresh_from_db()
+        self.assertEqual(output.thumbnail_state, "pending")
+        self.assertEqual(upload.thumbnail_state, "ready")
+        self.assertEqual((job.state, job.charged_paise), ("succeeded", 2))
 
     @patch("studio.thumbnails.subprocess.run")
     def test_decoder_has_a_deadline_one_thread_and_no_network_protocols(self, run):

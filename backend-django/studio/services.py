@@ -424,6 +424,9 @@ def submit_job(account, quote_id, key, asset_id=None, reference_image_ids=None, 
     topup_reserved = remaining - free_reserved
     if topup_reserved > max(0, wallet.topup_available_paise):
         raise Problem("Insufficient credits.", 402)
+    if export == "template":
+        from .video_studio_cards import ensure_fresh_cards
+        ensure_fresh_cards(quote)
     job = Job.objects.create(account=account, quote=quote, idempotency_key=key, budget=bucket, next_attempt_at=timezone.now(),
                              monthly_reserved_paise=monthly_reserved, topup_reserved_paise=topup_reserved,
                              monthly_period_key=wallet.monthly_period_key if monthly_reserved else "")

@@ -1,0 +1,143 @@
+"""Pick artwork once per storyboard and keep the choices in the quoted scenes."""
+import random
+import re
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageOps
+
+from .video_studio_birthday import _letter
+
+ART = Path(__file__).with_name("cards")
+LAYOUTS = ("cinema", "postcard", "gallery")
+# Row-major order in each 4 x 4 contact sheet.
+TAGS = {
+    "birthday": ("galaxy stars cake", "castle princess pink", "arcade games", "dog puppy",
+                 "beach picnic", "flowers garden", "rainbow cake fruit", "dance disco balloons",
+                 "candles wish chocolate cake", "gift surprise", "fireworks night", "lanterns dreams",
+                 "winter cupcakes", "music concert", "party decorations", "gifts sunrise"),
+    "travel": ("flight plane journey", "hike mountains", "kerala backwaters", "paris france",
+               "jaipur rajasthan", "waterfall forest", "lake camping", "desert dunes",
+               "road coast", "street bicycle", "train railway", "temple",
+               "beach island", "balloons", "food market", "coral diving"),
+    "celebration": ("wedding rings anniversary", "diwali deepavali lamps", "award trophy win", "graduation graduate",
+                    "home housewarming", "baby newborn", "pongal harvest", "holi",
+                    "christmas", "fireworks year", "eid ramadan", "wedding marriage",
+                    "invite invitation", "dinner gathering", "wedding dance", "sunset love"),
+    "corporate": ("company business", "team meeting", "beauty skincare", "keynote conference",
+                  "manufacturing factory", "technology software code", "property estate", "logistics shipping",
+                  "fashion retail", "sustainability green", "restaurant", "coffee",
+                  "partnership agreement", "growth sales", "support service", "product launch"),
+    "training": ("workshop teacher", "safety construction", "study notes", "online learning",
+                 "listen communication", "speaking presentation", "time plan", "books reading",
+                 "plants garden", "recycle recycling", "drawing sketch", "design tablet",
+                 "coffee barista", "chef cooking", "retail fashion", "camera photography"),
+    "social": ("podcast audio", "creator video", "gaming", "dj concert",
+               "fashion outfit", "fitness gym", "food", "desk makeover",
+               "dance", "unboxing", "morning coffee", "book reading",
+               "art painting", "dog puppy", "beauty makeup", "shopping sale"),
+}
+# Only include occasion-specific pictures when requested. Share neutral shots
+# between related subjects so even generic scripts have two full decks.
+POOLS = {
+    "birthday": {"birthday": [0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15]},
+    "travel": {"travel": [0, 1, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15], "training": [15]},
+    "celebration": {"celebration": [9, 12, 13, 15], "birthday": [5, 7, 9, 11, 14, 15, 13, 10]},
+    "corporate": {"corporate": [0, 1, 3, 5, 9, 12, 13, 14, 15], "training": [2, 4, 6, 11]},
+    "training": {"training": [0, 2, 3, 4, 5, 6, 7, 11], "corporate": [1, 3, 5, 12, 13]},
+    "social": {"social": [0, 1, 3, 7, 8, 10, 12], "training": [2, 11, 15], "birthday": [7, 13, 14]},
+}
+
+
+def choose_cards(scenes, category, previous=()):
+    old = {s.get("picture") for s in previous}
+    layout = random.choice([key for key in LAYOUTS if not previous or key != previous[0].get("design")])
+    pool = {(key, i) for key, indices in POOLS[category].items() for i in indices}
+    words = [set(re.findall(r"\w+", (s["title"] + " " + s["narration"]).casefold())) for s in scenes]
+    if category == "birthday":
+        words[0].update(("cake", "gift", "balloons"))
+    script = set.union(*words)
+    pool.update((category, i) for i, tags in enumerate(TAGS[category]) if script.intersection(tags.split()))
+    available = {f"{key}-{i}": TAGS[key][i].split() for key, i in pool if f"{key}-{i}" not in old}
+    # Reserve the best matches first so generic opening scenes cannot take them.
+    remaining = set(range(len(scenes)))
+    while remaining:
+        _, _, index, picture = max(
+            (len(words[i].intersection(tags)), random.random() + .75 * key.startswith(category + "-"), i, key)
+            for i in remaining for key, tags in available.items()
+        )
+        scenes[index].update(picture=picture, design=layout)
+        remaining.remove(index)
+        del available[picture]
+
+
+def last_cards(account, category):
+    from .models import Job
+    previous = None
+    if account:
+        previous = (Job.objects.filter(account=account, quote__payload__template_category=category)
+                    .order_by("-created_at").values_list("quote__payload__scenes", flat=True).first())
+    return previous or ()
+
+
+def plan_cards(account, scenes, category):
+    choose_cards(scenes, category, last_cards(account, category))
+
+
+def ensure_fresh_cards(quote):
+    # Recheck under submit_job's account lock, after the idempotency check.
+    scenes = quote.payload.get("scenes")
+    category = quote.payload.get("template_category")
+    if category not in TAGS or not scenes or "picture" not in scenes[0]:
+        return
+    previous = last_cards(quote.account, category)
+    if previous and (previous[0].get("design") == scenes[0]["design"] or
+                     {s.get("picture") for s in previous}.intersection(s["picture"] for s in scenes)):
+        choose_cards(scenes, category, previous)
+        quote.save(update_fields=["payload"])
+
+
+def _picture(key):
+    category, number = key.split("-")
+    i = int(number)
+    if category not in TAGS or not 0 <= i < 16:
+        raise ValueError("Unknown template picture")
+    with Image.open(ART / f"{category}.png") as sheet:
+        x, y = i % 4 * sheet.width // 4, i // 4 * sheet.height // 4
+        return sheet.crop((x+5, y+5, x+sheet.width//4-5, y+sheet.height//4-5)).convert("RGB")
+
+
+def compose(scene, size, spoken, photo, wrap, category, palette):
+    w, h = size
+    base, _, accent, _ = palette
+    design = scene["design"]
+    image = photo.convert("RGB") if photo is not None else _picture(scene["picture"])
+    light = design == "postcard"
+    paper = Image.new("RGB", size, "#fff5e8" if light else base)
+    wide = w > h
+    if design == "cinema" and photo is None:
+        paper = ImageOps.fit(image, size, Image.Resampling.LANCZOS)
+        shade = Image.linear_gradient("L").point(lambda v: min(248, max(0, (v-70)*2)))
+        paper.paste(base, (0, 0, w, h), shade.resize(size))
+        area = (.055, .56, .89, .39)
+    else:
+        pad = int(min(size) * (.045 if light else .07))
+        frame = (w//2-2*pad, h-2*pad) if wide else (w-2*pad, int(h*.61)-2*pad)
+        fit = ImageOps.contain if photo is not None else ImageOps.fit
+        pic = fit(image, frame, Image.Resampling.LANCZOS)
+        x, y = pad+(frame[0]-pic.width)//2, pad+(frame[1]-pic.height)//2
+        mask = Image.new("L", pic.size)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, pic.width - 1, pic.height - 1), 0 if light else pad, fill=255)
+        paper.paste(pic, (x, y), mask)
+        area = (.51, .21, .44, .58) if wide else (.06, .62, .88, .33)
+        x, y = int(w*(area[0]+area[2]/2)), int(h*area[1])-8
+        ImageDraw.Draw(paper).rectangle((x - 32, y, x + 32, y + 3), fill=base if light else accent)
+    layer = Image.new("RGBA", size)
+    x, y, width, height = (round(v*n) for v, n in zip(area, (w, h, w, h)))
+    title_h = int(height*(.52 if spoken else .78))
+    script = category in ("birthday", "celebration") and design != "gallery"
+    _letter(layer, scene["title"], (x, y if spoken else y+(height-title_h)//2, width, title_h),
+            "party" if light else "gold", wrap, script=script, ink=base if light else accent)
+    if spoken:
+        _letter(layer, spoken, (x, y+title_h+12, width, height-title_h-12),
+                "party" if light else "gold", wrap, caption=True, ink=base if light else "#ffffff")
+    return paper, layer

@@ -554,6 +554,9 @@
       const previous=previousJobs.get(job.id);
       // Ignore an older in-flight response that would make a finished card active again.
       if(previous&&!activeStates.has(previous.state)&&activeStates.has(job.state)){state.jobs.set(job.id,previous);continue;}
+      if(job.kind==='video'&&job.state==='succeeded'&&['processing','pending'].includes(job.thumbnail_state)){
+        job.previewUntil=previous?.previewUntil??Date.now()+120000;
+      }
       state.jobs.set(job.id,job);
       if(previous&&activeStates.has(previous.state)&&!activeStates.has(job.state)){
         finished=true;
@@ -575,16 +578,21 @@
     const finished=updateJobs(result.results,previous);state.next=result.next;renderProjects();schedulePoll();
     if(finished)refreshWallet().catch(()=>{});
   }
+  function pendingPreview(job){
+    return state.page==='projects'&&job.previewUntil>Date.now()&&!job.thumbnail_url;
+  }
   function schedulePoll(){
     clearTimeout(pollTimer);
-    if(!document.hidden&&state.user&&[...state.jobs.values()].some(job=>activeStates.has(job.state)))pollTimer=setTimeout(pollActive,state.page==='projects'?15000:30000);
+    if(!document.hidden&&state.user&&[...state.jobs.values()].some(job=>activeStates.has(job.state)||pendingPreview(job)))pollTimer=setTimeout(pollActive,state.page==='projects'?15000:30000);
   }
   async function pollActive(){
     const epoch=state.epoch;
     if(document.hidden||!state.user||pollingEpoch===epoch)return;
     pollingEpoch=epoch;
     try{
-      const old=[...state.jobs.values()].filter(job=>activeStates.has(job.state)).map(job=>job.id).slice(0,12);if(!old.length)return;
+      const jobs=[...state.jobs.values()];
+      const old=jobs.filter(job=>activeStates.has(job.state)).concat(jobs.filter(pendingPreview)).slice(0,12).map(job=>job.id);
+      if(!old.length)return;
       const result=await api('/api/v1/jobs?scope=active&tracked='+old.map(encodeURIComponent).join(','));
       const finished=updateJobs(result.results);renderProjects();
       if(state.page==='projects')$('projects-error').textContent='';
@@ -602,7 +610,15 @@
     $('projects').replaceChildren();const rows=[...state.jobs.values()].sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
     for(const job of rows.filter(job=>state.filter==='all'||job.kind===state.filter)){
       const card=text('article','','project-card'),art=text('div','','project-art');
-      if(job.thumbnail_url&&job.state==='succeeded'){const image=document.createElement('img');image.src=job.thumbnail_url;image.alt=job.title;image.loading='lazy';art.append(image);}else art.append(text('span',job.error_code==='content_policy_violation'?'⊘':job.kind==='image'?'✦':'▷'));
+      if(job.thumbnail_url&&job.state==='succeeded'){
+        const image=document.createElement('img');
+        image.alt=job.title;image.loading='lazy';
+        if(job.kind==='video'){
+          image.style.objectFit='contain';
+          image.onerror=()=>image.replaceWith(text('span','▷'));
+        }
+        image.src=job.thumbnail_url;art.append(image);
+      }else art.append(text('span',job.error_code==='content_policy_violation'?'⊘':job.kind==='image'?'✦':'▷'));
       const creating=activeStates.has(job.state);
       const assembling=job.story_scenes_total&&job.story_scenes_done>=job.story_scenes_total;
       const status=studioJobStage(job)||(job.state==='queued'?'Waiting to start':job.state==='submitting'?'Starting generation':job.state==='uncertain'?'Checking provider status':job.state==='running'?(assembling?'Assembling final video':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} / ${job.story_scenes_total}`:'Generating '+(job.kind==='image'?'image':'video')):job.state==='succeeded'?'Ready':job.state==='failed'?'Failed - credits released':'Cancelled');
@@ -612,7 +628,7 @@
         if(job.story_scenes_total&&!assembling&&job.state==='running'){progress.max=job.story_scenes_total;progress.value=job.story_scenes_done;}
         art.append(progress);
       }
-      art.append(text('small',status,'project-status'));card.append(art,text('h3',job.title||'Your creation'));
+      art.append(text('small',pendingPreview(job)?'Ready · Preview preparing':status,'project-status'));card.append(art,text('h3',job.title||'Your creation'));
       const actions=text('div','','project-actions');
       if(job.state==='succeeded'&&job.output_asset_id){
         actions.append(button('Preview',()=>previewResult(job)));
@@ -1066,7 +1082,25 @@
       const summary=text('div',''), trial=document.createElement('input');
       const category=document.createElement('select'), template=document.createElement('select');
       const questions=document.createElement('details'), photo=document.createElement('input');
-      const aspect=document.createElement('select');
+      const aspect=document.createElement('select'),language=document.createElement('select');
+      const languagePicker=parent=>{
+        if(!plans.languages)return;
+        const search=document.createElement('input');
+        search.type='search';search.placeholder='Search languages';
+        const list=Object.entries(plans.languages).sort((a,b)=>a[1].localeCompare(b[1]));
+        const refresh=()=>{
+          const selected=language.value,query=search.value.trim().toLowerCase();
+          language.replaceChildren();
+          options(language,[['','Auto-detect'],...list.filter(([id,label])=>id===selected||label.toLowerCase().includes(query)||id.includes(query))]);
+          language.value=selected;
+        };
+        search.oninput=refresh;refresh();
+        const panel=document.createElement('details');
+        const label=text('summary','Language · Auto-detect');
+        language.onchange=()=>{label.textContent='Language · '+language.selectedOptions[0].text;panel.open=false;};
+        panel.append(label);field(panel,'Find a language',search);field(panel,'Video language',language);
+        parent.append(panel);
+      };
       const subtitles=document.createElement('input'), consent=document.createElement('input');
       const output=document.createElement('select'), style=document.createElement('select'), duration=document.createElement('select');
       const focus=document.createElement('input'), lyrics=document.createElement('textarea');
@@ -1085,7 +1119,46 @@
       form.className='studio-flow';
       summary.className='studio-review';
       script.className='studio-script';
-      let analysis=null;
+      let analysis=null,editedScenes=null;
+      const editor=text('section','','studio-editor');
+      editor.hidden=true;
+      function editScenes(rows){
+        editedScenes=rows.map(({title,narration})=>({title,narration}));
+        editor.hidden=false;
+        editor.replaceChildren(text('h3','Edit scenes'),text('p','These edits replace optional text answers. Discard edits to use the original script.','muted'));
+        const counter=text('p','','muted');
+        editor.append(counter);
+        function count(){
+          const total=editedScenes.map(s=>s.narration.trim()).join(' ').length;
+          counter.textContent='Voiceover · '+total+' / 330 characters';
+          counter.classList.toggle('over-limit',total>330);
+          return total;
+        }
+        editedScenes.forEach((scene,i)=>{
+          const row=text('article','','studio-script');
+          row.append(text('strong','Scene '+(i+1)));
+          for(const key of ['title','narration']){
+            const input=document.createElement('textarea');
+            input.value=scene[key];input.required=true;
+            input.maxLength=key==='title'?96:330;
+            input.rows=key==='title'?1:2;
+            input.oninput=()=>{scene[key]=input.value;count();};
+            field(row,key==='title'?'On-screen title':'Voiceover',input);
+          }
+          editor.append(row);
+        });
+        count();
+        editor.append(button('Discard scene edits',()=>{
+          if(locked)return;
+          clearEdits();reset();updateOptions();
+        }));
+        reset();updateOptions();
+        editor.scrollIntoView({block:'start'});
+      }
+      function clearEdits(){
+        editedScenes=null;editor.replaceChildren();editor.hidden=true;
+        script.hidden=false;
+      }
       const stockSelected=new Map(), stockPanel=document.createElement('details');
       const stockQuery=document.createElement('input'), stockResults=text('div',''), stockNote=text('p','','muted');
       const stockOrder=text('p','','muted');
@@ -1151,9 +1224,9 @@
       const skip=button('Skip optional details',()=>{
         if(locked)return;
         reset();
-        if(questions.hidden)applyTemplate();
+        if(questions.hidden){clearEdits();applyTemplate();}
         else{
-          questions.hidden=true;questions.replaceChildren();photo.value='';
+          clearEdits();questions.hidden=true;questions.replaceChildren();photo.value='';
           skip.textContent='Personalise this video';questions.oninput();
         }
       });
@@ -1161,10 +1234,11 @@
         options(category,[['','Choose a category'],...data.categories.map(row=>[row.id,row.id])]);
         category.required=true;
         if(mode==='sample')category.value='birthday';
+        idea.append(text('strong','01   Idea   /   02   Script   /   03   Review','studio-step'));
         field(idea,'Choose a category',category);
-        field(idea,'Describe your idea',prompt);
+        field(idea,'Describe your idea',prompt);languagePicker(idea);
         prompt.placeholder='Describe the occasion, names and mood';
-        const hint=text('p','Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.','muted');
+        const hint=text('p','Write in your language or choose a language for titles, subtitles and voiceover. Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.','muted');
         idea.append(hint);
         form.append(idea,details);
         const showPrompt=()=>{hint.hidden=prompt.parentElement.hidden=!category.value;};
@@ -1179,11 +1253,11 @@
         options(aspect,[['9:16','Portrait (9:16)'],['16:9','Landscape (16:9)'],['1:1','Square (1:1)']]);
         field(extra,'Video format',aspect);
         field(extra,'Show subtitles',subtitles);
-        prompt.oninput=()=>{analysis=null;details.hidden=true;photo.value='';questions.replaceChildren();showPrompt();};
+        prompt.oninput=()=>{clearEdits();analysis=null;details.hidden=true;photo.value='';questions.replaceChildren();showPrompt();};
       }else if(kind==='avatar'){
         host.append(text('p','Animate a portrait with a five-second spoken line.'));
         field(form,'Portrait photo',photo);photo.required=true;
-        field(form,'What should they say?',prompt);field(form,'I have permission to animate this portrait',consent);
+        languagePicker(form);field(form,'What should they say in that language?',prompt);field(form,'I have permission to animate this portrait',consent);
         consent.required=true;
       }else if(kind==='song'){
         host.append(text('p','Create a 15-second original song with an animated waveform.'));
@@ -1200,7 +1274,7 @@
       }
       field(form,'Use free allowance',trial);
       review.type='submit';confirm.hidden=true;
-      form.append(review,summary,confirm);host.append(form);
+      form.append(editor,review,summary,confirm);host.append(form);
       function applyTemplate(){
         stockPicker();
         const selected=data.templates.find(item=>item.id===template.value);
@@ -1210,7 +1284,7 @@
           const draft=analysis.script||selected.default_prompt;
           script.textContent=category.value==='birthday'?draft.replaceAll('[name]',name):draft;
         };
-        questions.oninput=preview;
+        questions.oninput=()=>{if(!editedScenes)preview();};
         photo.value='';photoId=null;uploaded=null;
         questions.replaceChildren(text('summary','Personalise your video (optional)'));
         questions.open=true;
@@ -1245,17 +1319,20 @@
         const paid=kind==='genai'?Object.hasOwn(plans.generation.genai,output.value):plans.generation.exports[kind];
         const analyzing=isTemplate&&!analysis;
         review.textContent=analyzing?(!category.value?'Choose a category':prompt.value.trim()?'Write my script':'Use a sample'):'Review creation';
+        if(editedScenes)review.textContent='Review edits';
         review.disabled=locked||(analyzing&&!category.value)||!(analyzing||paid||trial.checked);
         if(!locked)status.textContent=paid||trial.checked||analyzing?'':'This creation service is temporarily unavailable.';
       }
       function reset(){
         quote=null;key=null;summary.replaceChildren();confirm.hidden=true;
+        if(editedScenes)editor.hidden=false;
       }
       function lock(value){
         locked=value;
         loader.hidden=!value;
         form.setAttribute('aria-busy',String(value));
-        if(value)status.scrollIntoView({block:'nearest'});
+        if(value)loader.scrollIntoView({block:'nearest'});
+        dialog.classList.toggle('studio-working',value);
         for(const input of form.querySelectorAll('input,textarea,select'))input.disabled=value;
         confirm.disabled=value;updateOptions();
       }
@@ -1268,21 +1345,25 @@
       updateOptions();
       form.onsubmit=async event=>{
         event.preventDefault();if(locked)return;
+        if(editedScenes&&editedScenes.map(s=>s.narration.trim()).join(' ').length>330){
+          status.textContent='Shorten the voiceover to 330 characters.';status.scrollIntoView({block:'nearest'});return;
+        }
         reset();lock(true);status.textContent='Getting the credit cost…';
         try{
           if(isTemplate&&!analysis){
             status.textContent='Planning your scenes and writing the script…';
-            const result=await send('/templates/analyze',{prompt:prompt.value,category:category.value});
+            const result=await send('/templates/analyze',{prompt:prompt.value,category:category.value,...(language.value?{language_code:language.value}:{})});
             if(!active())return;
             const selected=data.templates.find(item=>item.id===result.template_id);
             if(!selected)throw new Error('Please reopen AI Video to reload templates.');
             analysis=result;category.value=selected.category;
-            suggestion.textContent=(result.source==='llm'?'AI draft':'Template draft')+' · '+selected.title;
+            suggestion.textContent=['02   Script',selected.title,result.language,'Edit titles and voiceover in Review'].filter(Boolean).join(' · ');
             filterTemplates();details.hidden=false;idea.hidden=true;
-            if(!questions.hidden||(!plans.generation.exports.template&&!trial.checked))return;
-            status.textContent='Getting the credit cost…';
+            details.scrollIntoView({block:'start'});
+            return;
           }
           const request={kind,prompt:analysis?.script||prompt.value,trial:trial.checked};
+          if(analysis?.language_code||language.value)request.language_code=analysis?.language_code||language.value;
           const file=photo.files?.[0];
           if(file&&file!==uploaded){
             status.textContent='Saving your reference photo…';
@@ -1295,6 +1376,7 @@
           if(isTemplate){
             if(stockSelected.size)request.stock_tokens=Array.from(stockSelected.values(),clip=>clip.token);
             request.titles=analysis.titles||[];
+            if(editedScenes)request.scene_edits=editedScenes;
             if(category.value==='birthday'&&analysis.recipient)request.answers.recipient=analysis.recipient;
           }
           if(kind==='avatar')request.consent=consent.checked;
@@ -1306,14 +1388,20 @@
           const result=await send('/quotes',request);
           if(!active())return;
           quote=result;key=crypto.randomUUID();
+          if(isTemplate){
+            editor.hidden=true;
+            summary.append(text('h3','03   Review video','studio-step'),
+              button('Edit titles & voiceover',()=>{if(!locked){editScenes(result.scenes);script.hidden=true;}}));
+          }
           summary.append(text('p',[result.model,result.duration_seconds?(isTemplate?'About '+result.duration_seconds+' sec · Timed to the voiceover':result.duration_seconds+' sec'):'',
             result.credits?result.credits+' credits':'Uses your free allowance'].filter(Boolean).join(' · ')));
+          if(plans.languages?.[result.language_code])summary.append(text('strong','Voiceover · '+plans.languages[result.language_code]));
           if(result.selection)summary.append(text("p",[result.selection,result.aspect_ratio].filter(Boolean).join(" · ")));
           if(result.scenes.length){
             const scenes=text('ol','');
-            scenes.append(...result.scenes.map(scene=>{
+            scenes.append(...result.scenes.map((scene,index)=>{
               const row=text('li','');
-              row.append(text('strong',scene.title+' · '+scene.duration_seconds+' sec'));
+              row.append(text('small','Scene '+(index+1)+' · '+scene.duration_seconds+' sec'),text('strong',scene.title));
               if(scene.narration)row.append(text('p',scene.narration,'muted'));
               return row;
             }));
@@ -1378,7 +1466,7 @@
       finally{if(current===screen)$('video-studio-loader').hidden=true;}
     }
 
-    dialog.addEventListener('close',()=>{screen++;host.replaceChildren();$('video-studio-loader').hidden=true;});
+    dialog.addEventListener('close',()=>{screen++;dialog.classList.remove('studio-working');host.replaceChildren();$('video-studio-loader').hidden=true;});
     document.querySelectorAll('[data-video-studio]').forEach(control=>control.onclick=()=>open(control.dataset.videoStudio));
   }
   setupVideoStudio();

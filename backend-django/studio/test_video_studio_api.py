@@ -37,14 +37,37 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual(response.data["filtered_count"], 20)
         self.assertEqual(response.data["templates"][0]["id"], "new-hire-onboarding")
 
+    def test_card_layouts_render_in_all_formats(self):
+        from PIL import Image
+        from . import video_studio_cards as cards, video_studio_render as render
+
+        photo = Image.new("RGB", (210, 340), "teal")
+        for category in cards.TAGS:
+            for design in cards.LAYOUTS:
+                for ratio, size in render.FORMATS.items():
+                    with self.subTest(category=category, design=design, ratio=ratio):
+                        scene = {"picture": category + "-0", "design": design, "title": "A day to remember"}
+                        paper, layer = cards.compose(
+                            scene, size, "Share this moment with your friends.",
+                            photo if ratio == "16:9" else None, render._wrap, category, render.PALETTES[category],
+                        )
+                        self.assertEqual(paper.size, size)
+                        self.assertTrue(layer.getbbox())
+
     def test_each_category_has_twenty_complete_animated_scripts(self):
         from .video_studio_api import TEMPLATES
         from .video_studio_utils import prepare_template_preview
 
+        from .video_studio_cards import choose_cards
         catalogue = self.api.get(self.base_url).data
         self.assertEqual([item["count"] for item in catalogue["categories"]], [20] * 6)
         for slug, template in TEMPLATES.items():
             preview = prepare_template_preview(self.account, slug, template, {})
+            first = preview["scenes"]
+            second = [dict(row) for row in first]
+            choose_cards(second, template["category"], first)
+            self.assertNotEqual(first[0]["design"], second[0]["design"])
+            self.assertEqual(len({s["picture"] for s in first + second}), 12)
             assets = Path(__file__).parent
             self.assertTrue((assets / (preview["music"] + ".mp3")).is_file())
             self.assertEqual(len({row["animation"] for row in preview["scenes"]}), 6)
@@ -180,14 +203,90 @@ class VideoStudioAPITests(TestCase):
             self.assertTrue(saved["continuous_voiceover"])
             self.assertTrue(all(scene["narration"] for scene in saved["scenes"]))
             self.assertEqual(saved["aspect_ratio"], ratio)
-            cards = [scene["birthday_card"] for scene in result.data["scenes"]]
-            self.assertEqual(cards, [scene["birthday_card"] for scene in saved["scenes"]])
+            cards = [scene["picture"] for scene in result.data["scenes"]]
+            self.assertEqual(cards, [scene["picture"] for scene in saved["scenes"]])
             self.assertEqual(len(set(cards)), 6)
-            self.assertEqual(sorted(card // 4 for card in cards), [0, 0, 1, 1, 2, 2])
+            self.assertEqual(len({s["design"] for s in saved["scenes"]}), 1)
         count = Quote.objects.count()
         result = self.api.post(url, dict(data, aspect_ratio="3:2"), format="json")
         self.assertEqual(result.status_code, 400)
         self.assertEqual(Quote.objects.count(), count)
+
+    @override_settings(OPENAI_API_KEY="")
+    def test_languages_and_birthday_greetings(self):
+        from .video_studio_language import speech_request
+        for code, label, greeting, model in [
+            ("hi", "Hindi", "जन्मदिन मुबारक हो", "eleven_v3"),
+            ("ta", "Tamil", "இனிய பிறந்தநாள் வாழ்த்துகள்", "eleven_v3"),
+            ("te", "Telugu", "పుట్టినరోజు శుభాకాంక్షలు", "eleven_v3"),
+        ]:
+            fallback = self.api.post(self.base_url + "/analyze", {
+                "category": "birthday", "prompt": "Birthday in " + label}, format="json")
+            self.assertEqual(fallback.data["language"], label)
+            self.assertEqual(fallback.data["recipient"], "")
+            self.assertIn("[name]", fallback.data["script"])
+            script = " ".join([greeting + "!"] * 6)
+            draft = self.api.post(self.base_url + "/analyze", {"category": "birthday", "prompt": script}, format="json")
+            self.assertEqual(draft.data["language"], label)
+            result = self.api.post(self.base_url + "/party-surprise/preview", {
+                "prompt": script, "answers": {"recipient": "Priya"}}, format="json")
+            self.assertIn(greeting, result.data["scenes"][0]["title"])
+            self.assertTrue(all(s["narration"] for s in result.data["scenes"]))
+            self.assertEqual(speech_request(script, "eleven_multilingual_v2"),
+                             {"text": script, "model_id": model, "language_code": code})
+
+    @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
+                       ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="test",
+                       S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_scene_edits_are_validated_and_persisted_before_submit(self):
+        url = "/api/v2/video-studio/quotes"
+        edits = [{"title": f"Title {i}", "narration": f"Voice {i}."} for i in range(6)]
+        data = {"kind": "template", "template_id": "party-surprise", "scene_edits": edits, "language_code": "fr"}
+        result = self.api.post(url, data, format="json")
+        self.assertEqual(result.status_code, 200, result.data)
+        saved = Quote.objects.get(pk=result.data["id"]).payload
+        self.assertEqual(saved["language_code"], "fr")
+        self.assertEqual(saved["scenes"][0]["title"], "Title 0")
+        self.assertEqual(saved["scenes"][5]["narration"], "Voice 5.")
+        self.assertEqual(saved["prompt"], " ".join(s["narration"] for s in edits))
+        for bad in (edits[:5], [dict(title="abc", narration="x"*60)]*6, [{}]*6):
+            self.assertEqual(self.api.post(url, dict(data, scene_edits=bad), format="json").status_code, 400)
+        self.assertFalse(Job.objects.exists())
+
+    def test_language_catalogue_and_routing(self):
+        from .video_studio_language import NAMES, speech_request, requested_language
+        self.assertEqual(self.api.get("/api/v2/video-studio/plans").data["languages"], NAMES)
+        self.assertEqual(len(NAMES), 129)
+        for code, name in NAMES.items():
+            self.assertEqual(requested_language("Write in " + name), code, name)
+            request = speech_request("Test", "eleven_multilingual_v2", code)
+            self.assertEqual(request.get("language_code", "en"), code)
+        for code in ("ny", "ln", "es", "ja", "ar"):
+            self.assertEqual(speech_request("Test", "", code)["model_id"], "eleven_v3")
+        for code in ("ace", "bo", "ckb"):
+            self.assertEqual(speech_request("Test", "", code)["model_id"], "eleven_v4")
+        for bad in ("xx", [], 3):
+            self.assertEqual(self.api.post(self.base_url + "/analyze", {
+                "category": "birthday", "language_code": bad}, format="json").status_code, 400)
+
+    @override_settings(OPENAI_API_KEY="fake")
+    def test_planner_detects_spanish_and_preserves_localized_greeting(self):
+        import json
+        plan = dict(language_code="es", template_id="birthday-wishes", recipient="Ana", ask=[], photo=False,
+                    lines=["¡Felicidades, [name]!", "Hoy es tu día.", "Sonríe.", "Pide un deseo.",
+                           "Sopla las velas.", "¡Un abrazo!"],
+                    titles=["¡Feliz cumpleaños!", "Tu día", "Sonríe", "Un deseo", "Las velas", "Un abrazo"])
+        with patch("studio.video_studio_analysis.requests.post") as post:
+            post.return_value.__enter__.return_value.iter_content.return_value = [
+                json.dumps({"status": "completed", "output": [{"type": "message", "content": [
+                    {"type": "output_text", "text": json.dumps(plan)}]}]}).encode()]
+            result = self.api.post(self.base_url + "/analyze", {
+                "category": "birthday", "prompt": "Un cumpleaños para Ana"}, format="json").data
+        self.assertEqual(result["language_code"], "es")
+        preview = self.api.post(self.base_url + "/birthday-wishes/preview", {
+            "prompt": result["script"], "answers": {"recipient": "Ana"}, "language_code": "es",
+            "titles": result["titles"]}, format="json").data
+        self.assertEqual(preview["scenes"][0]["title"], "¡Feliz cumpleaños! · Ana")
 
     def test_only_the_listed_test_account_can_preview(self):
         other = APIClient()
@@ -312,8 +411,29 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual((first.status_code, repeat.status_code), (202, 200))
         self.assertEqual(first.data["id"], repeat.data["id"])
         self.assertEqual(first.data["duration"], 30)
+        original = quote.data["scenes"]
+        self.assertEqual(original[0]["title"], "Happy birthday, Maya!")
+        again = self.api.post(base + "/quotes", {
+            "kind": "template", "template_id": "party-surprise", "sample": True, "trial": True,
+        }, format="json")
+        self.assertEqual(again.status_code, 200, again.data)
+        next_scenes = again.data["scenes"]
+        self.assertNotEqual(original[0]["design"], next_scenes[0]["design"])
+        self.assertEqual(len({s["picture"] for s in original + next_scenes}), 12)
+        self.assertEqual(Quote.objects.get(pk=payload["quote_id"]).payload["scenes"], original)
         plans = self.api.get(base + "/plans").data
         self.assertEqual(plans["free_allowances"][0]["remaining"], 5)
+        # A draft opened on another device can have the same initial selection.
+        stale = Quote.objects.get(pk=again.data["id"])
+        stale.payload["scenes"] = original
+        stale.save(update_fields=["payload"])
+        second = self.api.post(base + "/jobs", {"quote_id": str(stale.pk)}, format="json",
+                               HTTP_IDEMPOTENCY_KEY="other-device-job")
+        self.assertEqual(second.status_code, 202, second.data)
+        stale.refresh_from_db()
+        fresh = stale.payload["scenes"]
+        self.assertNotEqual(original[0]["design"], fresh[0]["design"])
+        self.assertEqual(len({s["picture"] for s in original + fresh}), 12)
         self.assertFalse(Rate.objects.get(pk="studio-export-template").enabled)
 
     @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_AVATAR_COST=30, VIDEO_STUDIO_SONG_COST=1,

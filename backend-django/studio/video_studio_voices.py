@@ -51,7 +51,7 @@ def _catalogue():
         languages = {
             str(item.get("language", "")).casefold()
             for item in row.get("verified_languages") or [] if isinstance(item, dict)
-            and item.get("model_id") in ("", MODEL, None)
+            and item.get("model_id") in ("", MODEL, "eleven_v3", "eleven_v4", None)
         }
         if labels.get("language"):
             languages.add(str(labels["language"]).casefold())
@@ -66,7 +66,7 @@ def _catalogue():
     return voices
 
 
-def choose(text, context="", kind="template", previous=""):
+def choose(text, context="", kind="template", previous="", language_code=""):
     fallback = settings.ELEVENLABS_VOICE_ID
     if not VOICE_ID.fullmatch(fallback):
         fallback = ""
@@ -84,6 +84,7 @@ def choose(text, context="", kind="template", previous=""):
     language = re.search(r"\b(?:in|speak|voice)\s+(english|hindi|tamil|telugu)\b", cues)
     scripts = {code: sum(start <= char <= end for char in text) for code, (start, end) in SCRIPT.items()}
     preferred = LANGUAGES[language[1]] if language else max(scripts, key=scripts.get) if any(scripts.values()) else ""
+    preferred = language_code or preferred
     desired_gender = {"feminine": "female", "masculine": "male"}.get(gender[1], gender[1]) if gender else ""
     tones = [synonyms for synonyms in STYLE.values() if words & synonyms]
     if not tones:

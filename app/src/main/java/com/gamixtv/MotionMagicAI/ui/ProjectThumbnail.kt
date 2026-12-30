@@ -63,10 +63,13 @@ internal fun ProjectThumbnail(path: String?, video: Boolean, size: Dp = 64.dp, m
     val display = remember(bitmap, obscured) { bitmap?.let { if(obscured) obscurePreview(it) else it } }
     Box(
         modifier.clip(RoundedCornerShape(13.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFFB522DF), Color(0xFF5444FF), Color(0xFF13B9F0)))),
+            .background(Brush.linearGradient(if(video && display != null && !obscured)
+                listOf(Color(0xFF201A38), Color(0xFF101831))
+            else listOf(Color(0xFFB522DF), Color(0xFF5444FF), Color(0xFF13B9F0)))),
         contentAlignment = Alignment.Center,
     ) {
-        if (display != null) Image(display.asImageBitmap(), null, Modifier.fillMaxSize().then(if(obscured) Modifier.blur(18.dp) else Modifier), contentScale = contentScale, filterQuality = FilterQuality.High)
+        if (display != null) Image(display.asImageBitmap(), null, Modifier.fillMaxSize().then(if(obscured) Modifier.blur(18.dp) else Modifier),
+            contentScale = if(video && !obscured) ContentScale.Fit else contentScale, filterQuality = FilterQuality.High)
         if(!obscured && (video || bitmap == null)) Icon(if (video) Icons.Rounded.PlayCircle else Icons.Rounded.AutoAwesome, null,
             tint = Color.White, modifier = Modifier.size(if (bitmap == null) 30.dp else 25.dp))
     }
@@ -113,8 +116,14 @@ private fun decodeThumbnail(path: String?, video: Boolean): Bitmap? {
         val retriever = MediaMetadataRetriever()
         val frame = try {
             retriever.setDataSource(path)
-            if (Build.VERSION.SDK_INT >= 27) retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 320)
-            else retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)?.let { frame ->
+            // Decode beyond the initial fade. The closest key frame is often entirely black.
+            val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+            val timeUs = minOf(750L, (durationMs ?: 1500L) / 2).coerceAtLeast(0) * 1000
+            if (Build.VERSION.SDK_INT >= 27) {
+                retriever.getScaledFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST, 320, 320)
+                    ?: retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 320, 320)
+            } else (retriever.getFrameAtTime(timeUs, MediaMetadataRetriever.OPTION_CLOSEST)
+                ?: retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC))?.let { frame ->
                 val scale = 320f / maxOf(frame.width, frame.height)
                 val scaled = Bitmap.createScaledBitmap(frame, (frame.width * scale).toInt().coerceAtLeast(1), (frame.height * scale).toInt().coerceAtLeast(1), true)
                 if (scaled !== frame) frame.recycle()

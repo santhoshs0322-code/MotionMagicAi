@@ -236,7 +236,8 @@ private fun LibraryItem.remoteThumbnail(account: String?): CloudThumbnailSource?
     val job = (this as? LibraryItem.Cloud)?.job ?: return null
     val output = job.outputAssetId ?: return null
     if(account == null || job.state !in setOf("succeeded", "downloading")) return null
-    return CloudThumbnailSource(output, account, job.thumbnailUrl, job.thumbnailState)
+    return CloudThumbnailSource(output, account, job.thumbnailUrl, job.thumbnailState,
+        job.thumbnailSize.takeIf { job.kind == "video" })
 }
 
 @Composable

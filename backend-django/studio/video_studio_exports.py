@@ -17,6 +17,7 @@ from django.conf import settings
 from django.utils import timezone
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
+from .video_studio_language import speech_request
 from . import fal, fal_catalog, services, storage, video_studio_voices, video_studio_render
 from .errors import Problem
 from .models import Job, Quote, Rate
@@ -121,6 +122,8 @@ def create_quote(account, kind, data, storyboard=None):
         payload["aspect_ratio"] = "9:16"
     if kind in DURATIONS:
         payload["duration"] = DURATIONS[kind]
+    if kind in ("avatar", "template"):
+        payload["language_code"] = data.get("language_code", "")
     if storyboard:
         ratio = data.get("aspect_ratio", "9:16")
         if not isinstance(ratio, str) or ratio not in video_studio_render.FORMATS:
@@ -217,7 +220,7 @@ def _speech(job, text, duration, directory, voice_id, key=None, pause=0.15):
     with requests.post(
         f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}",
         params={"output_format": "mp3_44100_128"}, headers={"xi-api-key": settings.ELEVENLABS_API_KEY},
-        json={"text": text, "model_id": video_studio_voices.MODEL}, timeout=(5, 50),
+        json=speech_request(text, video_studio_voices.MODEL, job.quote.payload.get("language_code", "")), timeout=(5, 50),
         stream=True, allow_redirects=False,
     ) as response, original.open("wb") as target:
         if response.status_code != 200:
@@ -331,14 +334,14 @@ def _continuous_template(job, directory, stage):
     else:
         lines = [scene["narration"].strip() or scene["title"] for scene in payload["scenes"]]
         text = " ".join(lines)
-        voice_id = video_studio_voices.choose(text, payload.get("voice_context", ""))
+        voice_id = video_studio_voices.choose(text, payload.get("voice_context", ""), language_code=payload.get("language_code", ""))
         if not voice_id:
             return fal.terminal(job, rejected=True)
         _save(job, "speech_requested")
         with requests.post(
             f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps",
             params={"output_format": "mp3_44100_128"}, headers={"xi-api-key": settings.ELEVENLABS_API_KEY},
-            json={"text": text, "model_id": video_studio_voices.MODEL},
+            json=speech_request(text, video_studio_voices.MODEL, payload.get("language_code", "")),
             timeout=(5, 50), stream=True, allow_redirects=False,
         ) as response:
             if response.status_code != 200:
@@ -521,7 +524,7 @@ def advance(job):
                     _copy_object(_audio_key(job), voice, MAX_AUDIO)
             else:
                 text = payload.get("narration", payload["prompt"])
-                voice_id = video_studio_voices.choose(text, payload.get("voice_context", ""), kind)
+                voice_id = video_studio_voices.choose(text, payload.get("voice_context", ""), kind, language_code=payload.get("language_code", ""))
                 if not voice_id:
                     return fal.terminal(job, rejected=True)
                 _save(job, "speech_requested")

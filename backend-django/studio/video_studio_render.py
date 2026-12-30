@@ -3,8 +3,9 @@
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps, ImageStat
+from .video_studio_language import draw_shaped, needs_shaping, script_font
 from .video_studio_styles import TRACKS, STYLES
-from . import video_studio_birthday as birthday
+from . import video_studio_birthday as birthday, video_studio_cards
 
 FORMATS = {"9:16": (540, 960), "16:9": (960, 540), "1:1": (720, 720)}
 FONT = Path("/usr/share/fonts/truetype/dejavu")
@@ -128,7 +129,7 @@ BIRTHDAY_COLORS = ("#ffd36b", "#ff9bc9", "#77f4ed", "#c6a9ff", "#fff1bc")
 
 def _fit(draw, text, face, maximum, width, height):
     for points in range(maximum, 7, -1):
-        font = ImageFont.truetype(str(FONT / face), points)
+        font = ImageFont.truetype(str(script_font(text) or FONT / face), points)
         if maximum > 28 and points > 20 and any(draw.textlength(word, font=font) > width for word in text.split()):
             continue
         lines = _wrap(draw, text, font, width)
@@ -178,6 +179,12 @@ def _stock_type(headline, spoken, category, bounds, size, accent):
         headline = headline.upper()
     if spoken.rstrip(" .!?").casefold() == headline.rstrip(" .!?").casefold():
         spoken = ""
+    if needs_shaping(headline + spoken):
+        title_height = height // 2 if spoken else height
+        draw_shaped(layer, headline, (x, top, width, title_height), "#fff3ce" if serif else "#ffffff")
+        if spoken:
+            draw_shaped(layer, spoken, (x, top + title_height, width, height - title_height), "#ffffff", caption=True)
+        return layer
     font, title, h = _fit(draw, headline, face, 74, width - 8, min(208, height // 2))
     if spoken:
         body, caption, ch = _fit(draw, spoken, "DejaVuSans.ttf", 26, width, height - h - 46)
@@ -203,9 +210,21 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
     background_file = directory / f"visual-{index}.jpg"
     overlay_file = directory / f"type-{index}.png"
     photo_file = directory / f"photo-{index}.png"
-    if category == "birthday" and stock_clip is None and "birthday_card" in scene:
-        paper, layer = birthday.compose(scene["birthday_card"], size, scene["title"],
-                                        scene["narration"] if subtitles else "", photo, _wrap)
+    if stock_clip is None and ("picture" in scene or "birthday_card" in scene):
+        spoken = scene["narration"] if subtitles else ""
+        if "picture" in scene:
+            paper, layer = video_studio_cards.compose(scene, size, spoken, photo, _wrap, category, PALETTES[category])
+        else:
+            paper, layer = birthday.compose(scene["birthday_card"], size, scene["title"], spoken, photo, _wrap)
+        if category not in ("birthday", "celebration"):
+            paper.paste(layer, mask=layer)
+            paper.save(background_file, quality=95)
+            seconds = scene["duration_seconds"]
+            video = directory / f"part-{index}.mp4"
+            ffmpeg("-loop", 1, "-framerate", 24, "-i", background_file, *audio_input,
+                   "-vf", f"fade=in:d=0.18,fade=out:st={seconds - .18}:d=0.18,format=yuv420p",
+                   *encode(seconds, 1), "-c:v", "libx264", "-threads", 2, "-preset", "veryfast", video)
+            return video
         paper.save(background_file, quality=95)
         layer.save(overlay_file)
         seconds = scene["duration_seconds"]

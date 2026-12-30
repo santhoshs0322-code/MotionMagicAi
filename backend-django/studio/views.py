@@ -254,6 +254,8 @@ def job_public(job, thumbnail_s3=None):
             "story_scenes_done": job.provider_context.get("scenes_done", 0),
             "story_scenes_total": payload.get("units", 0) // 15 if payload.get("model") == "motion:long-story" else 0,
             "title": payload.get("prompt", "AI creation")[:55], "kind": payload.get("kind"), "aspect_ratio": payload.get("aspect_ratio"), "duration": payload.get("units", 0) if payload.get("kind") == "video" else 0}
+    if thumbnail and job.output.mime == "video/mp4":
+        public["thumbnail_size"] = job.output.thumbnail_size
     if payload.get("video_studio_export"):
         public["duration"] = payload.get("duration", payload["units"])
         if job.provider_context.get("voice_cuts"):

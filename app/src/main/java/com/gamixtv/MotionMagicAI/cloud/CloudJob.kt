@@ -23,6 +23,7 @@ data class CloudJob(
     val storyScenesDone: Int = 0,
     val storyScenesTotal: Int = 0,
     val studioProgress: String = "",
+    val thumbnailSize: Int = 0,
 ) {
     val isGenerating: Boolean get() = state in setOf("queued", "submitting", "running", "uncertain")
     val isActive: Boolean get() = state in setOf("queued", "submitting", "running", "uncertain", "downloading")
@@ -82,6 +83,7 @@ data class CloudJob(
             createdAt = runCatching { OffsetDateTime.parse(json.optString("created_at")).toInstant().toEpochMilli() }.getOrDefault(0),
             thumbnailUrl = json.optString("thumbnail_url").takeUnless { it.isBlank() || it == "null" },
             thumbnailState = json.optString("thumbnail_state", "none"),
+            thumbnailSize = json.optInt("thumbnail_size", 0),
             storyScenesDone = json.optInt("story_scenes_done"),
             storyScenesTotal = json.optInt("story_scenes_total"),
             studioProgress = json.optString("studio_progress"),

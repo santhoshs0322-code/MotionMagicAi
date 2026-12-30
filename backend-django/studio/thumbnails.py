@@ -39,13 +39,27 @@ def claim(identifier=None):
 
 def render(source, destination):
     # Local files only: the decoder cannot follow remote or embedded network URLs.
-    subprocess.run([
+    video = source.suffix == ".mp4"
+    command = [
         "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-max_alloc", "67108864",
-        "-protocol_whitelist", "file,pipe", "-threads", "1", "-f", "mov" if source.suffix == ".mp4" else "image2", "-i", str(source),
+        "-protocol_whitelist", "file,pipe", "-threads", "1", "-f", "mov" if video else "image2", "-i", str(source),
+    ]
+    output = [
         "-map", "0:v:0", "-frames:v", "1", "-an", "-sn",
         "-vf", "scale=480:480:force_original_aspect_ratio=decrease:force_divisible_by=2",
         "-threads", "1", "-filter_threads", "1", "-q:v", "4", "-f", "image2", "-y", str(destination),
-    ], check=True, timeout=30, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    ]
+    # Studio videos fade in from black. A short clip can end before the seek point.
+    for seek in ([["-ss", "0.75"], []] if video else [[]]):
+        try:
+            subprocess.run(command + seek + output, check=True, timeout=30,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except subprocess.CalledProcessError:
+            if not seek:
+                raise
+            continue
+        if destination.is_file() and destination.stat().st_size:
+            break
 
 
 def generate(identifier=None):

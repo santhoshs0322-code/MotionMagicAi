@@ -1,23 +1,11 @@
 """Birthday cards with a shuffled, quote-stable set of local backgrounds."""
-import random
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+from .video_studio_language import draw_shaped, needs_shaping, script_font
 
 ART = Path(__file__).with_name("birthday")
 STYLES = ("gold", "rose", "party")
-
-
-def shuffle_cards(scenes):
-    decks = [random.sample(range(4), 2) for _ in STYLES]
-    first = random.sample(range(3), 3)
-    second = random.sample(range(3), 3)
-    if second[0] == first[-1]:
-        second.reverse()
-    order = first + second
-    for index, scene in enumerate(scenes):
-        style = order[index]
-        scene["birthday_card"] = style * 4 + decks[style].pop()
 
 
 def _paper(style, tile, size):
@@ -51,7 +39,7 @@ def _paper(style, tile, size):
     return paper.transpose(Image.Transpose.TRANSPOSE) if w > h else paper
 
 
-def _letter(layer, text, box, style, wrap, *, script=False, caption=False):
+def _letter(layer, text, box, style, wrap, *, script=False, caption=False, ink=None):
     x, y, width, height = box
     draw = ImageDraw.Draw(layer)
     text = " ".join(text.split())
@@ -59,14 +47,18 @@ def _letter(layer, text, box, style, wrap, *, script=False, caption=False):
         return
     if script and any(ord(c) > 591 for c in text):
         script = False
-    face = ART / ("greatvibes.ttf" if script else "fredoka.ttf")
+    if needs_shaping(text):
+        draw_shaped(layer, text, box, ink or ("#ffe1a0" if style == "gold" else "#462060"), caption=caption)
+        return
+    regional = script_font(text)
+    face = regional or ART / ("greatvibes.ttf" if script else "fredoka.ttf")
     # Fit by actual ink bounds, including the flourishes of script letters.
     low, high = 1, min(height * 2, 32 if caption else 164)
     best = None
     while low <= high:
         points = (low + high) // 2
         font = ImageFont.truetype(str(face), points)
-        if not script:
+        if not script and not regional:
             font.set_variation_by_axes([500 if caption else 650, 100])
         if points > 19 and any(draw.textlength(word, font=font) > width for word in text.split()):
             high = points - 1
@@ -82,6 +74,10 @@ def _letter(layer, text, box, style, wrap, *, script=False, caption=False):
         raise ValueError("Birthday text exceeds available space")
     font, lines, left, top, right, bottom = best
     pos = (x + (width - right - left) // 2, y + (height - top - bottom) // 2)
+    if ink:
+        draw.multiline_text(pos, lines, font=font, fill=ink, align="center",
+                            stroke_width=int(script and font.size > 46 and not caption))
+        return
     ink = {"gold": "#ffe1a0", "rose": "#871034", "party": "#462060"}[style]
     if caption:
         draw.multiline_text(pos, lines, font=font, fill=ink, align="center")
