@@ -9,6 +9,12 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,14 +65,76 @@ internal fun AuroraLoader(message: String) {
     }
 }
 
+internal data class PhotoFrame(
+    val mode: String = "fill", val x: Float = 0f, val y: Float = 0f,
+    val zoom: Float = 1f, val rotation: Int = 0
+) {
+    fun json() = JSONObject().put("mode", mode).put("x", x.toDouble()).put("y", y.toDouble())
+        .put("zoom", zoom.toDouble()).put("rotation", rotation)
+
+    companion object {
+        fun read(scene: JSONObject): PhotoFrame {
+            val raw = scene.optJSONObject("frame") ?: return PhotoFrame()
+            return PhotoFrame(raw.getString("mode"), raw.getDouble("x").toFloat(), raw.getDouble("y").toFloat(),
+                raw.getDouble("zoom").toFloat(), raw.getInt("rotation"))
+        }
+    }
+}
+
 @Composable
-private fun CanvasPhoto(uri: Uri?, encoded: String, modifier: Modifier) {
+private fun PhotoGestures(index: Int, frame: PhotoFrame, modifier: Modifier, update: (PhotoFrame) -> Unit) {
+    val current by rememberUpdatedState(frame)
+    val onChange by rememberUpdatedState(update)
+    Canvas(modifier.pointerInput(index) {
+        awaitEachGesture {
+            val start = awaitFirstDown().position
+            val edge = 28.dp.toPx()
+            val resize = minOf(start.x, size.width-start.x) < edge && minOf(start.y, size.height-start.y) < edge
+            val center = Offset(size.width / 2f, size.height / 2f)
+            var value = current
+            do {
+                val event = awaitPointerEvent()
+                val pan = event.calculatePan()
+                val corner = resize && event.changes.size == 1
+                val factor = if(corner) {
+                    val point = event.changes.first()
+                    (point.position-center).getDistance() / (point.previousPosition-center).getDistance().coerceAtLeast(1f)
+                } else event.calculateZoom()
+                value = value.copy(
+                    x = (value.x + (if(corner) 0f else pan.x / size.width)).coerceIn(-.45f, .45f),
+                    y = (value.y + (if(corner) 0f else pan.y / size.height)).coerceIn(-.45f, .45f),
+                    zoom = (value.zoom * factor).coerceIn(.5f, 3f))
+                event.changes.forEach { it.consume() }
+                onChange(value)
+            } while(event.changes.any { it.pressed })
+        }
+    }) {
+        val inset = 7.dp.toPx()
+        for(x in listOf(inset, size.width-inset)) for(y in listOf(inset, size.height-inset)) {
+            val point = Offset(x,y)
+            drawLine(Color.White, point, Offset(x + (if(x==inset) 2 else -2)*inset,y), 3.dp.toPx())
+            drawLine(Color.White, point, Offset(x,y + (if(y==inset) 2 else -2)*inset), 3.dp.toPx())
+        }
+    }
+}
+
+@Composable
+internal fun CanvasPhoto(uri: Uri?, encoded: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop,
+                         frame: PhotoFrame? = null) {
     val context = LocalContext.current
+    var failed by remember(uri, encoded) { mutableStateOf(false) }
     val art by produceState<ImageBitmap?>(null, uri, encoded) {
+        value = null
         value = withContext(Dispatchers.IO) {
             runCatching {
-                if(uri != null) {
-                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                if(uri != null && android.os.Build.VERSION.SDK_INT >= 28) {
+                    val source = android.graphics.ImageDecoder.createSource(context.contentResolver, uri)
+                    android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        val longest = maxOf(info.size.width, info.size.height)
+                        if(longest > 1024) decoder.setTargetSampleSize((longest + 1023) / 1024)
+                    }.asImageBitmap()
+                } else if(uri != null) {
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true; inSampleSize = 1 }
                     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
                     opts.inJustDecodeBounds = false
                     while(maxOf(opts.outWidth, opts.outHeight) / opts.inSampleSize > 1024) opts.inSampleSize *= 2
@@ -77,25 +145,48 @@ private fun CanvasPhoto(uri: Uri?, encoded: String, modifier: Modifier) {
                 }
             }.getOrNull()
         }
+        failed = value == null
     }
-    art?.let { Image(it, null, modifier, contentScale = ContentScale.Crop) } ?: Spacer(modifier)
+    art?.let { image ->
+        if(frame == null) Image(image, if(uri != null) "Selected photo" else null, modifier, contentScale = scale)
+        else Canvas(modifier.background(Color(0xff14132e))) {
+            val sideways = frame.rotation % 180 != 0
+            val sx = size.width / (if(sideways) image.height else image.width)
+            val sy = size.height / (if(sideways) image.width else image.height)
+            val factor = frame.zoom * if(frame.mode == "fit") minOf(sx,sy) else maxOf(sx,sy)
+            withTransform({
+                translate(size.width * (.5f + frame.x), size.height * (.5f + frame.y))
+                rotate(frame.rotation.toFloat(), Offset.Zero)
+                scale(factor, factor, Offset.Zero)
+            }) {
+                drawImage(image, topLeft = Offset(-image.width / 2f, -image.height / 2f))
+            }
+        }
+    }
+        ?: Box(modifier, contentAlignment = Alignment.Center) {
+            if(failed) Text(if(uri != null) "Choose the photo again" else "Preview unavailable", fontSize = 12.sp)
+        }
 }
 
 @Composable
 internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, error: String, original: Uri?,
-                          stock: List<JSONObject>, back: () -> Unit, upload: suspend (Uri) -> String, submit: (JSONArray) -> Unit) {
+                          stock: List<JSONObject>, photos: MutableMap<String, Uri>, insufficient: Boolean, back: () -> Unit, upload: suspend (Uri) -> String, submit: (JSONArray) -> Unit) {
     val scenes = quote.getJSONArray("scenes")
     val rows = remember(quote) { mutableStateListOf<JSONObject>().apply {
         repeat(scenes.length()) { add(JSONObject(scenes.getJSONObject(it).toString())) }
     } }
     var index by remember(viewing) { mutableIntStateOf(0) }
-    var tab by remember { mutableStateOf("Text") }
+    var tab by remember { mutableStateOf(if(rows.first().has("photo_id")) "Photo" else "Text") }
     var playing by remember(viewing) { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var problem by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val photos = remember { mutableStateMapOf<Int, Uri>() }
     val row = rows[index]
+    val frame = PhotoFrame.read(row)
+    val hasPhoto = row.optString("photo_id").isNotBlank()
+    fun updateFrame(next: PhotoFrame) {
+        rows[index] = JSONObject(rows[index].toString()).put("frame", next.json())
+    }
     val disabled = busy || saving
     BackHandler { if(!disabled) back() }
     fun change(field: String, value: String) { rows[index] = JSONObject(rows[index].toString()).put(field, value) }
@@ -103,8 +194,10 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
         if(uri != null) scope.launch {
             saving = true
             try {
-                change("photo_id", upload(uri))
-                photos[index] = uri
+                val id = upload(uri)
+                photos[id] = uri
+                change("photo_id", id)
+                updateFrame(PhotoFrame())
                 problem = ""
             } catch(e: CancellationException) { throw e }
             catch(e: Exception) { problem = e.message ?: "Photo upload failed" }
@@ -124,9 +217,9 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
     val valid = count <= 330 && rows.all { it.optString("title").isNotBlank() && it.optString("narration").isNotBlank() }
     @Composable fun picture(i: Int, modifier: Modifier) {
         val item = rows[i]
-        val uri = if(item.optString("photo_id").isNotBlank()) photos[i] ?: original else null
+        val uri = if(item.optString("photo_id").isNotBlank()) photos[item.optString("photo_id")] ?: original else null
         if(uri == null && stock.getOrNull(i) != null) StockThumbnail(stock[i].getString("thumbnail"), modifier)
-        else CanvasPhoto(uri, quote.optJSONObject("artwork")?.optString(item.optString("picture")).orEmpty(), modifier)
+        else CanvasPhoto(uri, quote.optJSONObject("artwork")?.optString(item.optString("picture")).orEmpty(), modifier, frame = if(uri != null) PhotoFrame.read(item) else null)
     }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -147,7 +240,12 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
                     fontWeight = FontWeight.Bold, fontSize = if(row.optString("title").length > 36) 16.sp else 22.sp)
                 val timing = if(viewing) " · ~${row.getInt("duration_seconds")}s" else ""
                 Text("${index+1} / ${rows.size}$timing", Modifier.align(Alignment.TopEnd).padding(6.dp).background(Color(0xaa000000), shape).padding(6.dp), color = Color.White)
+                if(!viewing && !disabled && tab == "Photo" && hasPhoto)
+                    PhotoGestures(index, frame, Modifier.matchParentSize(), ::updateFrame)
             }
+            if(!viewing && tab == "Photo" && hasPhoto)
+                Text("Drag to move · Pinch or drag corners to resize", fontSize = 12.sp, color = StudioColors.primary)
+            SceneStrip(rows.size, index, ratio, disabled, { index = it; playing = false }) { i, modifier -> picture(i, modifier) }
             if(viewing) {
                 TextButton(onClick = { if(!playing && index == rows.lastIndex) index = 0; playing = !playing }) {
                     Text(if(playing) "Pause preview" else "▶  Preview scenes")
@@ -161,8 +259,25 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
                     for(label in listOf("Text","Photo","Voice")) FilterChip(tab == label, { tab = label }, { Text(label) }, Modifier.weight(1f), enabled = !disabled)
                 }
                 if(tab == "Photo") {
-                    OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) { Text("Replace scene photo") }
-                    if(row.optString("photo_id").isNotBlank()) TextButton(onClick = { change("photo_id", ""); photos.remove(index) }) { Text("Restore artwork") }
+                    if(hasPhoto) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            for(mode in listOf("fit", "fill")) FilterChip(frame.mode == mode,
+                                { updateFrame(PhotoFrame(mode = mode, rotation = frame.rotation)) },
+                                { Text(mode.replaceFirstChar { it.uppercase() }) })
+                            TextButton(onClick = { updateFrame(frame.copy(rotation = (frame.rotation + 90) % 360)) }) { Text("Rotate") }
+                            TextButton(onClick = { updateFrame(PhotoFrame()) }) { Text("Reset") }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Slider(frame.zoom, { updateFrame(frame.copy(zoom = it)) }, Modifier.weight(1f), valueRange = .5f..3f)
+                            Text("${(frame.zoom*100).toInt()}%")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }) {
+                            Text(if(hasPhoto) "Replace photo" else "Add photo")
+                        }
+                        if(hasPhoto) TextButton(onClick = { change("photo_id", ""); updateFrame(PhotoFrame()) }) { Text("Remove") }
+                    }
                 } else {
                     val field = if(tab == "Text") "title" else "narration"
                     OutlinedTextField(row.optString(field), { if(it.length <= (if(tab == "Text") 96 else 330)) change(field, it) },
@@ -174,17 +289,31 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
                     }
                 }
             }
-            LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(rows.size) { i ->
-                    Box(Modifier.size(96.dp, 64.dp).clip(shape).border(if(i==index) 3.dp else 0.dp, StudioColors.primary, shape)
-                        .clickable(enabled = !disabled) { index = i; playing = false }) { picture(i, Modifier.matchParentSize()) }
-                }
-            }
         }
         if(!valid || error.isNotBlank() || problem.isNotBlank()) Text(error.ifBlank { problem.ifBlank { "Fill each scene and keep narration within 330 characters." } }, color = MaterialTheme.colorScheme.error)
         val cost = quote.optLong("credits")
         Button(onClick = { playing = false; submit(JSONArray(rows.toList())) }, enabled = !disabled && valid, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 50.dp)) {
-            Text(if(!viewing) "Review video →" else if(cost == 0L) "Create video · Free allowance" else "Create video · $cost credits")
+            Text(if(!viewing) "Review video →" else if(insufficient) "Upgrade Plan · $cost credits needed" else if(cost == 0L) "Create video · Free allowance" else "Create video · $cost credits")
+        }
+    }
+}
+
+@Composable
+private fun SceneStrip(count: Int, selected: Int, ratio: Float, disabled: Boolean, select: (Int) -> Unit,
+                       picture: @Composable (Int, Modifier) -> Unit) {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(selected) {
+        if(state.layoutInfo.visibleItemsInfo.none { it.index == selected }) state.scrollToItem(selected)
+    }
+    val shape = RoundedCornerShape(10.dp)
+    LazyRow(Modifier.fillMaxWidth(), state = state,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+        items(count) { i ->
+            Box(Modifier.height(if(ratio < 1f) 88.dp else 52.dp).aspectRatio(ratio).clip(shape)
+                .border(if(i == selected) 3.dp else 0.dp, StudioColors.primary, shape)
+                .clickable(enabled = !disabled) { select(i) }) {
+                picture(i, Modifier.matchParentSize())
+            }
         }
     }
 }

@@ -1,5 +1,12 @@
 """Video Studio offers, separate from the live v1 credit-pack catalogue."""
 
+from django.db import transaction
+from django.db.models import Sum
+from django.utils import timezone
+
+from .models import Job, Ledger, Subscription
+
+
 PLANS = {
     "starter": ("Starter", 59900, 1000, 30, 15),
     "creator": ("Creator", 149900, 2500, 45, 45),
@@ -34,3 +41,38 @@ def plan_catalogue():
         }
         for slug, (name, price, credits, image_seconds, motion_seconds) in PLANS.items()
     ]
+
+
+@transaction.atomic
+def credit_usage(account):
+    """Show actual wallet credits and the verified grant for this billing period."""
+    from .services import wallet_for_update
+
+    wallet = wallet_for_update(account)
+    current = None
+    period = wallet.monthly_period_key
+    if period and wallet.monthly_expires_at and wallet.monthly_expires_at > timezone.now():
+        current = Subscription.objects.filter(
+            account=account, last_grant_key=period, state__in=("active", "grace", "cancelled"),
+            expires_at__gt=timezone.now(),
+        ).first()
+    result = {
+        "plan": current.get_plan_display() if current else "Free",
+        "status": current.get_state_display() if current else "",
+        "expires_at": current.expires_at if current else None,
+        "available": wallet.available_paise,
+        "reserved": wallet.held_paise,
+        "monthly": wallet.monthly_available_paise,
+        "free": wallet.free_available_paise,
+        "purchased": wallet.topup_available_paise,
+    }
+    if current:
+        grant = Ledger.objects.filter(account=account, reference=period, kind="subscription").values_list(
+            "balance_delta", flat=True).first()
+        if grant is not None:
+            # Reservations from a prior period may still be settling after renewal.
+            held = Job.objects.filter(account=account, monthly_period_key=period, settled_at__isnull=True).aggregate(
+                total=Sum("monthly_reserved_paise"))["total"] or 0
+            result.update(monthly_granted=grant, monthly_reserved=held,
+                          monthly_used=max(0, grant - held - result["monthly"]))
+    return result

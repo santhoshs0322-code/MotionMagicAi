@@ -15,7 +15,7 @@ class StockTests(SimpleTestCase):
             self.assertEqual(rows[1]["title"], "My own words")
             self.assertEqual(rows[-1]["title"], "My ending")
             self.assertEqual(len({row["id"] for row in rows}), 6)
-        self.assertEqual(len(groups), 6)
+        self.assertEqual(groups, {"birthday", "celebration", "travel", "training", "corporate", "social", "other"})
 
     def test_destination_overrides_default_script(self):
         slug = "weekend-in-jaipur"

@@ -292,7 +292,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
         }
         val warning = if(reference && quote.draft.generatedAudio) "This keeps the reference's existing audio. A silent reference stays silent; no new audio is generated." else null
         CreationReviewDialog(quote.image, quote.title, details, quote.chargePaise, quote.availablePaise, notes, warning,
-            vm::dismissCloudQuote, vm::confirmCloudGeneration, { vm.dismissCloudQuote(); vm.go(Screen.PLANS) }, photoEdit = photoEdit)
+            vm::dismissCloudQuote, vm::confirmCloudGeneration, { vm.dismissCloudQuote(); vm.go(Screen.PLANS) }, photoEdit = photoEdit, showUpgrade = vm.studioPlans != null)
     }
     if(work == null && vm.cloudQuote == null && vm.failure == null && vm.info == null) {
         vm.generationStartedNotice?.takeIf { it.accountId == vm.activeAccountId }?.let { notice ->

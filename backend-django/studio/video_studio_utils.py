@@ -38,17 +38,33 @@ def _sentence_lines(prompt, slots):
     ]
 
 
-def _scene_seconds(line, minimum, canvas):
+# Bounded playback rates applied once to the whole narration, preserving pitch.
+VOICE_RATES = {"slow": .80, "relaxed": .86, "lively": .95, "fast": 1.06}
+
+
+def narration_pace(idea, category, planned=None):
+    if re.search(r"\b(?:too fast|not (?:too )?fast|slow(?:ly)?|unhurried|gentle|soothing|calm)\b", idea, re.I):
+        return "slow"
+    if re.search(r"\b(fast|quick|rapid) (?:speech|narrat\w*|voice\w*)|\b(?:speak|talk|narrate) (?:fast|quickly)\b", idea, re.I):
+        return "fast"
+    if isinstance(planned, str) and planned in VOICE_RATES:
+        return planned
+    if re.search(r"\b(energetic|upbeat|exciting|lively)\b", idea, re.I):
+        return "lively"
+    return "slow" if category == "training" else "relaxed"
+
+
+def _scene_seconds(line, minimum, canvas, pace):
     if not canvas:
         return max(minimum, math.ceil(len(line) / 16) + 1)
     # Preview only. The export uses the timestamps of the continuous voiceover.
     dense = len(re.findall(r"[ぁ-ヿ一-鿿가-힣]", line))
     speech = max(len(line.split()) / 2.5, (len(line) - dense) / 15 + dense / 5)
     pauses = len(re.findall(r"[,;:!?…。！，、।]", line)) * .2
-    return max(1, math.ceil(speech + pauses))
+    return max(1, math.ceil((speech + pauses) / VOICE_RATES[pace]))
 
 
-def _scenes(template, prompt, asset=None, *, planned=False, canvas=False):
+def _scenes(template, prompt, asset=None, *, planned=False, canvas=False, pace="relaxed"):
     elapsed = 0
     result = []
     shots = template["scenes"]
@@ -62,7 +78,7 @@ def _scenes(template, prompt, asset=None, *, planned=False, canvas=False):
     }
     for index, (scene_id, title, seconds, photo_slot) in enumerate(shots):
         line = narration.get(index, "")
-        seconds = _scene_seconds(line, seconds, canvas)
+        seconds = _scene_seconds(line, seconds, canvas, pace)
         row = {"id": scene_id, "layout_index": index, "title": title, "start_seconds": elapsed,
                "duration_seconds": seconds, "photo_slot": photo_slot, "narration": line}
         if asset is not None and photo_slot:
@@ -107,6 +123,7 @@ def _optional_text(value, maximum):
 
 # A photo can always be skipped. The existing animation fills its slot.
 PHOTO_SUGGESTIONS = {
+    "other": "Add a photo for the opening scene",
     "birthday": "Add a photo of the birthday star",
     "celebration": "Add a photo of the occasion",
     "travel": "Add a photo from your trip",
@@ -186,6 +203,17 @@ def _script_headings(scenes):
             scene["title"] = title
 
 
+def _photo_frame(raw):
+    if not isinstance(raw, dict) or raw.keys() != {"mode", "x", "y", "zoom", "rotation"}:
+        raise Problem("Invalid photo framing.")
+    if raw["mode"] not in ("fit", "fill") or type(raw["rotation"]) is not int or raw["rotation"] not in (0, 90, 180, 270):
+        raise Problem("Invalid photo orientation.")
+    for key, low, high in (("x", -.45, .45), ("y", -.45, .45), ("zoom", .5, 3)):
+        if type(raw[key]) not in (int, float) or not low <= raw[key] <= high:
+            raise Problem("Invalid photo size or position.")
+    return raw
+
+
 def prepare_template_preview(account, slug, template, data):
     prompt = _optional_text(data.get("prompt", ""), min(CREATION_PROMPT_MAX_LENGTH, NARRATION_LIMIT)) or template["default_prompt"]
     answers = data.get("answers", {})
@@ -202,7 +230,10 @@ def prepare_template_preview(account, slug, template, data):
 
     titles = data.get("titles", [])
     canvas = data.get("canvas") is True
-    if not isinstance(titles, list) or not (len(titles) <= 12 if canvas else len(titles) in (0, 6)):
+    pace = data.get("voice_pace", "relaxed")
+    if not isinstance(pace, str) or pace not in VOICE_RATES:
+        raise Problem("Invalid narration pace.")
+    if not isinstance(titles, list) or not ((not titles or 4 <= len(titles) <= 12) if canvas else len(titles) in (0, 6)):
         raise Problem("Invalid number of scene titles.")
     titles = [_optional_text(title, 40) for title in titles]
     if any(not title for title in titles):
@@ -232,7 +263,9 @@ def prepare_template_preview(account, slug, template, data):
             raise Problem("Each scene needs one complete line.")
         template = dict(template, scenes=[(f"scene-{i}", titles[i], 0, i == 0 and asset is not None)
                                          for i in range(len(titles))])
-    scenes, elapsed = _scenes(template, prompt, asset, planned=bool(titles), canvas=canvas)
+    scenes, elapsed = _scenes(template, prompt, asset, planned=bool(titles), canvas=canvas, pace=pace)
+    if canvas and asset is not None:
+        scenes[0].update(photo_id=str(asset.pk), photo_slot=True)
     if not titles and slug == "weekend-in-jaipur" and "jaipur" not in prompt.casefold():
         scenes[4]["title"] = "Local flavours"
         scenes[0]["title"] = "The journey begins"
@@ -271,7 +304,7 @@ def prepare_template_preview(account, slug, template, data):
             line = _optional_text(row.get("narration"), 330)
             if not title or not line:
                 raise Problem("Each scene needs a title and a voiceover.")
-            duration = _scene_seconds(line, template["scenes"][scene["layout_index"]][2], canvas)
+            duration = _scene_seconds(line, template["scenes"][scene["layout_index"]][2], canvas, pace)
             scene.update(title=title, narration=line, start_seconds=elapsed, duration_seconds=duration)
             elapsed += duration
         prompt = " ".join(s["narration"] for s in scenes)
@@ -296,6 +329,8 @@ def prepare_template_preview(account, slug, template, data):
                 scene["photo_slot"] = bool(row["photo_id"])
                 if scene["photo_slot"]:
                     scene["photo_id"] = str(services.source_asset(account, row["photo_id"], "image", {}).pk)
+            if scene.get("photo_id") and "frame" in row:
+                scene["frame"] = _photo_frame(row["frame"])
     return {
         "music": soundtrack(response_answers.get("tone", prompt), template["category"]),
         "template_id": slug,

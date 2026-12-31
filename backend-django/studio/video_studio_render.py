@@ -10,6 +10,7 @@ from . import video_studio_birthday as birthday, video_studio_cards
 FORMATS = {"9:16": (540, 960), "16:9": (960, 540), "1:1": (720, 720)}
 FONT = Path("/usr/share/fonts/truetype/dejavu")
 PALETTES = {
+    "other": ("#110e24", "#46296a", "#ffca89", "#bfacff"),
     "travel": ("#082f38", "#246c65", "#ffc779", "#aaead4"),
     "birthday": ("#1c0935", "#b32a71", "#ffa3bd", "#ffd581"),
     "celebration": ("#26152d", "#a85443", "#ffcb9e", "#f8a8cd"),

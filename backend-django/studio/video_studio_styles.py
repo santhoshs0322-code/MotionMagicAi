@@ -39,6 +39,7 @@ STYLES = {
 }
 
 _FALLBACK = {
+    "other": "camera books spark heart music play",
     "birthday": "balloons gift cake music heart spark",
     "travel": "plane compass camera mountains sun city",
     "corporate": "city team chart screen target mail",
@@ -46,8 +47,30 @@ _FALLBACK = {
     "celebration": "heart rings mail calendar gift spark",
     "social": "camera play music spark chat heart",
 }
+OTHER_CUES = {
+    "personal-milestone": "achievement goal success motivation",
+    "thank-you-note": "thanks gratitude appreciation",
+    "friendship-memories": "friends bestie",
+    "love-letter": "romance romantic couple",
+    "family-album": "parents childhood",
+    "pet-adoption": "puppy dog kitten cat adopt adopting rescue pets",
+    "mindful-pause": "mindfulness meditation relax breathing",
+    "fitness-progress": "gym sports workout running marathon",
+    "garden-diary": "plants gardening balcony seeds",
+    "wildlife-journal": "wildlife nature birds animals forest",
+    "food-story": "recipe cooking kitchen cuisine",
+    "book-recommendation": "books novel reading",
+    "creative-process": "artist art painting sketch drawing",
+    "community-drive": "volunteers charity fundraiser cleanup",
+    "event-announcement": "concert festival invite invitation",
+    "science-explainer": "physics chemistry biology space astronomy",
+    "technology-update": "software app tech gadget coding",
+    "bedtime-tale": "fairytale fairy fable kids children",
+    "spoken-poetry": "poem poems poetry verse",
+}
 for _slug, (_category, _, _shots) in EXTRA.items():
     _words = set(_slug.split("-")) - {"for", "the", "birthday", "day"}
+    _words.update(OTHER_CUES.get(_slug, "").split())
     STYLES[_slug] = (" ".join(sorted(_words)), _FALLBACK[_category])
 
 
@@ -62,6 +85,9 @@ def match_template(templates, prompt, category):
     if not candidates:
         raise ValueError("Choose an available category.")
 
+    # Preserve automatic matching for callers using the original catalogue.
+    if not category:
+        candidates = [key for key in candidates if templates[key]["category"] != "other"] or candidates
     # Explicit occasions should outweigh incidental words like "party" or "team".
     if not category:
         for cues, group in (({"birthday", "bday"}, "birthday"),
@@ -79,9 +105,13 @@ def match_template(templates, prompt, category):
 
     def score(slug):
         title = set(slug.split("-")) - {"in", "a", "new", "day", "for", "the", "birthday"}
+        if category == "other":
+            return len((words - {"story", "you", "a", "the"}) & set(STYLES[slug][0].split()))
         return len(words.intersection(STYLES[slug][0].split())) * 2 + len(words & title)
 
     choice = max(candidates, key=score)
+    if category == "other" and not score(choice):
+        return "custom-story"
     if not score(choice) and not category:
         return "creator-reel"
     return choice
@@ -97,4 +127,11 @@ def soundtrack(prompt, category):
     ):
         if words.intersection(cues.split()):
             return name
+    if category == "other":
+        if words & {"quiet", "lantern", "love", "breath", "letter", "poetry", "family"}:
+            return "gentle"
+        if words & {"workout", "fitness", "run", "band", "finish"}:
+            return "energy"
+        if words & {"study", "science", "technology", "search"}:
+            return "focus"
     return {"celebration": "gentle", "corporate": "focus", "training": "focus", "social": "energy"}.get(category, "studio_music")

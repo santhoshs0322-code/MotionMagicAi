@@ -35,7 +35,7 @@ private fun CreationDialogFrame(tag: String, dismiss: () -> Unit, content: @Comp
 @Composable
 internal fun CreationReviewDialog(image: Boolean, model: String, details: List<Pair<String, String>>,
     charge: Long, balance: Long, notes: List<String>, warning: String?, dismiss: () -> Unit,
-    create: () -> Unit, addCredits: () -> Unit, photoEdit: Boolean = false) {
+    create: () -> Unit, addCredits: () -> Unit, photoEdit: Boolean = false, showUpgrade: Boolean = false) {
     val colors = StudioColors
     val enough = balance >= charge
     CreationDialogFrame("creation-review-dialog", dismiss) {
@@ -76,7 +76,7 @@ internal fun CreationReviewDialog(image: Boolean, model: String, details: List<P
             notes.forEach { Text(it, color = colors.muted, fontSize = 12.sp, lineHeight = 18.sp) }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            GradientButton(if(!enough) "Add credits" else if(photoEdit) "Generate" else if(image) "Create image" else "Create video",
+            GradientButton(if(!enough && showUpgrade) "Upgrade Plan" else if(!enough) "Add credits" else if(photoEdit) "Generate" else if(image) "Create image" else "Create video",
                 { if(enough) create() else addCredits() }, Modifier.testTag("creation-review-confirm"), icon = Icons.Rounded.AutoAwesome)
             TextButton(dismiss, Modifier.fillMaxWidth()) { Text(tr("Keep editing"), color = colors.primary) }
         }

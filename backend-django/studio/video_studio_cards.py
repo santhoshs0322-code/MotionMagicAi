@@ -42,6 +42,8 @@ TAGS = {
 # Only include occasion-specific pictures when requested. Share neutral shots
 # between related subjects so even generic scripts have two full decks.
 POOLS = {
+    "other": {"travel": [1, 5, 6, 7, 8, 9, 12], "training": [2, 8, 10, 15],
+              "social": [7, 10, 12], "celebration": [15]},
     "birthday": {"birthday": [0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15]},
     "travel": {"travel": [0, 1, 5, 6, 7, 8, 9, 10, 12, 13, 14, 15], "training": [15]},
     "celebration": {"celebration": [9, 12, 13, 15], "birthday": [5, 7, 9, 11, 14, 15, 13, 10]},
@@ -59,7 +61,25 @@ def choose_cards(scenes, category, previous=()):
     if category == "birthday":
         words[0].update(("cake", "gift", "balloons"))
     script = set.union(*words)
-    pool.update((category, i) for i, tags in enumerate(TAGS[category]) if script.intersection(tags.split()))
+    if category == "other":
+        # Match across the artwork library, including when narration is translated.
+        subject = scenes[0].get("template_id", "")
+        cues = set(subject.split("-"))
+        cues.update({
+            "creative-process": ["painting", "drawing"], "pet-adoption": ["dog"],
+            "mindful-pause": ["forest", "lake"], "family-album": ["home"],
+            "community-drive": ["recycle", "garden"], "event-announcement": ["concert"],
+            "bedtime-tale": ["lanterns", "stars"], "love-letter": ["sunset", "love"],
+            "personal-milestone": ["award"], "food-story": ["chef", "cooking"],
+            "wildlife-journal": ["lake", "forest"], "thank-you-note": ["flowers"],
+            "friendship-memories": ["train"], "spoken-poetry": ["beach", "sunset"],
+        }.get(subject, ()))
+        words[0].update(cues)
+        script.update(cues)
+        sources = TAGS
+    else:
+        sources = (category,)
+    pool.update((key, i) for key in sources for i, tags in enumerate(TAGS[key]) if script.intersection(tags.split()))
     available = {f"{key}-{i}": TAGS[key][i].split() for key, i in pool if f"{key}-{i}" not in old}
     if len(available) < len(scenes):
         for key, i in pool:
@@ -94,7 +114,7 @@ def ensure_fresh_cards(quote):
     scenes = quote.payload.get("scenes")
     category = quote.payload.get("template_category")
     # Canvas artwork has already been selected and reviewed by the user.
-    if category not in TAGS or not scenes or "picture" not in scenes[0] or scenes[0].get("canvas"):
+    if category not in POOLS or not scenes or "picture" not in scenes[0] or scenes[0].get("canvas"):
         return
     previous = last_cards(quote.account, category)
     if previous and (previous[0].get("design") == scenes[0]["design"] or
@@ -126,13 +146,28 @@ def _picture(key):
         return sheet.crop((x+5, y+5, x+sheet.width//4-5, y+sheet.height//4-5)).convert("RGB")
 
 
+def frame_photo(image, size, frame):
+    # Offsets are fractions of the canvas, measured from its centre.
+    if frame["rotation"]:
+        image = image.rotate(-frame["rotation"], expand=True)
+    w, h = size
+    fit = min if frame["mode"] == "fit" else max
+    scale = fit(w / image.width, h / image.height) * frame["zoom"]
+    left = image.width / 2 - w * (.5 + frame["x"]) / scale
+    top = image.height / 2 - h * (.5 + frame["y"]) / scale
+    # Sample directly into the output to avoid allocating oversized zoomed images.
+    return image.transform(size, Image.Transform.AFFINE, (1 / scale, 0, left, 0, 1 / scale, top),
+                           Image.Resampling.BICUBIC, fillcolor="#14132e")
+
+
 def compose(scene, size, spoken, photo, wrap, category, palette):
     w, h = size
     base, _, accent, _ = palette
     design = scene["design"]
     image = photo.convert("RGB") if photo is not None else _picture(scene["picture"])
     if scene.get("canvas"):
-        paper = ImageOps.fit(image, size, Image.Resampling.LANCZOS)
+        paper = (frame_photo(image, size, scene["frame"]) if photo is not None and scene.get("frame")
+                 else ImageOps.fit(image, size, Image.Resampling.LANCZOS))
         layer = Image.new("RGBA", size)
         y = int(h * {"Top": .08, "Middle": .36, "Bottom": .53}[scene["position"]])
         shade = Image.new("L", (1, h))

@@ -33,9 +33,40 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual(APIClient().get(self.base_url).status_code, 401)
         response = self.api.get(self.base_url, {"category": "training"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.data["total_count"], 120)
+        self.assertEqual(response.data["total_count"], 140)
         self.assertEqual(response.data["filtered_count"], 20)
         self.assertEqual(response.data["templates"][0]["id"], "new-hire-onboarding")
+
+    @override_settings(OPENAI_API_KEY="")
+    def test_other_category_matches_subjects_and_preserves_custom_topics(self):
+        for prompt, slug in (("Adopting a puppy", "pet-adoption"), ("A quiet bedtime tale", "bedtime-tale"),
+                             ("How lighthouses work", "custom-story")):
+            response = self.api.post(self.base_url + "/analyze", {
+                "category": "other", "prompt": prompt, "canvas": True}, format="json")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.data["template_id"], slug)
+            self.assertEqual(len(response.data["inputs"]), 20)
+            self.assertGreaterEqual(len(response.data["titles"]), 4)
+            if slug == "custom-story":
+                self.assertIn(prompt, response.data["script"])
+
+    def test_canvas_photo_coordinates_and_rotation(self):
+        from PIL import Image
+        from .video_studio_cards import frame_photo
+
+        image = Image.new("RGB", (120, 60), "red")
+        image.paste("blue", (60, 0, 120, 60))
+        for width, height in ((90, 160), (160, 90), (120, 120)):
+            frame = dict(mode="fit", x=.2, y=-.1, zoom=.5, rotation=90)
+            canvas = frame_photo(image, (width, height), frame)
+            cx, cy = round(width * .7), round(height * .4)
+            self.assertEqual(canvas.getpixel((cx, cy-6)), (255, 0, 0))
+            self.assertEqual(canvas.getpixel((cx, cy+6)), (0, 0, 255))
+            self.assertEqual(canvas.getpixel((1, 1)), (20, 19, 46))
+            frame.update(mode="fill", x=0, y=0, zoom=1, rotation=0)
+            canvas = frame_photo(image, (width, height), frame)
+            self.assertEqual(canvas.getpixel((0, 0)), (255, 0, 0))
+            self.assertEqual(canvas.getpixel((width-1, height-1)), (0, 0, 255))
 
     def test_card_layouts_render_in_all_formats(self):
         from PIL import Image
@@ -60,7 +91,7 @@ class VideoStudioAPITests(TestCase):
 
         from .video_studio_cards import choose_cards
         catalogue = self.api.get(self.base_url).data
-        self.assertEqual([item["count"] for item in catalogue["categories"]], [20] * 6)
+        self.assertEqual([item["count"] for item in catalogue["categories"]], [20] * 7)
         for slug, template in TEMPLATES.items():
             preview = prepare_template_preview(self.account, slug, template, {})
             first = preview["scenes"]
@@ -293,19 +324,19 @@ class VideoStudioAPITests(TestCase):
                        S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
     def test_canvas_lengths_and_review(self):
         url = "/api/v2/video-studio/quotes"
-        for count in (1, 3, 5, 8, 12, 13):
+        for count in (1, 3, 4, 5, 8, 12, 13):
             rows = [dict(title=f"Title {i}", narration=f"Voice {i}.") for i in range(count)]
             data = dict(kind="template", template_id="party-surprise", canvas=True,
                         titles=[r["title"] for r in rows], prompt="\n".join(r["narration"] for r in rows))
             result = self.api.post(url, data, format="json")
-            if count == 13:
+            if count < 4 or count > 12:
                 self.assertEqual(result.status_code, 400)
                 continue
             self.assertEqual(result.status_code, 200)
             self.assertLess(len(result.content), 512 * 1024)
             self.assertEqual(len(result.data["scenes"]), count)
             self.assertEqual(len(result.data["artwork"]), count)
-            if count == 3:
+            if count == 4:
                 initial = result.data["duration_seconds"]
                 rows[1]["narration"] = "Today we celebrate the wonderful memories that we have made together over the years."
                 for row, scene in zip(rows, result.data["scenes"]):
@@ -320,6 +351,43 @@ class VideoStudioAPITests(TestCase):
                 self.assertEqual(review.data["duration_seconds"], sum(s["duration_seconds"] for s in saved))
                 for row, scene in zip(rows, saved):
                     self.assertEqual({k: scene[k] for k in row}, row)
+
+    @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
+                       ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="test",
+                       S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_canvas_photo_and_narration_pace_survive_review(self):
+        url = "/api/v2/video-studio/quotes"
+        photo = Asset.objects.create(account=self.account, key=f"accounts/{self.account.pk}/image/uploaded/photo",
+                                     mime="image/jpeg", size=1200, ready=True)
+        data = dict(kind="template", template_id="party-surprise", canvas=True, photo_id=str(photo.pk),
+                    titles=["Welcome", "Celebrate", "Wish", "Cheers"],
+                    prompt="Happy birthday to you!\nWe wish you a wonderful year.\nMake a wish.\nCheers!",
+                    voice_pace="slow")
+        result = self.api.post(url, data, format="json")
+        self.assertEqual(result.status_code, 200)
+        scenes = result.data["scenes"]
+        self.assertEqual(scenes[0]["photo_id"], str(photo.pk))
+        self.assertNotIn("photo_id", scenes[1])
+        scenes[0]["frame"] = dict(mode="fit", rotation=90, zoom=1.25, x=-.2, y=.3)
+        review = self.api.post(url, dict(data, scene_edits=scenes), format="json")
+        self.assertEqual(review.status_code, 200)
+        payload = Quote.objects.get(pk=review.data["id"]).payload
+        self.assertEqual(payload["scenes"][0]["frame"], scenes[0]["frame"])
+        self.assertNotIn("frame", payload["scenes"][1])
+        scenes[0]["frame"]["zoom"] = 100
+        self.assertEqual(self.api.post(url, dict(data, scene_edits=scenes), format="json").status_code, 400)
+        self.assertEqual(payload["voice_rate"], .80)
+        self.assertEqual(payload["scenes"][0]["photo_id"], str(photo.pk))
+        self.assertTrue(payload["scenes"][0]["photo_slot"])
+        self.assertEqual(payload["input_key"], photo.key)
+        self.assertEqual(self.api.post(url, dict(data, voice_pace=99), format="json").status_code, 400)
+
+    def test_narration_pace_defaults_and_prompt(self):
+        from .video_studio_utils import narration_pace
+        self.assertEqual(narration_pace("Birthday wishes", "birthday"), "relaxed")
+        self.assertEqual(narration_pace("Speak slowly", "travel", "lively"), "slow")
+        self.assertEqual(narration_pace("Speak fast", "training"), "fast")
+        self.assertEqual(narration_pace("Upbeat party", "celebration"), "lively")
 
     def test_only_the_listed_test_account_can_preview(self):
         other = APIClient()

@@ -61,6 +61,37 @@ class CreditBucketTests(TestCase):
         return Asset.objects.create(account=self.account, key=f"accounts/{self.account.pk}/image/generated/{job.pk}/generated.png",
                                     mime="image/png", size=10, ready=True)
 
+    @override_settings(VIDEO_STUDIO_ENABLED=True, VIDEO_STUDIO_TESTER_EMAILS=frozenset({"buckets@example.test"}))
+    def test_plan_usage_tracks_real_grants_pending_jobs_and_renewal(self):
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION="Bearer " + issue_token(self.account))
+        url = "/api/v2/video-studio/plans"
+        self.assertNotIn("credit_usage", client.get(url).data)
+
+        def usage():
+            result = client.get(url, {"usage": "1"})
+            self.assertEqual(result.status_code, 200)
+            return result.data["credit_usage"]
+
+        self.topup()
+        self.assertEqual(usage()["plan"], "Free")
+        self.subscribe()
+        current = usage()
+        self.assertEqual((current["plan"], current["monthly_granted"], current["purchased"]), ("Creator", 1200, 500))
+        self.assertEqual(current["monthly_used"], 0)
+        job = self.job(100, "plan-usage-first")
+        current = usage()
+        self.assertEqual((current["monthly"], current["monthly_reserved"], current["monthly_used"]), (200, 1000, 0))
+        self.subscribe(order="GPA.next-period")
+        current = usage()
+        self.assertEqual((current["monthly"], current["monthly_reserved"], current["monthly_used"]), (1200, 0, 0))
+        self.assertEqual(current["reserved"], 1000)
+        services.finish_job(job.pk, "succeeded", 100, asset=self.output(job))
+        second = self.job(50, "plan-usage-next")
+        services.finish_job(second.pk, "succeeded", 50, asset=self.output(second))
+        current = usage()
+        self.assertEqual((current["monthly_used"], current["monthly"], current["reserved"]), (500, 700, 0))
+
     def test_monthly_spent_first_renewal_replaces_unused_and_topup_persists(self):
         self.subscribe()
         self.topup()

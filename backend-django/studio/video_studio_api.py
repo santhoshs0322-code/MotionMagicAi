@@ -8,7 +8,7 @@ from .errors import Problem
 from .video_studio_access import preview_allowed
 from . import video_studio_exports, video_studio_pixabay
 from .video_studio_generation import create_trial_quote, remaining_trial, trial_eligible, trial_options
-from .video_studio_plans import FREE_ALLOWANCES, FREE_AVATAR_SECONDS, plan_catalogue
+from .video_studio_plans import FREE_ALLOWANCES, FREE_AVATAR_SECONDS, plan_catalogue, credit_usage
 from .video_studio_presets import additional_templates
 from .video_studio_analysis import analyze
 from .video_studio_language import NAMES, checked_language
@@ -128,7 +128,9 @@ class Plans(VideoStudioAPI):
     def get(self, request):
         options = trial_options() if trial_eligible(request.user) else {}
         remaining = remaining_trial(request.user)
+        details = {"credit_usage": credit_usage(request.user)} if request.query_params.get("usage") == "1" else {}
         return ok(
+            **details,
             languages=NAMES, currency="INR", billing_period="month", checkout_enabled=False,
             plans=plan_catalogue(), free_avatar_max_seconds=FREE_AVATAR_SECONDS,
             generation={
@@ -176,7 +178,7 @@ class TemplatePreview(VideoStudioAPI):
 class StudioQuote(VideoStudioAPI):
     def post(self, request):
         authentication.rate_limit("video-studio-quote:" + str(request.user.pk), 20)
-        data = body(request, ("kind", "prompt", "category", "template_id", "titles", "canvas", "scene_edits", "language_code", "aspect_ratio", "photo_id", "answers", "mode", "style",
+        data = body(request, ("kind", "prompt", "category", "template_id", "titles", "canvas", "voice_pace", "scene_edits", "language_code", "aspect_ratio", "photo_id", "answers", "mode", "style",
                               "stock_tokens", "focus", "duration_seconds", "subtitles", "lyrics", "consent", "trial", "sample"))
         checked_language(data.get("language_code", ""))
         kind = data.get("kind")
@@ -213,7 +215,7 @@ class StudioQuote(VideoStudioAPI):
                 if not isinstance(slug, str) or slug not in TEMPLATES:
                     raise Problem("Choose a video template.")
                 storyboard = prepare_template_preview(
-                    request.user, slug, TEMPLATES[slug], {key: data[key] for key in ("prompt", "answers", "photo_id", "titles", "canvas", "scene_edits", "language_code") if key in data},
+                    request.user, slug, TEMPLATES[slug], {key: data[key] for key in ("prompt", "answers", "photo_id", "titles", "canvas", "voice_pace", "scene_edits", "language_code") if key in data},
                 )
                 storyboard["stock_clips"] = video_studio_pixabay.resolve(request.user, data.get("stock_tokens", []))
                 storyboard["template_category"] = TEMPLATES[slug]["category"]

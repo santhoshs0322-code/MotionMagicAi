@@ -133,6 +133,9 @@ def create_quote(account, kind, data, storyboard=None):
         if type(subtitles) is not bool:
             raise Problem("Choose whether to show subtitles.")
         narration = " ".join(storyboard["answers"].values())
+        if data.get("canvas") is True:
+            from .video_studio_utils import VOICE_RATES
+            payload["voice_rate"] = VOICE_RATES[data.get("voice_pace", "relaxed")]
         payload.update(music=storyboard["music"], scenes=storyboard["scenes"], duration=storyboard["duration_seconds"],
                        prompt=storyboard["prompt"], template_category=storyboard.get("template_category", ""),
                        stock_clips=storyboard.get("stock_clips", []), continuous_voiceover=True,
@@ -275,7 +278,7 @@ def _template_photo(job, directory, scene_key=None):
             if source.width * source.height > 16_000_000:
                 raise Image.DecompressionBombError
             photo = ImageOps.exif_transpose(source).convert("RGB")
-            photo.thumbnail((452, 500))
+            photo.thumbnail((1600, 1600) if payload.get("scenes") and payload["scenes"][0].get("canvas") else (452, 500))
     return photo
 
 
@@ -360,8 +363,12 @@ def _continuous_template(job, directory, stage):
         if seconds < minimum or seconds >= 89 or (not canvas and seconds > target * 2):
             raise SpeechTooLong
         if canvas:
-            # Keep the original pace. Estimated preview durations are not audio limits.
-            raw.replace(voice)
+            # Scale all timestamp boundaries to the resulting WAV below.
+            rate = payload.get("voice_rate", 1.0)
+            if rate == 1.0:
+                raw.replace(voice)
+            else:
+                _ffmpeg("-i", raw, "-af", f"atempo={rate:.6f}", voice)
         else:
             tempo = max(.9, seconds / target)
             _ffmpeg("-i", raw, "-af", f"atempo={tempo:.6f}", voice)

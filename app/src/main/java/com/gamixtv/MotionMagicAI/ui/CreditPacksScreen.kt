@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -54,62 +55,117 @@ internal data class CreditPacksState(
 )
 
 @Composable
-fun PlansScreen(vm: MotionViewModel) {
+fun PlansScreen(vm: MotionViewModel, onClose: () -> Unit = vm::back) {
     val activity = LocalActivity.current
     val account = vm.activeAccountId
     var comparison by remember(account) { mutableStateOf<JSONObject?>(null) }
-    var showComparison by remember(account) { mutableStateOf(false) }
+    var packs by remember(account) { mutableStateOf(false) }
+    var loading by remember(account) { mutableStateOf(account != null) }
     LaunchedEffect(account) {
         vm.refreshCloudCatalog()
         vm.refreshBilling()
-        if (account != null) {
-            comparison = try {
-                vm.videoStudioPlans(account)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                null
-            }
+    }
+    LaunchedEffect(account, packs) {
+        if (account == null || packs) return@LaunchedEffect
+        loading = true
+        try {
+            comparison = vm.studioRequest(account, "GET", "/plans?usage=1")
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            comparison = null
+        } finally {
+            loading = false
         }
     }
+    val data = comparison
+    if (!packs && loading) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        return
+    }
+    if (!packs && data != null) {
+        VideoStudioComparison(data, onClose) { packs = true }
+        return
+    }
+    val returnToPlan = {
+        loading = true
+        packs = false
+    }
+    androidx.activity.compose.BackHandler(enabled = packs) { returnToPlan() }
     CreditPacksContent(
         CreditPacksState(vm.walletCredits, vm.creditProducts, vm.cloudRates, vm.billingReady, vm.billingLoading,
             vm.billingBusy, vm.buyingProductId, vm.billingError, vm.cloudCatalogStatus, vm.creditProductPrices),
         onBuy = { sku -> if(activity == null) vm.message("Open the Android app to buy credits.") else vm.buy(activity, sku) },
         onMiniOpened = { vm.trackActivity("mini_pack_open", "credit-packs") },
         onMiniSelected = { sku -> vm.trackActivity("mini_pack_select", "mini-packs", sku) },
-        onRetry = { vm.refreshBilling(force = true) }, onBack = vm::back, onAccount = { vm.tab(Screen.PROFILE) },
-        onComparePlans = comparison?.let { { showComparison = true } },
+        onRetry = { vm.refreshBilling(force = true) }, onBack = if (packs) returnToPlan else onClose,
+        onAccount = { vm.tab(Screen.PROFILE) },
+        onComparePlans = data?.let { returnToPlan },
     )
-    if (showComparison) comparison?.let { VideoStudioComparison(it) { showComparison = false } }
 }
 
 @Composable
-private fun VideoStudioComparison(data: JSONObject, onClose: () -> Unit) {
+private fun VideoStudioComparison(data: JSONObject, onClose: () -> Unit, topUp: () -> Unit) {
+    var upgrades by remember { mutableStateOf(true) }
+    val back = { if (!upgrades) upgrades = true else onClose() }
+    androidx.activity.compose.BackHandler { back() }
     val currency = remember { NumberFormat.getCurrencyInstance().apply { currency = Currency.getInstance("INR") } }
     val usage = data.getJSONArray("free_allowances")
     val plans = data.getJSONArray("plans")
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("My Plan & Usage") },
-        text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                item { Text("One-time Free allowance", fontWeight = FontWeight.Bold) }
-                items(usage.length()) { index ->
-                    val item = usage.getJSONObject(index)
-                    val label = when (item.getString("id")) {
-                        "template_videos" -> "Template videos"
-                        "images" -> "AI images"
-                        "motion_seconds" -> "GenAI video seconds"
-                        else -> "Avatar videos"
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = back) { Icon(Icons.Rounded.ArrowBack, "Back") }
+                Text("My Plan", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(
+                StudioColors.primary.copy(alpha = .16f), StudioColors.surface)), PanelShape).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                data.optJSONObject("credit_usage")?.let { CreditUsage(it, compact = upgrades) }
+                    ?: Text("Credit breakdown unavailable")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    GradientButton("Upgrade Plan", onClick = { upgrades = true },
+                        modifier = Modifier.weight(1f).semantics { selected = upgrades }, icon = Icons.Rounded.ArrowUpward)
+                    TextButton(onClick = { upgrades = false }, modifier = Modifier.semantics { selected = !upgrades }) {
+                        Text("Usage", fontWeight = if (upgrades) FontWeight.Normal else FontWeight.Bold)
                     }
-                    val status = if (item.optBoolean("available")) "" else " · unavailable"
-                    Text("$label · ${item.getInt("remaining")} of ${item.getInt("included")}$status")
                 }
-                item { Text("Compare monthly plans", fontWeight = FontWeight.Bold) }
-                items(plans.length()) { index ->
-                    val plan = plans.getJSONObject(index)
-                    val price = currency.format(plan.getLong("monthly_price_paise") / 100.0)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Need credits now?", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = topUp) { Text("Top Up") }
+                }
+            }
+        }
+        if (!upgrades) {
+            item { Text("One-time free usage", fontWeight = FontWeight.Bold) }
+            item { Text("Separate from wallet credits. Includes reservations.", style = MaterialTheme.typography.bodySmall) }
+            items(usage.length()) { index ->
+                val item = usage.getJSONObject(index)
+                val label = when (item.getString("id")) {
+                    "template_videos" -> "Template videos"
+                    "images" -> "AI images"
+                    "motion_seconds" -> "GenAI video seconds"
+                    else -> "Avatar videos"
+                }
+                val total = item.getInt("included")
+                val remaining = item.getInt("remaining")
+                val status = if(remaining == 0) "Exhausted" else if(item.optBoolean("available")) "$remaining left" else "Unavailable"
+                Text(label, fontWeight = FontWeight.SemiBold)
+                Text("${total - remaining} of $total used · $status", style = MaterialTheme.typography.bodySmall)
+                LinearProgressIndicator(progress = { (total - remaining).toFloat() / total.coerceAtLeast(1) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+            }
+        } else {
+            item { Text("Monthly plans · Preview only", fontWeight = FontWeight.Bold) }
+            item { Text("Subscriptions are in preview. Only one-time top-ups are available to buy.") }
+            items(plans.length()) { index ->
+                val plan = plans.getJSONObject(index)
+                val price = currency.format(plan.getLong("monthly_price_paise") / 100.0)
+                Column(Modifier.fillMaxWidth().background(StudioColors.surface, PanelShape).padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${plan.getString("name")} · $price/month", fontWeight = FontWeight.SemiBold)
                     Text("${plan.getInt("monthly_credits")} credits/month")
                     Text("Image Story: ${plan.getInt("image_story_max_seconds")} sec · GenAI: ${plan.getInt("motion_max_seconds")} sec")
@@ -117,11 +173,42 @@ private fun VideoStudioComparison(data: JSONObject, onClose: () -> Unit) {
                         Text("Up to ${counts.getInt("image_stories_at_max")} Image Stories or ${counts.getInt("motion_videos_at_max")} GenAI videos at maximum duration")
                     }
                 }
-                item { Text("Draft prices and estimates. Each estimate uses the entire monthly balance on one video type. Subscription checkout is not available here yet.") }
             }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
-    )
+            item { Text("Draft prices and estimates. Each estimate uses the entire monthly balance on one video type. Subscription checkout is not available here yet.") }
+        }
+    }
+}
+
+@Composable
+private fun CreditUsage(usage: JSONObject, compact: Boolean) {
+    val numbers = remember { NumberFormat.getIntegerInstance() }
+    fun count(key: String) = numbers.format(usage.getLong(key))
+    val status = usage.optString("status")
+    val expiry = if(usage.isNull("expires_at")) null else runCatching {
+        java.time.Instant.parse(usage.getString("expires_at")).atZone(java.time.ZoneId.systemDefault())
+            .format(java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.MEDIUM))
+    }.getOrNull()
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(listOf(usage.getString("plan"), status).filter { it.isNotBlank() }.joinToString(" · "),
+            fontWeight = FontWeight.Bold, color = StudioColors.primary)
+        Text("${count("available")} available credits", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        if (compact) return@Column
+        if(expiry != null) Text("Period ends $expiry")
+        if(usage.has("monthly_granted")) {
+            Text("${count("monthly_used")} of ${count("monthly_granted")} monthly credits used")
+            Text("${count("monthly_reserved")} monthly credits reserved", style = MaterialTheme.typography.bodySmall)
+        }
+        for((label, key) in listOf("Monthly" to "monthly", "Free credits" to "free", "Purchased" to "purchased")) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(label)
+                Text(count(key), fontWeight = FontWeight.Bold)
+            }
+        }
+        Text("${count("reserved")} credits reserved across all jobs. Already excluded from available credits.",
+            style = MaterialTheme.typography.bodySmall)
+        Text("Monthly credits are used first, then free credits, then purchased credits.", style = MaterialTheme.typography.bodySmall)
+        HorizontalDivider()
+    }
 }
 
 private data class PackColors(val start: Color, val end: Color, val accent: Color, val buttonStart: Color, val buttonEnd: Color)
@@ -153,7 +240,7 @@ internal fun CreditPacksContent(state: CreditPacksState, onBuy: (String) -> Unit
         item { CreditShopHeader(onBack, onAccount) }
         item { CreditBalanceBanner(state.balance, Modifier.padding(horizontal = 14.dp)) }
         if(onComparePlans != null) item {
-            OutlinedButton(onClick = onComparePlans, modifier = Modifier.padding(horizontal = 18.dp)) {
+            OutlinedButton(onClick = onComparePlans, modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp)) {
                 Text("My Plan & Usage")
             }
         }
