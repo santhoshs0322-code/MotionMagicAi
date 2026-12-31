@@ -265,12 +265,12 @@ def _slide(path, index, title, caption, photo=None):
     canvas.save(path)
 
 
-def _template_photo(job, directory):
+def _template_photo(job, directory, scene_key=None):
     payload = job.quote.payload
     photo = None
-    if payload.get("input_key"):
+    if scene_key or payload.get("input_key"):
         image = directory / "photo"
-        _copy_object(payload["input_key"], image, settings.GEMINI_MAX_INPUT_BYTES)
+        _copy_object(scene_key or payload["input_key"], image, settings.GEMINI_MAX_INPUT_BYTES)
         with Image.open(image) as source:
             if source.width * source.height > 16_000_000:
                 raise Image.DecompressionBombError
@@ -355,11 +355,16 @@ def _continuous_template(job, directory, stage):
         with wave.open(str(raw), "rb") as audio:
             seconds = audio.getnframes() / audio.getframerate()
         target = payload["duration"]
-        if seconds < 3 or seconds >= 89 or seconds > target * 2:
+        canvas = payload["scenes"][0].get("canvas")
+        minimum = len(lines) * .5 if canvas else min(3, len(lines) * .55)
+        if seconds < minimum or seconds >= 89 or (not canvas and seconds > target * 2):
             raise SpeechTooLong
-        # Short scripts end naturally instead of filling the remaining seconds with silence.
-        tempo = max(.9, seconds / target)
-        _ffmpeg("-i", raw, "-af", f"atempo={tempo:.6f}", voice)
+        if canvas:
+            # Keep the original pace. Estimated preview durations are not audio limits.
+            raw.replace(voice)
+        else:
+            tempo = max(.9, seconds / target)
+            _ffmpeg("-i", raw, "-af", f"atempo={tempo:.6f}", voice)
         with wave.open(str(voice), "rb") as audio:
             duration = audio.getnframes() / audio.getframerate()
         cuts = _voice_cuts(lines, result.get("alignment"), seconds, duration)
@@ -409,8 +414,12 @@ def _scene_template(job, directory, stage, *, narration=None, cuts=None):
             _copy_object(_scene_audio_key(job, index), audio, MAX_AUDIO)
         else:
             _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", scene["duration_seconds"], audio)
-        args = (_ffmpeg, directory, index, scene, audio, photo if scene["photo_slot"] else None, payload["subtitles"])
-        source = stock.fetch(scene, directory, selected[index]) if index < len(selected) else None
+        selected_photo = photo if scene["photo_slot"] else None
+        if scene.get("canvas") and scene.get("photo_id") and scene["photo_id"] != payload.get("asset_id"):
+            asset = services.source_asset(job.account, scene["photo_id"], "image", {})
+            selected_photo = _template_photo(job, directory, asset.key)
+        args = (_ffmpeg, directory, index, scene, audio, selected_photo, payload["subtitles"])
+        source = stock.fetch(scene, directory, selected[index]) if index < len(selected) and selected_photo is None else None
         try:
             clip = video_studio_render.render_scene(*args, category=category, aspect_ratio=ratio, stock_clip=source)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):

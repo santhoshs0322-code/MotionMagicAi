@@ -1,5 +1,8 @@
 """Pick artwork once per storyboard and keep the choices in the quoted scenes."""
 import random
+import base64
+import io
+from functools import lru_cache
 import re
 from pathlib import Path
 
@@ -58,11 +61,14 @@ def choose_cards(scenes, category, previous=()):
     script = set.union(*words)
     pool.update((category, i) for i, tags in enumerate(TAGS[category]) if script.intersection(tags.split()))
     available = {f"{key}-{i}": TAGS[key][i].split() for key, i in pool if f"{key}-{i}" not in old}
+    if len(available) < len(scenes):
+        for key, i in pool:
+            available.setdefault(f"{key}-{i}", TAGS[key][i].split())
     # Reserve the best matches first so generic opening scenes cannot take them.
     remaining = set(range(len(scenes)))
     while remaining:
         _, _, index, picture = max(
-            (len(words[i].intersection(tags)), random.random() + .75 * key.startswith(category + "-"), i, key)
+            ((key not in old) * 100 + len(words[i].intersection(tags)), random.random() + .75 * key.startswith(category + "-"), i, key)
             for i in remaining for key, tags in available.items()
         )
         scenes[index].update(picture=picture, design=layout)
@@ -87,13 +93,27 @@ def ensure_fresh_cards(quote):
     # Recheck under submit_job's account lock, after the idempotency check.
     scenes = quote.payload.get("scenes")
     category = quote.payload.get("template_category")
-    if category not in TAGS or not scenes or "picture" not in scenes[0]:
+    # Canvas artwork has already been selected and reviewed by the user.
+    if category not in TAGS or not scenes or "picture" not in scenes[0] or scenes[0].get("canvas"):
         return
     previous = last_cards(quote.account, category)
     if previous and (previous[0].get("design") == scenes[0]["design"] or
                      {s.get("picture") for s in previous}.intersection(s["picture"] for s in scenes)):
         choose_cards(scenes, category, previous)
         quote.save(update_fields=["payload"])
+
+
+@lru_cache(maxsize=96)
+def thumbnail(key):
+    buffer = io.BytesIO()
+    image = _picture(key)
+    image.thumbnail((272, 272), Image.Resampling.LANCZOS)
+    for quality in (80, 66, 50, 35):
+        buffer = io.BytesIO()
+        image.save(buffer, "JPEG", quality=quality)
+        if buffer.tell() <= 28000:
+            break
+    return base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 def _picture(key):
@@ -111,6 +131,19 @@ def compose(scene, size, spoken, photo, wrap, category, palette):
     base, _, accent, _ = palette
     design = scene["design"]
     image = photo.convert("RGB") if photo is not None else _picture(scene["picture"])
+    if scene.get("canvas"):
+        paper = ImageOps.fit(image, size, Image.Resampling.LANCZOS)
+        layer = Image.new("RGBA", size)
+        y = int(h * {"Top": .08, "Middle": .36, "Bottom": .53}[scene["position"]])
+        shade = Image.new("L", (1, h))
+        shade.putdata([int(max(0, 150 - 480 * abs(i/h - y/h - .13), 196 - 720 * abs(i/h - .91) if spoken else 0)) for i in range(h)])
+        paper.paste("#08071a", (0, 0, w, h), shade.resize(size))
+        ink = {"Gold": "#ffe1a0", "White": "#ffffff", "Pink": "#ffabd5"}[scene["colour"]]
+        _letter(layer, scene["title"], (w//14, y, w*6//7, h//4), "gold", wrap,
+                script=scene["font"] == "Elegant", ink=ink)
+        if spoken:
+            _letter(layer, spoken, (w//14, int(h*.81), w*6//7, int(h*.15)), "gold", wrap, caption=True, ink="#ffffff")
+        return paper, layer
     light = design == "postcard"
     paper = Image.new("RGB", size, "#fff5e8" if light else base)
     wide = w > h

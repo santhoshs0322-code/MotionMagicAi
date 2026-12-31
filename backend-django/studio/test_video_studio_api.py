@@ -288,6 +288,39 @@ class VideoStudioAPITests(TestCase):
             "titles": result["titles"]}, format="json").data
         self.assertEqual(preview["scenes"][0]["title"], "¡Feliz cumpleaños! · Ana")
 
+    @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
+                       ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="test",
+                       S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_canvas_lengths_and_review(self):
+        url = "/api/v2/video-studio/quotes"
+        for count in (1, 3, 5, 8, 12, 13):
+            rows = [dict(title=f"Title {i}", narration=f"Voice {i}.") for i in range(count)]
+            data = dict(kind="template", template_id="party-surprise", canvas=True,
+                        titles=[r["title"] for r in rows], prompt="\n".join(r["narration"] for r in rows))
+            result = self.api.post(url, data, format="json")
+            if count == 13:
+                self.assertEqual(result.status_code, 400)
+                continue
+            self.assertEqual(result.status_code, 200)
+            self.assertLess(len(result.content), 512 * 1024)
+            self.assertEqual(len(result.data["scenes"]), count)
+            self.assertEqual(len(result.data["artwork"]), count)
+            if count == 3:
+                initial = result.data["duration_seconds"]
+                rows[1]["narration"] = "Today we celebrate the wonderful memories that we have made together over the years."
+                for row, scene in zip(rows, result.data["scenes"]):
+                    row.update(picture=scene["picture"], position="Middle", colour="Pink")
+                review = self.api.post(url, dict(data, scene_edits=rows), format="json")
+                self.assertEqual(review.status_code, 200)
+                saved = Quote.objects.get(pk=review.data["id"]).payload["scenes"]
+                self.assertGreater(review.data["duration_seconds"], initial)
+                self.assertLess(saved[0]["duration_seconds"], 5)
+                self.assertGreater(saved[1]["duration_seconds"], saved[0]["duration_seconds"])
+                self.assertEqual(saved[2]["start_seconds"], sum(s["duration_seconds"] for s in saved[:2]))
+                self.assertEqual(review.data["duration_seconds"], sum(s["duration_seconds"] for s in saved))
+                for row, scene in zip(rows, saved):
+                    self.assertEqual({k: scene[k] for k in row}, row)
+
     def test_only_the_listed_test_account_can_preview(self):
         other = APIClient()
         other.credentials(HTTP_AUTHORIZATION="Bearer " + issue_token(self.other))

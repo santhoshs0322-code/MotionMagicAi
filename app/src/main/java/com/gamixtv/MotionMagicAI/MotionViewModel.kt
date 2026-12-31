@@ -917,6 +917,8 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
 
     internal var studioPlans by mutableStateOf<JSONObject?>(null)
         private set
+    internal var studioSession by mutableStateOf(0)
+        private set
     internal var studioMode by mutableStateOf("")
         private set
     internal var studioSample by mutableStateOf(false)
@@ -936,6 +938,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
 
     internal fun openStudio(mode: String = "", sample: Boolean = false) {
         if(studioPlans == null) return
+        studioSession++
         studioMode = mode
         studioSample = sample
         go(Screen.VIDEO_STUDIO)

@@ -117,11 +117,11 @@ class Templates(VideoStudioAPI):
 class TemplateAnalysis(VideoStudioAPI):
     def post(self, request):
         authentication.rate_limit("studio-analysis:" + str(request.user.pk), 30)
-        data = body(request, ("prompt", "category", "language_code"))
+        data = body(request, ("prompt", "category", "language_code", "canvas"))
         prompt = data.get("prompt", "")
         if not isinstance(prompt, str) or len(prompt) > 330 or "\x00" in prompt:
             raise Problem("Enter a script of up to 330 characters.")
-        return ok(**analyze(TEMPLATES, data.get("category", ""), prompt.strip(), request.user, data.get("language_code", "")))
+        return ok(**analyze(TEMPLATES, data.get("category", ""), prompt.strip(), request.user, data.get("language_code", ""), data.get("canvas") is True))
 
 
 class Plans(VideoStudioAPI):
@@ -176,7 +176,7 @@ class TemplatePreview(VideoStudioAPI):
 class StudioQuote(VideoStudioAPI):
     def post(self, request):
         authentication.rate_limit("video-studio-quote:" + str(request.user.pk), 20)
-        data = body(request, ("kind", "prompt", "category", "template_id", "titles", "scene_edits", "language_code", "aspect_ratio", "photo_id", "answers", "mode", "style",
+        data = body(request, ("kind", "prompt", "category", "template_id", "titles", "canvas", "scene_edits", "language_code", "aspect_ratio", "photo_id", "answers", "mode", "style",
                               "stock_tokens", "focus", "duration_seconds", "subtitles", "lyrics", "consent", "trial", "sample"))
         checked_language(data.get("language_code", ""))
         kind = data.get("kind")
@@ -213,7 +213,7 @@ class StudioQuote(VideoStudioAPI):
                 if not isinstance(slug, str) or slug not in TEMPLATES:
                     raise Problem("Choose a video template.")
                 storyboard = prepare_template_preview(
-                    request.user, slug, TEMPLATES[slug], {key: data[key] for key in ("prompt", "answers", "photo_id", "titles", "scene_edits", "language_code") if key in data},
+                    request.user, slug, TEMPLATES[slug], {key: data[key] for key in ("prompt", "answers", "photo_id", "titles", "canvas", "scene_edits", "language_code") if key in data},
                 )
                 storyboard["stock_clips"] = video_studio_pixabay.resolve(request.user, data.get("stock_tokens", []))
                 storyboard["template_category"] = TEMPLATES[slug]["category"]
@@ -226,7 +226,11 @@ class StudioQuote(VideoStudioAPI):
             duration = storyboard["duration_seconds"] if storyboard else video_studio_exports.DURATIONS[kind]
         else:
             raise Problem("Choose a Video Studio creation type.")
-        return ok(id=str(quote.pk), aspect_ratio=quote.payload.get("aspect_ratio", ""), credits=quote.charge_paise, expires_at=quote.expires_at,
+        previews = {}
+        if kind == "template" and data.get("canvas") is True:
+            from .video_studio_cards import thumbnail
+            previews = {s["picture"]: thumbnail(s["picture"]) for s in storyboard["scenes"]}
+        return ok(id=str(quote.pk), artwork=previews, language_code=quote.payload.get("language_code", ""), aspect_ratio=quote.payload.get("aspect_ratio", ""), credits=quote.charge_paise, expires_at=quote.expires_at,
                   duration_seconds=duration, model=quote.rate.title if kind != "genai" else "AI Image" if duration is None else "AI Motion",
                   selection=f'{TEMPLATES[slug]["title"]} / {TRACKS[storyboard["music"]]}' if kind == "template" else "",
                   scenes=storyboard["scenes"] if kind == "template" else [])

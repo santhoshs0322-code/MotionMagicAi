@@ -100,7 +100,7 @@ private fun JSONArray?.integers(): List<Int> =
 internal fun VideoStudioScreen(vm: MotionViewModel) {
     val account = vm.activeAccountId ?: return
     val plans = vm.studioPlans ?: return
-    key(account, vm.studioMode, vm.studioSample) { VideoStudioFlow(vm, account, plans) }
+    key(account, vm.studioSession, vm.studioMode, vm.studioSample) { VideoStudioFlow(vm, account, plans) }
 }
 
 @Composable
@@ -124,7 +124,6 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
     val genai = generation?.optJSONObject("genai")
     var outputMode by rememberSaveable { mutableStateOf(if(genai?.has("motion") == true) "motion" else "image") }
     var category by rememberSaveable { mutableStateOf(if(sample) "birthday" else "") }
-    var languageCode by rememberSaveable { mutableStateOf("") }
     val languages = plans.optJSONObject("languages")
     var analysisText by rememberSaveable { mutableStateOf<String?>(null) }
     val analysis = remember(analysisText) { analysisText?.let { JSONObject(it) } }
@@ -146,7 +145,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
     var catalogueLoading by remember { mutableStateOf(mode == "template") }
     var savedEdits by rememberSaveable(analysisText) { mutableStateOf("") }
     var lastRequest by rememberSaveable { mutableStateOf("") }
-    var reviewText by rememberSaveable { mutableStateOf<String?>(null) }
+    var reviewText by remember { mutableStateOf<String?>(null) }
     val review = remember(reviewText) { reviewText?.let { JSONObject(it) } }
     var submission by rememberSaveable { mutableStateOf("") }
     var pixabay by remember { mutableStateOf(false) }
@@ -202,6 +201,37 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
             catalogueLoading = false
         }
     }
+    if(busy || catalogueLoading) AuroraLoader(stage.ifBlank { "Loading templates" })
+    var viewing by remember { mutableStateOf(false) }
+    val canvasQuote = review
+    if(mode == "template" && canvasQuote != null) {
+        StudioCanvas(canvasQuote, viewing, busy, error, photo, stockSelection,
+            back = { if(viewing) viewing = false else reviewText = null; error = "" },
+            upload = { uri -> vm.uploadStudioPhoto(account, uri) },
+            submit = { rows ->
+                error = ""
+                stage = if(viewing) "Queueing your creation" else "Preparing preview"
+                scope.launch {
+                    try {
+                        if(viewing) {
+                            vm.submitStudioJob(account, canvasQuote.getString("id"), submission)
+                            reviewText = null
+                        } else {
+                            val request = JSONObject(lastRequest).put("scene_edits", rows)
+                            val updated = vm.studioRequest(account, "POST", "/quotes", request)
+                            lastRequest = request.toString()
+                            savedEdits = rows.toString()
+                            submission = UUID.randomUUID().toString()
+                            reviewText = updated.toString()
+                            viewing = true
+                        }
+                    } catch(cancelled: CancellationException) { throw cancelled }
+                    catch(failure: Exception) { error = failure.message ?: "Please try again." }
+                    finally { stage = "" }
+                }
+            })
+        return
+    }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp)) {
         Column(
             Modifier.weight(1f).verticalScroll(scroll).padding(vertical = 12.dp),
@@ -212,10 +242,9 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
             if(mode == "template") {
                 Text(if(analyzing) "01   Idea     /     02   Script     /     03   Review"
                      else "02   Personalise your script", color = StudioColors.primary, fontWeight = FontWeight.Bold)
-                if(analyzing) Text("Write in your language or choose the language for your script, subtitles and voiceover.", color = Muted)
+                if(analyzing) Text("We follow your idea’s language unless you request another one.", color = Muted)
             } else Text(choice.detail, color = Muted)
             if(analyzing) {
-                if(catalogueLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text("Choose a category", fontWeight = FontWeight.Bold)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for(value in templates.map { it.getString("category") }.distinct()) {
@@ -240,7 +269,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 }, label = { Text("Describe your idea") },
                     placeholder = { Text("Describe the occasion, names and mood") },
                     enabled = !busy, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6, shape = PanelShape)
-                if(languages != null) StudioLanguagePicker(languages, languageCode, !busy) { languageCode = it }
+
                 Text("Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.", color = Muted)
                 }
             }
@@ -253,7 +282,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                     Text("Edit idea")
                 }
                 if(template != null) {
-                    Text(listOf(template.optString("title"), analysis?.optString("language").orEmpty(), "6 scenes")
+                    Text(listOf(template.optString("title"), analysis?.optString("language").orEmpty())
                         .filter { it.isNotBlank() }.joinToString(" · "), fontWeight = FontWeight.Bold, color = StudioColors.primary)
                     val name = answers["recipient"]?.trim().orEmpty().ifBlank { analysis?.optString("recipient").orEmpty().ifBlank {
                         when(templateId) {
@@ -271,7 +300,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                                 Text(JSONArray(savedEdits).objects().joinToString("\n") { it.optString("narration") })
                                 TextButton(enabled = !busy, onClick = { savedEdits = "" }) { Text("Restore original script") }
                             } else Text(if(personalized) draft.replace("[name]", name) else draft)
-                            Text("Edit each title and voiceover in Review.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                            Text("Adjust text, photos and voiceover on the canvas.", color = Muted, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     if(savedEdits.isNotEmpty()) Text("Scene edits override optional text. Restore the original script to change those answers.", color = Muted)
@@ -316,10 +345,6 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                         Text("Remove")
                     }
                 }
-            }
-            if(mode == "avatar" && languages != null) {
-                StudioLanguagePicker(languages, languageCode, !busy) { languageCode = it }
-                Text("Enter the exact words in the selected language.", color = Muted)
             }
             if(mode != "template") {
                 val maximum = when(mode) { "avatar" -> 100; "song" -> 300; else -> 500 }
@@ -368,18 +393,6 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
             if(!available) Text("This creation service is unavailable. Check again after it is enabled.", color = Muted)
             if(error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         }
-        if(busy && review == null) {
-            Surface(color = StudioColors.selected, shape = PanelShape) {
-                Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(Modifier.size(24.dp), color = StudioColors.primary, strokeWidth = 3.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(stage, fontWeight = FontWeight.Bold)
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    }
-                }
-            }
-        }
         Button(
             enabled = (available || analyzing) && !busy && when(mode) {
                 "template" -> category.isNotBlank() && templates.isNotEmpty() && (analyzing || template != null)
@@ -396,7 +409,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                         if(analyzing) {
                             val result = templateDraft(templates, category, prompt) {
                                 vm.studioRequest(account, "POST", "/templates/analyze", JSONObject().put("category", category).put("prompt", prompt)
-                                    .apply { if(languageCode.isNotBlank()) put("language_code", languageCode) })
+                                    .put("canvas", true))
                             }
                             templateId = result.getString("template_id")
                             category = templates.first { it.optString("id") == templateId }.getString("category")
@@ -405,14 +418,14 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                         }
                         val draft = plan?.optString("script").orEmpty().ifBlank { prompt }
                         val data = JSONObject().put("kind", mode).put("prompt", draft).put("trial", useTrial)
-                        val selectedLanguage = plan?.optString("language_code").orEmpty().ifBlank { languageCode }
+                        val selectedLanguage = plan?.optString("language_code").orEmpty()
                         if(selectedLanguage.isNotBlank()) data.put("language_code", selectedLanguage)
                         photo?.let { selected ->
                             val asset = uploadedPhoto ?: vm.uploadStudioPhoto(account, selected).also { uploadedPhoto = it }
                             data.put("photo_id", asset)
                         }
                         when(mode) {
-                            "template" -> data.put("template_id", templateId).put("category", category)
+                            "template" -> data.put("canvas", true).put("template_id", templateId).put("category", category)
                                 .apply { plan?.optJSONArray("titles")?.let { put("titles", it) } }
                                 .put("answers", JSONObject(answers.toMap()).apply {
                                     val name = plan?.optString("recipient").orEmpty()
@@ -431,6 +444,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                         val quote = vm.studioRequest(account, "POST", "/quotes", data)
                         submission = UUID.randomUUID().toString()
                         lastRequest = data.toString()
+                        viewing = false
                         reviewText = quote.toString()
                     } catch(error: CancellationException) {
                         throw error
@@ -446,30 +460,13 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
             category.isBlank() -> "Choose a category"
             prompt.isBlank() -> "Use a sample"
             else -> "Write my script"
-        } else "Review creation") }
+        } else if(mode == "template") "Open canvas" else "Review creation") }
     }
-    review?.let { quote ->
-        val scenes = quote.optJSONArray("scenes").objects()
-        var editing by rememberSaveable(submission) { mutableStateOf(false) }
-        var edits by rememberSaveable(submission) { mutableStateOf(
-            JSONArray(scenes.map { JSONObject().put("title", it.optString("title")).put("narration", it.optString("narration")) }).toString()
-        ) }
-        val rows = remember(edits) { JSONArray(edits).objects() }
-        val count = rows.joinToString(" ") { it.optString("narration").trim() }.length
-        val valid = count <= 330 && rows.all { it.optString("title").isNotBlank() && it.optString("narration").isNotBlank() }
+    review?.takeUnless { busy }?.let { quote ->
         val reviewScroll = rememberScrollState()
-        LaunchedEffect(editing, submission) { reviewScroll.scrollTo(0) }
         AlertDialog(
             onDismissRequest = { if(!busy) reviewText = null }, title = {
-                Column {
-                    Text(when {
-                        busy -> stage
-                        editing -> "Edit scenes"
-                        scenes.isNotEmpty() -> "03   Review video"
-                        else -> "Review creation"
-                    })
-                    if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                }
+                Text("Review creation")
             },
             text = {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(reviewScroll), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -483,65 +480,20 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                             Text(quote.optString("model"), fontWeight = FontWeight.Bold)
                             quote.optString("aspect_ratio").takeIf { it.isNotBlank() }?.let { Text(it, color = Muted) }
                             quote.optInt("duration_seconds").takeIf { it > 0 }?.let {
-                                Text(if(mode == "template") "About $it seconds · Timed to the voiceover" else "$it seconds", color = Muted)
+                                Text("$it seconds", color = Muted)
                             }
                             Text(if(cost == 0L) "Uses your free allowance" else "$cost credits", color = StudioColors.primary)
-                        }
-                    }
-                    if(scenes.isNotEmpty()) {
-                        if(!editing) {
-                            TextButton(enabled = !busy, onClick = { editing = true; error = "" }) {
-                                Text("Edit titles & voiceover")
-                            }
-                            scenes.forEachIndexed { index, scene -> StudioSceneCard(index, scene) }
-                        } else {
-                            Text("Voiceover · $count / 330 characters", color = if(valid) Muted else MaterialTheme.colorScheme.error)
-                            rows.forEachIndexed { index, scene ->
-                                Text("Scene ${index + 1}", color = sceneAccents[index % sceneAccents.size])
-                                for(field in listOf("title", "narration")) {
-                                    OutlinedTextField(scene.optString(field), { value ->
-                                        if(value.length <= (if(field == "title") 96 else 330)) {
-                                            val next = JSONArray(edits)
-                                            next.getJSONObject(index).put(field, value)
-                                            edits = next.toString()
-                                        }
-                                    }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                                        label = { Text(if(field == "title") "On-screen title" else "Voiceover") },
-                                        minLines = if(field == "title") 1 else 2, shape = PanelShape)
-                                }
-                            }
                         }
                     }
                     if(error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = { TextButton(enabled = !busy, onClick = {
-                if(editing) editing = false else reviewText = null
+                reviewText = null
                 error = ""
-            }) { Text(if(editing) "Cancel" else "Back") } },
+            }) { Text("Back") } },
             confirmButton = {
-                Button(enabled = !busy && (!editing || valid), onClick = {
-                    if(editing) {
-                        stage = "Updating your storyboard"
-                        error = ""
-                        scope.launch {
-                            try {
-                                val data = JSONObject(lastRequest).put("scene_edits", JSONArray(edits))
-                                val updated = vm.studioRequest(account, "POST", "/quotes", data)
-                                savedEdits = edits
-                                lastRequest = data.toString()
-                                submission = UUID.randomUUID().toString()
-                                reviewText = updated.toString()
-                                editing = false
-                            } catch(cancelled: CancellationException) {
-                                throw cancelled
-                            } catch(failure: Exception) {
-                                error = failure.message ?: "Could not update the storyboard."
-                                reviewScroll.scrollTo(reviewScroll.maxValue)
-                            } finally { stage = "" }
-                        }
-                        return@Button
-                    }
+                Button(enabled = !busy, onClick = {
                     stage = "Queueing your creation"
                     error = ""
                     scope.launch {
@@ -556,56 +508,9 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                             stage = ""
                         }
                     }
-                }) { Text(if(editing) "Review edits" else "Create") }
+                }) { Text("Create") }
             },
         )
-    }
-}
-
-@Composable
-private fun StudioLanguagePicker(languages: JSONObject, code: String, enabled: Boolean, onChoose: (String) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    var search by remember { mutableStateOf("") }
-    val codes = remember(languages) { languages.keys().asSequence().toList().sortedBy { languages.optString(it) } }
-    OutlinedButton(enabled = enabled, onClick = { search = ""; open = true }, modifier = Modifier.fillMaxWidth()) {
-        Text("Language · " + languages.optString(code, "Auto-detect"))
-    }
-    if(open) AlertDialog(
-        onDismissRequest = { open = false },
-        title = { Text("Video language") },
-        text = {
-            Column {
-                OutlinedTextField(search, { search = it }, label = { Text("Search languages") }, singleLine = true)
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 330.dp)) {
-                    items(listOf("") + codes.filter {
-                        it.contains(search.trim(), true) || languages.optString(it).contains(search.trim(), true)
-                    }) { id ->
-                        TextButton(onClick = { onChoose(id); open = false }, modifier = Modifier.fillMaxWidth()) {
-                            Text(languages.optString(id, "Auto-detect"), modifier = Modifier.weight(1f))
-                            if(code == id) Text("✓")
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("Close") } }
-    )
-}
-
-private val sceneAccents = listOf(Color(0xFFFFAA62), Color(0xFFEF8FCC), Color(0xFF52D9D8), Color(0xFFAC91FF), Color(0xFFFFCD70))
-
-@Composable
-private fun StudioSceneCard(index: Int, scene: JSONObject) {
-    val accent = sceneAccents[index % sceneAccents.size]
-    Surface(color = StudioColors.surface, border = BorderStroke(1.dp, accent.copy(alpha = .65f)), shape = PanelShape) {
-        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("Scene ${index + 1} · ${scene.optInt("duration_seconds")} s", color = Muted,
-                style = MaterialTheme.typography.labelMedium)
-            Text(scene.optString("title"), fontWeight = FontWeight.Bold)
-            scene.optString("narration").takeIf { it.isNotBlank() }?.let {
-                Text(it, color = Muted, style = MaterialTheme.typography.bodySmall)
-            }
-        }
     }
 }
 
@@ -679,7 +584,7 @@ private fun StockPicker(
 }
 
 @Composable
-private fun StockThumbnail(url: String) {
+internal fun StockThumbnail(url: String, frame: Modifier = Modifier.fillMaxWidth().height(92.dp).clipForStudio()) {
     val bitmap by produceState<android.graphics.Bitmap?>(null, url) {
         value = withContext(Dispatchers.IO) {
             val uri = Uri.parse(url)
@@ -708,6 +613,5 @@ private fun StockThumbnail(url: String) {
             } catch(_: java.io.IOException) { null }
         }
     }
-    val frame = Modifier.fillMaxWidth().height(92.dp).clipForStudio()
     bitmap?.let { Image(it.asImageBitmap(), null, frame, contentScale = ContentScale.Crop) } ?: Spacer(frame)
 }

@@ -5,7 +5,7 @@ import re
 
 from . import services
 from .video_studio_language import GREETINGS, checked_language, language
-from .video_studio_cards import plan_cards
+from .video_studio_cards import plan_cards, TAGS
 from .video_studio_styles import STYLES, soundtrack
 from .errors import Problem
 from .limits import CREATION_PROMPT_MAX_LENGTH
@@ -38,7 +38,17 @@ def _sentence_lines(prompt, slots):
     ]
 
 
-def _scenes(template, prompt, asset=None, *, planned=False):
+def _scene_seconds(line, minimum, canvas):
+    if not canvas:
+        return max(minimum, math.ceil(len(line) / 16) + 1)
+    # Preview only. The export uses the timestamps of the continuous voiceover.
+    dense = len(re.findall(r"[ぁ-ヿ一-鿿가-힣]", line))
+    speech = max(len(line.split()) / 2.5, (len(line) - dense) / 15 + dense / 5)
+    pauses = len(re.findall(r"[,;:!?…。！，、।]", line)) * .2
+    return max(1, math.ceil(speech + pauses))
+
+
+def _scenes(template, prompt, asset=None, *, planned=False, canvas=False):
     elapsed = 0
     result = []
     shots = template["scenes"]
@@ -52,7 +62,7 @@ def _scenes(template, prompt, asset=None, *, planned=False):
     }
     for index, (scene_id, title, seconds, photo_slot) in enumerate(shots):
         line = narration.get(index, "")
-        seconds = max(seconds, math.ceil(len(line) / 16) + 1)
+        seconds = _scene_seconds(line, seconds, canvas)
         row = {"id": scene_id, "layout_index": index, "title": title, "start_seconds": elapsed,
                "duration_seconds": seconds, "photo_slot": photo_slot, "narration": line}
         if asset is not None and photo_slot:
@@ -191,8 +201,9 @@ def prepare_template_preview(account, slug, template, data):
             response_answers[question] = text
 
     titles = data.get("titles", [])
-    if not isinstance(titles, list) or len(titles) not in (0, 6):
-        raise Problem("Choose six scene titles.")
+    canvas = data.get("canvas") is True
+    if not isinstance(titles, list) or not (len(titles) <= 12 if canvas else len(titles) in (0, 6)):
+        raise Problem("Invalid number of scene titles.")
     titles = [_optional_text(title, 40) for title in titles]
     if any(not title for title in titles):
         raise Problem("Scene titles cannot be empty.")
@@ -216,8 +227,13 @@ def prepare_template_preview(account, slug, template, data):
     if destination and slug == "weekend-in-jaipur" and prompt == template["default_prompt"] and destination.casefold() != "jaipur":
         prompt = (f"Welcome to {destination}. Let us explore the streets. Take in the view. "
                   "Find a favourite spot. Try the local food. Until next time!")
-    scenes, elapsed = _scenes(template, prompt, asset, planned=bool(titles))
-    if slug == "weekend-in-jaipur" and "jaipur" not in prompt.casefold():
+    if canvas and titles:
+        if len([line for line in prompt.splitlines() if line.strip()]) != len(titles):
+            raise Problem("Each scene needs one complete line.")
+        template = dict(template, scenes=[(f"scene-{i}", titles[i], 0, i == 0 and asset is not None)
+                                         for i in range(len(titles))])
+    scenes, elapsed = _scenes(template, prompt, asset, planned=bool(titles), canvas=canvas)
+    if not titles and slug == "weekend-in-jaipur" and "jaipur" not in prompt.casefold():
         scenes[4]["title"] = "Local flavours"
         scenes[0]["title"] = "The journey begins"
         scenes[1]["title"] = "Explore the streets"
@@ -237,14 +253,16 @@ def prepare_template_preview(account, slug, template, data):
         if template["category"] == "travel" and key == "message":
             continue
         if key in ANSWER_SHOTS and key != "recipient" and len(value) <= 48:
-            scenes[ANSWER_SHOTS[key]]["title"] = value
-    for scene, animation in zip(scenes, STYLES[slug][1].split(), strict=True):
+            scenes[min(len(scenes)-1, ANSWER_SHOTS[key])]["title"] = value
+    animations = STYLES[slug][1].split()
+    for i, scene in enumerate(scenes):
+        animation = animations[i % len(animations)]
         scene["animation"] = animation
         scene["template_id"] = slug
     if "scene_edits" in data:
         edits = data["scene_edits"]
         if not isinstance(edits, list) or len(edits) != len(scenes):
-            raise Problem("Edit all six scenes together.")
+            raise Problem("Send all scenes together.")
         elapsed = 0
         for scene, row in zip(scenes, edits):
             if not isinstance(row, dict):
@@ -253,13 +271,31 @@ def prepare_template_preview(account, slug, template, data):
             line = _optional_text(row.get("narration"), 330)
             if not title or not line:
                 raise Problem("Each scene needs a title and a voiceover.")
-            duration = max(template["scenes"][scene["layout_index"]][2], math.ceil(len(line) / 16) + 1)
+            duration = _scene_seconds(line, template["scenes"][scene["layout_index"]][2], canvas)
             scene.update(title=title, narration=line, start_seconds=elapsed, duration_seconds=duration)
             elapsed += duration
         prompt = " ".join(s["narration"] for s in scenes)
         if len(prompt) > NARRATION_LIMIT:
             raise Problem("Keep the full voiceover within 330 characters.")
     plan_cards(account, scenes, template["category"])
+    if canvas:
+        for scene, row in zip(scenes, data.get("scene_edits", [{}] * len(scenes))):
+            scene["canvas"] = True
+            for field, choices in (("font", ("Elegant", "Bold")), ("colour", ("Gold", "White", "Pink")),
+                                   ("position", ("Top", "Middle", "Bottom"))):
+                value = row.get(field, choices[0] if field != "font" or template["category"] in ("birthday", "celebration") else "Bold")
+                if value not in choices:
+                    raise Problem("Invalid canvas style.")
+                scene[field] = value
+            if "picture" in row:
+                if row["picture"] not in [f"{key}-{i}" for key in TAGS for i in range(16)]:
+                    raise Problem("Invalid canvas picture.")
+                scene["picture"] = row["picture"]
+            if "photo_id" in row:
+                scene.pop("photo_id", None)
+                scene["photo_slot"] = bool(row["photo_id"])
+                if scene["photo_slot"]:
+                    scene["photo_id"] = str(services.source_asset(account, row["photo_id"], "image", {}).pk)
     return {
         "music": soundtrack(response_answers.get("tone", prompt), template["category"]),
         "template_id": slug,

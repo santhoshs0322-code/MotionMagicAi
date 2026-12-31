@@ -1046,6 +1046,11 @@
     if(!dialog)return;
     const host=$('video-studio-content'),status=$('video-studio-status');
     const base='/api/v2/video-studio';
+    const aurora=text('div','','studio-aurora'), logo=document.createElement('img');
+    logo.src=document.querySelector('link[rel=icon]')?.href||'';
+    logo.alt='MotionMagic AI';
+    aurora.append(logo);
+    $('video-studio-loader').before(aurora);
     const name={template_videos:'Template Videos',images:'AI Images',motion_seconds:'GenAI Video seconds',avatar_videos:'Avatar Videos'};
     let screen=0;
     const options=(select,items)=>{
@@ -1082,25 +1087,7 @@
       const summary=text('div',''), trial=document.createElement('input');
       const category=document.createElement('select'), template=document.createElement('select');
       const questions=document.createElement('details'), photo=document.createElement('input');
-      const aspect=document.createElement('select'),language=document.createElement('select');
-      const languagePicker=parent=>{
-        if(!plans.languages)return;
-        const search=document.createElement('input');
-        search.type='search';search.placeholder='Search languages';
-        const list=Object.entries(plans.languages).sort((a,b)=>a[1].localeCompare(b[1]));
-        const refresh=()=>{
-          const selected=language.value,query=search.value.trim().toLowerCase();
-          language.replaceChildren();
-          options(language,[['','Auto-detect'],...list.filter(([id,label])=>id===selected||label.toLowerCase().includes(query)||id.includes(query))]);
-          language.value=selected;
-        };
-        search.oninput=refresh;refresh();
-        const panel=document.createElement('details');
-        const label=text('summary','Language · Auto-detect');
-        language.onchange=()=>{label.textContent='Language · '+language.selectedOptions[0].text;panel.open=false;};
-        panel.append(label);field(panel,'Find a language',search);field(panel,'Video language',language);
-        parent.append(panel);
-      };
+      const aspect=document.createElement('select');
       const subtitles=document.createElement('input'), consent=document.createElement('input');
       const output=document.createElement('select'), style=document.createElement('select'), duration=document.createElement('select');
       const focus=document.createElement('input'), lyrics=document.createElement('textarea');
@@ -1122,42 +1109,129 @@
       let analysis=null,editedScenes=null;
       const editor=text('section','','studio-editor');
       editor.hidden=true;
-      function editScenes(rows){
-        editedScenes=rows.map(({title,narration})=>({title,narration}));
-        editor.hidden=false;
-        editor.replaceChildren(text('h3','Edit scenes'),text('p','These edits replace optional text answers. Discard edits to use the original script.','muted'));
-        const counter=text('p','','muted');
-        editor.append(counter);
-        function count(){
-          const total=editedScenes.map(s=>s.narration.trim()).join(' ').length;
-          counter.textContent='Voiceover · '+total+' / 330 characters';
-          counter.classList.toggle('over-limit',total>330);
-          return total;
-        }
-        editedScenes.forEach((scene,i)=>{
-          const row=text('article','','studio-script');
-          row.append(text('strong','Scene '+(i+1)));
-          for(const key of ['title','narration']){
-            const input=document.createElement('textarea');
-            input.value=scene[key];input.required=true;
-            input.maxLength=key==='title'?96:330;
-            input.rows=key==='title'?1:2;
-            input.oninput=()=>{scene[key]=input.value;count();};
-            field(row,key==='title'?'On-screen title':'Voiceover',input);
-          }
-          editor.append(row);
-        });
-        count();
-        editor.append(button('Discard scene edits',()=>{
-          if(locked)return;
-          clearEdits();reset();updateOptions();
-        }));
-        reset();updateOptions();
-        editor.scrollIntoView({block:'start'});
+      let slideTimer, pictureSet={}, currentSlide=0, tool='Text', playing=false;
+      const previews=new Map();
+      function stopSlides(){
+        clearTimeout(slideTimer);playing=false;
       }
+      function releasePreviews(){
+        stopSlides();
+        for(const url of previews.values())URL.revokeObjectURL(url);
+        previews.clear();
+      }
+      dialog.addEventListener('close',releasePreviews,{once:true});
       function clearEdits(){
         editedScenes=null;editor.replaceChildren();editor.hidden=true;
-        script.hidden=false;
+        form.classList.remove('on-canvas');review.hidden=false;script.hidden=false;
+        releasePreviews();currentSlide=0;
+      }
+      function drawCanvas(viewing){
+        form.classList.add('on-canvas');
+        editor.hidden=false;review.hidden=viewing;confirm.hidden=!viewing;
+        const row=editedScenes[currentSlide];
+        const imageFor=(scene,i)=>{
+          const image=document.createElement('img');
+          image.alt='Scene '+(i+1);
+          image.src=previews.get(i)||Array.from(stockSelected.values())[i]?.thumbnail||
+            'data:image/jpeg;base64,'+pictureSet[scene.picture];
+          return image;
+        };
+        const heading=text('div','','canvas-heading');
+        heading.append(button('←',()=>{
+          if(locked)return;
+          stopSlides();
+          if(viewing)drawCanvas(false);
+          else{clearEdits();reset();updateOptions();}
+        }),text('h3',viewing?'Review video':'Edit on canvas'));
+        const stage=text('div','','canvas-stage');
+        stage.dataset.format=aspect.value;
+        const title=text('span',row.title,'canvas-title');
+        title.dir='auto';
+        function styleTitle(){
+          title.textContent=row.title;
+          title.dataset.position=row.position;title.dataset.font=row.font;title.dataset.colour=row.colour;
+          title.classList.toggle('selected',!viewing&&tool==='Text');
+          title.style.fontSize='clamp(13px,'+Math.min(10,66/Math.sqrt(Math.max(1,row.title.length)))+'cqw,38px)';
+        }
+        styleTitle();
+        const timing=viewing?' · ~'+row.duration_seconds+'s':'';
+        stage.append(imageFor(row,currentSlide),title,text('small',(currentSlide+1)+' / '+editedScenes.length+timing));
+        editor.replaceChildren(heading,stage);
+        const strip=text('div','','canvas-strip');
+        editedScenes.forEach((scene,i)=>{
+          const tile=button('',()=>{stopSlides();currentSlide=i;drawCanvas(viewing);});
+          tile.append(imageFor(scene,i));tile.setAttribute('aria-pressed',String(i===currentSlide));strip.append(tile);
+        });
+        if(viewing){
+          const play=button(playing?'Pause':'▶ Preview scenes',()=>{
+            if(playing)stopSlides();
+            else{if(currentSlide===editedScenes.length-1)currentSlide=0;playing=true;}
+            drawCanvas(true);
+          });
+          editor.append(play,text('strong',editedScenes.length+' scenes · ~'+quote.duration_seconds+' sec · '+aspect.value),
+            text('span',[analysis.language,quote.selection].filter(Boolean).join(' · '),'muted'),
+            text('p',row.narration),button('Edit canvas',()=>{stopSlides();drawCanvas(false);}));
+          confirm.textContent=quote.credits?'Create video · '+quote.credits+' credits':'Create video · Free allowance';
+          if(playing)slideTimer=setTimeout(()=>{
+            if(!active()||!playing)return;
+            if(currentSlide+1<editedScenes.length)currentSlide++;
+            else stopSlides();
+            drawCanvas(true);
+          },row.duration_seconds*1000);
+        }else{
+          const tabs=text('div','','canvas-tabs');
+          for(const name of ['Text','Photo','Voice']){
+            const tab=button(name,()=>{tool=name;drawCanvas(false);});
+            tab.setAttribute('aria-pressed',String(tool===name));tabs.append(tab);
+          }
+          editor.append(tabs);
+          if(tool==='Photo'){
+            const picker=document.createElement('input');
+            picker.type='file';picker.accept=photo.accept;
+            picker.onchange=async()=>{
+              const file=picker.files[0];if(!file||locked)return;
+              lock(true);status.textContent='Saving your photo…';
+              try{
+                const id=await upload(file,'image',state.epoch,null,active);
+                if(!active())return;
+                row.photo_id=id;
+                if(previews.has(currentSlide))URL.revokeObjectURL(previews.get(currentSlide));
+                previews.set(currentSlide,URL.createObjectURL(file));drawCanvas(false);
+              }catch(e){if(active()){lock(false);status.textContent=e.message;}}
+              finally{if(active()&&locked)lock(false);}
+            };
+            field(editor,'Replace scene photo',picker);
+            if(row.photo_id)editor.append(button('Restore artwork',()=>{
+              row.photo_id='';URL.revokeObjectURL(previews.get(currentSlide));previews.delete(currentSlide);drawCanvas(false);
+            }));
+          }else{
+            const key=tool==='Text'?'title':'narration';
+            const input=document.createElement('textarea');
+            input.rows=tool==='Text'?1:2;input.maxLength=tool==='Text'?96:330;
+            input.dir='auto';input.value=row[key];
+            const counter=text('small','','muted');
+            const refresh=()=>{
+              row[key]=input.value;styleTitle();
+              counter.textContent='Voiceover · '+editedScenes.map(s=>s.narration.trim()).join(' ').length+' / 330';
+            };
+            input.oninput=refresh;refresh();
+            input.setAttribute('aria-label',tool==='Text'?'On-screen title':'Voiceover');
+            editor.append(input);
+            if(tool==='Voice')editor.append(counter);
+            else{
+              const styles=text('div','','canvas-tabs');
+              for(const [property,choices] of Object.entries({font:['Elegant','Bold'],colour:['Gold','White','Pink'],position:['Top','Middle','Bottom']})){
+                const select=document.createElement('select');
+                select.setAttribute('aria-label',property);
+                options(select,choices.map(label=>[label,label]));select.value=row[property];
+                select.onchange=()=>{row[property]=select.value;styleTitle();};styles.append(select);
+              }
+              editor.append(styles);
+            }
+          }
+        }
+        editor.append(strip);
+        strip.scrollLeft=Math.max(0,currentSlide*92-strip.clientWidth/2+46);
       }
       const stockSelected=new Map(), stockPanel=document.createElement('details');
       const stockQuery=document.createElement('input'), stockResults=text('div',''), stockNote=text('p','','muted');
@@ -1236,9 +1310,9 @@
         if(mode==='sample')category.value='birthday';
         idea.append(text('strong','01   Idea   /   02   Script   /   03   Review','studio-step'));
         field(idea,'Choose a category',category);
-        field(idea,'Describe your idea',prompt);languagePicker(idea);
+        field(idea,'Describe your idea',prompt);
         prompt.placeholder='Describe the occasion, names and mood';
-        const hint=text('p','Write in your language or choose a language for titles, subtitles and voiceover. Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.','muted');
+        const hint=text('p','We use your prompt language unless you request another one. Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.','muted');
         idea.append(hint);
         form.append(idea,details);
         const showPrompt=()=>{hint.hidden=prompt.parentElement.hidden=!category.value;};
@@ -1257,7 +1331,7 @@
       }else if(kind==='avatar'){
         host.append(text('p','Animate a portrait with a five-second spoken line.'));
         field(form,'Portrait photo',photo);photo.required=true;
-        languagePicker(form);field(form,'What should they say in that language?',prompt);field(form,'I have permission to animate this portrait',consent);
+        field(form,'What should they say?',prompt);field(form,'I have permission to animate this portrait',consent);
         consent.required=true;
       }else if(kind==='song'){
         host.append(text('p','Create a 15-second original song with an animated waveform.'));
@@ -1318,8 +1392,8 @@
         }
         const paid=kind==='genai'?Object.hasOwn(plans.generation.genai,output.value):plans.generation.exports[kind];
         const analyzing=isTemplate&&!analysis;
-        review.textContent=analyzing?(!category.value?'Choose a category':prompt.value.trim()?'Write my script':'Use a sample'):'Review creation';
-        if(editedScenes)review.textContent='Review edits';
+        review.textContent=analyzing?(!category.value?'Choose a category':prompt.value.trim()?'Write my script':'Use a sample'):isTemplate?'Open canvas':'Review creation';
+        if(editedScenes)review.textContent='Review video →';
         review.disabled=locked||(analyzing&&!category.value)||!(analyzing||paid||trial.checked);
         if(!locked)status.textContent=paid||trial.checked||analyzing?'':'This creation service is temporarily unavailable.';
       }
@@ -1331,7 +1405,7 @@
         locked=value;
         loader.hidden=!value;
         form.setAttribute('aria-busy',String(value));
-        if(value)loader.scrollIntoView({block:'nearest'});
+        form.inert=value;
         dialog.classList.toggle('studio-working',value);
         for(const input of form.querySelectorAll('input,textarea,select'))input.disabled=value;
         confirm.disabled=value;updateOptions();
@@ -1345,6 +1419,9 @@
       updateOptions();
       form.onsubmit=async event=>{
         event.preventDefault();if(locked)return;
+        if(editedScenes?.some(s=>!s.title.trim()||!s.narration.trim())){
+          status.textContent='Each scene needs a title and voiceover.';status.scrollIntoView({block:'nearest'});return;
+        }
         if(editedScenes&&editedScenes.map(s=>s.narration.trim()).join(' ').length>330){
           status.textContent='Shorten the voiceover to 330 characters.';status.scrollIntoView({block:'nearest'});return;
         }
@@ -1352,25 +1429,25 @@
         try{
           if(isTemplate&&!analysis){
             status.textContent='Planning your scenes and writing the script…';
-            const result=await send('/templates/analyze',{prompt:prompt.value,category:category.value,...(language.value?{language_code:language.value}:{})});
+            const result=await send('/templates/analyze',{prompt:prompt.value,category:category.value,canvas:true});
             if(!active())return;
             const selected=data.templates.find(item=>item.id===result.template_id);
             if(!selected)throw new Error('Please reopen AI Video to reload templates.');
             analysis=result;category.value=selected.category;
-            suggestion.textContent=['02   Script',selected.title,result.language,'Edit titles and voiceover in Review'].filter(Boolean).join(' · ');
+            suggestion.textContent=['02   Script',selected.title,result.language,'Customise each scene on the canvas'].filter(Boolean).join(' · ');
             filterTemplates();details.hidden=false;idea.hidden=true;
             details.scrollIntoView({block:'start'});
             return;
           }
           const request={kind,prompt:analysis?.script||prompt.value,trial:trial.checked};
-          if(analysis?.language_code||language.value)request.language_code=analysis?.language_code||language.value;
+          if(analysis?.language_code)request.language_code=analysis.language_code;
           const file=photo.files?.[0];
           if(file&&file!==uploaded){
             status.textContent='Saving your reference photo…';
             photoId=await upload(file,'image',state.epoch,null,active);uploaded=file;
           }
           if(file)request.photo_id=photoId;
-          if(isTemplate)Object.assign(request,{template_id:template.value,category:category.value,aspect_ratio:aspect.value,subtitles:subtitles.checked,
+          if(isTemplate)Object.assign(request,{canvas:true,template_id:template.value,category:category.value,aspect_ratio:aspect.value,subtitles:subtitles.checked,
             sample:mode==='sample'&&!file,answers:Object.fromEntries(Array.from(questions.querySelectorAll('input[name]'))
               .filter(input=>input.value.trim()).map(input=>[input.name,input.value]))});
           if(isTemplate){
@@ -1389,9 +1466,13 @@
           if(!active())return;
           quote=result;key=crypto.randomUUID();
           if(isTemplate){
-            editor.hidden=true;
-            summary.append(text('h3','03   Review video','studio-step'),
-              button('Edit titles & voiceover',()=>{if(!locked){editScenes(result.scenes);script.hidden=true;}}));
+            const viewing=!!editedScenes;
+            pictureSet=result.artwork;
+            editedScenes=result.scenes;
+            if(file&&!viewing)editedScenes.forEach((row,i)=>{if(row.photo_id)previews.set(i,URL.createObjectURL(file));});
+            currentSlide=0;drawCanvas(viewing);
+            editor.scrollIntoView({block:'start'});
+            return;
           }
           summary.append(text('p',[result.model,result.duration_seconds?(isTemplate?'About '+result.duration_seconds+' sec · Timed to the voiceover':result.duration_seconds+' sec'):'',
             result.credits?result.credits+' credits':'Uses your free allowance'].filter(Boolean).join(' · ')));
@@ -1419,7 +1500,7 @@
       confirm.onclick=async()=>{
         if(!quote||!active()||locked)return;
         savedStore.setItem(recoveryKey,JSON.stringify({id:quote.id,key}));
-        lock(true);status.textContent='Queueing your creation…';
+        stopSlides();lock(true);status.textContent='Queueing your creation…';
         try{
           const result=await send('/jobs',{quote_id:quote.id},{'Idempotency-Key':key});
           savedStore.removeItem(recoveryKey);
