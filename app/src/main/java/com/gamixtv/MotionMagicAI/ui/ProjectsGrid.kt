@@ -91,7 +91,7 @@ fun ProjectsScreen(vm: MotionViewModel) {
                 }
                 else ProjectThumbnail(project?.path ?: job?.previewPath, item.kind == MediaKind.VIDEO,
                     modifier = Modifier.fillMaxWidth().height(240.dp), remote = item.remoteThumbnail(account))
-                if(job?.isReady == true && item.kind == MediaKind.VIDEO && job.studioProgress.isNotBlank() && account != null && playable == null) {
+                if(job?.isReady == true && item.kind == MediaKind.VIDEO && account != null && playable == null) {
                     OutlinedButton(enabled = !loadingPreview, onClick = {
                         val assetId = job.outputAssetId ?: return@OutlinedButton
                         loadingPreview = true

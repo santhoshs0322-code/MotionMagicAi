@@ -67,6 +67,16 @@ class PixabaySearchTests(TestCase):
         self.assertEqual(quote.status_code, 200, quote.data)
         self.assertNotIn(self.clip, str(quote.data))
         self.assertEqual(Quote.objects.get().payload["stock_clips"], [self.clip])
+        data = dict(kind="template", template_id="garden-brunch", canvas=True, stock_tokens=[token])
+        scenes = self.api.post(self.base + "/quotes", data, format="json").data["scenes"]
+        self.assertEqual(scenes[0]["stock_index"], 0)
+        data["scene_edits"] = scenes[1:] + scenes[:1]
+        moved = self.api.post(self.base + "/quotes", data, format="json")
+        self.assertEqual(moved.status_code, 200)
+        self.assertEqual(moved.data["scenes"][-1]["stock_index"], 0)
+        self.assertEqual(moved.data["scenes"][0]["stock_index"], -1)
+        data["scene_edits"][0]["stock_index"] = -2
+        self.assertEqual(self.api.post(self.base + "/quotes", data, format="json").status_code, 400)
         cache.clear()
         with self.assertRaises(Problem):
             resolve(self.account, [token])

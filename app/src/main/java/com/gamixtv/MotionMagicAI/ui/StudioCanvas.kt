@@ -170,8 +170,10 @@ internal fun CanvasPhoto(uri: Uri?, encoded: String, modifier: Modifier, scale: 
 
 @Composable
 internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, error: String, original: Uri?,
-                          stock: List<JSONObject>, photos: MutableMap<String, Uri>, insufficient: Boolean, back: () -> Unit, upload: suspend (Uri) -> String, submit: (JSONArray) -> Unit) {
+                          stock: List<JSONObject>, photos: MutableMap<String, Uri>, balance: Long?, back: (JSONArray) -> Unit, upload: suspend (Uri) -> String, submit: (JSONArray) -> Unit) {
     val scenes = quote.getJSONArray("scenes")
+    val cost = quote.optLong("credits")
+    val insufficient = balance != null && cost > balance
     val rows = remember(quote) { mutableStateListOf<JSONObject>().apply {
         repeat(scenes.length()) { add(JSONObject(scenes.getJSONObject(it).toString())) }
     } }
@@ -188,7 +190,41 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
         rows[index] = JSONObject(rows[index].toString()).put("frame", next.json())
     }
     val disabled = busy || saving
-    BackHandler { if(!disabled) back() }
+    fun snapshot() = JSONArray(rows.map { scene ->
+        JSONObject(scene.toString()).apply { if (!has("photo_id")) put("photo_id", "") }
+    })
+    val count = rows.joinToString(" ") { it.optString("narration") }.length
+    val valid = count <= 330 && rows.all { it.optString("title").isNotBlank() && it.optString("narration").isNotBlank() }
+    var discard by remember { mutableStateOf(false) }
+    fun leave() {
+        playing = false
+        if (valid || viewing) back(snapshot()) else discard = true
+    }
+    if (discard) AlertDialog(
+        onDismissRequest = { discard = false },
+        title = { Text("Leave the storyboard?") },
+        text = { Text("Your incomplete edits will be discarded. You can keep editing to finish the scene.") },
+        confirmButton = { TextButton(onClick = { back(scenes) }) { Text("Discard edits") } },
+        dismissButton = { TextButton(onClick = { discard = false }) { Text("Keep editing") } },
+    )
+    BackHandler { if(!disabled) leave() }
+    fun moveScene(to: Int) {
+        if (disabled || to !in rows.indices) return
+        rows.add(to, rows.removeAt(index))
+        index = to
+    }
+    var removing by remember { mutableStateOf(false) }
+    if (removing) AlertDialog(
+        onDismissRequest = { removing = false },
+        title = { Text("Remove scene " + (index + 1) + "?") },
+        text = { Text(row.optString("title").ifBlank { "This removes the scene and its voiceover." }) },
+        confirmButton = { TextButton(onClick = {
+            rows.removeAt(index)
+            index = index.coerceAtMost(rows.lastIndex)
+            removing = false
+        }) { Text("Remove") } },
+        dismissButton = { TextButton(onClick = { removing = false }) { Text("Keep") } },
+    )
     fun change(field: String, value: String) { rows[index] = JSONObject(rows[index].toString()).put(field, value) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if(uri != null) scope.launch {
@@ -213,18 +249,18 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
     }
     val shape = RoundedCornerShape(18.dp)
     val ratio = when(quote.optString("aspect_ratio")) { "16:9" -> 16f/9; "1:1" -> 1f; else -> 9f/16 }
-    val count = rows.joinToString(" ") { it.optString("narration") }.length
-    val valid = count <= 330 && rows.all { it.optString("title").isNotBlank() && it.optString("narration").isNotBlank() }
     @Composable fun picture(i: Int, modifier: Modifier) {
         val item = rows[i]
         val uri = if(item.optString("photo_id").isNotBlank()) photos[item.optString("photo_id")] ?: original else null
-        if(uri == null && stock.getOrNull(i) != null) StockThumbnail(stock[i].getString("thumbnail"), modifier)
+        val clip = stock.getOrNull(item.optInt("stock_index", i))
+        if(uri == null && clip != null) StockThumbnail(clip.getString("thumbnail"), modifier)
+        else if (uri == null && !item.has("picture")) Box(modifier.background(StudioColors.surface))
         else CanvasPhoto(uri, quote.optJSONObject("artwork")?.optString(item.optString("picture")).orEmpty(), modifier, frame = if(uri != null) PhotoFrame.read(item) else null)
     }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TextButton(enabled = !disabled, onClick = back) { Text("←", fontSize = 24.sp) }
-            Text(if(viewing) "Review video" else "Edit on canvas", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            TextButton(enabled = !disabled, onClick = ::leave) { Text("←", fontSize = 24.sp) }
+            Text(if(viewing) "04   Review video" else "03   Storyboard", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -253,8 +289,23 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
                 Text("${rows.size} scenes · ~${quote.optInt("duration_seconds")} sec · ${quote.optString("aspect_ratio")}", fontWeight = FontWeight.Bold)
                 Text(quote.optString("selection"), color = StudioColors.primary)
                 Text(row.optString("narration"), textAlign = TextAlign.Center)
-                TextButton(enabled = !disabled, onClick = back) { Text("Edit canvas") }
+                Text("Scene preview is silent. Your final video includes the voiceover.", color = Muted, style = MaterialTheme.typography.bodySmall)
+                TextButton(enabled = !disabled, onClick = ::leave) { Text("Edit canvas") }
             } else {
+                Text("Scene " + (index + 1) + " of " + rows.size + "  ·  4–12 scenes", color = StudioColors.primary)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    item { TextButton(enabled = !disabled && index > 0, onClick = { moveScene(index - 1) }) { Text("← Earlier") } }
+                    item { TextButton(enabled = !disabled && index < rows.lastIndex, onClick = { moveScene(index + 1) }) { Text("Later →") } }
+                    item { TextButton(enabled = !disabled && rows.size < 12, onClick = {
+                        rows.add(index + 1, JSONObject().put("title", "").put("narration", "")
+                            .put("photo_id", "").put("stock_index", -1).put("position", "Middle")
+                            .put("font", "Bold").put("colour", "White"))
+                        index++
+                        tab = "Text"
+                    }) { Text("+ Scene") } }
+                    item { TextButton(enabled = !disabled && rows.size > 4, onClick = { removing = true }) { Text("Remove") } }
+                }
+                if (!row.has("picture") && !hasPhoto) Text("Add a title and voiceover. Artwork appears at review.", color = Muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for(label in listOf("Text","Photo","Voice")) FilterChip(tab == label, { tab = label }, { Text(label) }, Modifier.weight(1f), enabled = !disabled)
                 }
@@ -291,8 +342,8 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
             }
         }
         if(!valid || error.isNotBlank() || problem.isNotBlank()) Text(error.ifBlank { problem.ifBlank { "Fill each scene and keep narration within 330 characters." } }, color = MaterialTheme.colorScheme.error)
-        val cost = quote.optLong("credits")
-        Button(onClick = { playing = false; submit(JSONArray(rows.toList())) }, enabled = !disabled && valid, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 50.dp)) {
+        if (viewing) StudioCost(cost, balance)
+        Button(onClick = { playing = false; submit(snapshot()) }, enabled = !disabled && valid, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 50.dp)) {
             Text(if(!viewing) "Review video →" else if(insufficient) "Upgrade Plan · $cost credits needed" else if(cost == 0L) "Create video · Free allowance" else "Create video · $cost credits")
         }
     }

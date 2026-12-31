@@ -218,6 +218,13 @@ class StudioQuote(VideoStudioAPI):
                     request.user, slug, TEMPLATES[slug], {key: data[key] for key in ("prompt", "answers", "photo_id", "titles", "canvas", "voice_pace", "scene_edits", "language_code") if key in data},
                 )
                 storyboard["stock_clips"] = video_studio_pixabay.resolve(request.user, data.get("stock_tokens", []))
+                if data.get("canvas") is True and storyboard["stock_clips"]:
+                    edits = data.get("scene_edits", [])
+                    for i, scene in enumerate(storyboard["scenes"]):
+                        slot = edits[i].get("stock_index", i) if edits else i
+                        if type(slot) is not int or not -1 <= slot < 12:
+                            raise Problem("Invalid stock clip position.")
+                        scene["stock_index"] = slot if slot < len(storyboard["stock_clips"]) else -1
                 storyboard["template_category"] = TEMPLATES[slug]["category"]
                 for scene in storyboard["scenes"]:
                     if not scene["narration"].strip():

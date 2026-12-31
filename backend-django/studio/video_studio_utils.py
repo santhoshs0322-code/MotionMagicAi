@@ -287,6 +287,15 @@ def prepare_template_preview(account, slug, template, data):
             continue
         if key in ANSWER_SHOTS and key != "recipient" and len(value) <= 48:
             scenes[min(len(scenes)-1, ANSWER_SHOTS[key])]["title"] = value
+    edits = data.get("scene_edits")
+    if canvas and "scene_edits" in data:
+        if not isinstance(edits, list) or not 4 <= len(edits) <= 12:
+            raise Problem("Use between 4 and 12 scenes.")
+        # Rebuild the timeline from trusted positions. User edits may add, remove
+        # or move shots, so the original template's photo slots no longer apply.
+        scenes = [dict(id=f"scene-{i}", layout_index=i, photo_slot=False) for i in range(len(edits))]
+        if asset is not None and not any(isinstance(row, dict) and "photo_id" in row for row in edits):
+            scenes[0].update(photo_id=str(asset.pk), photo_slot=True)
     animations = STYLES[slug][1].split()
     for i, scene in enumerate(scenes):
         animation = animations[i % len(animations)]
@@ -304,7 +313,7 @@ def prepare_template_preview(account, slug, template, data):
             line = _optional_text(row.get("narration"), 330)
             if not title or not line:
                 raise Problem("Each scene needs a title and a voiceover.")
-            duration = _scene_seconds(line, template["scenes"][scene["layout_index"]][2], canvas, pace)
+            duration = _scene_seconds(line, 0 if canvas else template["scenes"][scene["layout_index"]][2], canvas, pace)
             scene.update(title=title, narration=line, start_seconds=elapsed, duration_seconds=duration)
             elapsed += duration
         prompt = " ".join(s["narration"] for s in scenes)
@@ -312,6 +321,13 @@ def prepare_template_preview(account, slug, template, data):
             raise Problem("Keep the full voiceover within 330 characters.")
     plan_cards(account, scenes, template["category"])
     if canvas:
+        # Assign unused artwork to new scenes without changing reviewed cards.
+        if edits:
+            reserved = {row["picture"] for row in edits if isinstance(row.get("picture"), str)}
+            unused = iter([s["picture"] for s in scenes if s["picture"] not in reserved])
+            for scene, row in zip(scenes, edits):
+                if "picture" not in row:
+                    scene["picture"] = next(unused)
         for scene, row in zip(scenes, data.get("scene_edits", [{}] * len(scenes))):
             scene["canvas"] = True
             for field, choices in (("font", ("Elegant", "Bold")), ("colour", ("Gold", "White", "Pink")),

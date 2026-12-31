@@ -322,6 +322,27 @@ class VideoStudioAPITests(TestCase):
     @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
                        ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="test",
                        S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_edit_scene_count_order_and_artwork(self):
+        url = "/api/v2/video-studio/quotes"
+        data = dict(kind="template", template_id="party-surprise", canvas=True,
+                    titles=list("ABCD"), prompt="One.\nTwo.\nThree.\nFour.")
+        original = self.api.post(url, data, format="json").data["scenes"]
+        rows = list(reversed(original))
+        rows.insert(1, dict(title="Added", narration="One more wish.", start_seconds=999))
+        result = self.api.post(url, dict(data, scene_edits=rows), format="json")
+        self.assertEqual(result.status_code, 200)
+        scenes = Quote.objects.get(pk=result.data["id"]).payload["scenes"]
+        self.assertEqual(len({s["picture"] for s in scenes}), 5)
+        self.assertEqual(scenes[0]["picture"], original[-1]["picture"])
+        self.assertEqual(scenes[1]["start_seconds"], scenes[0]["duration_seconds"])
+        self.assertEqual(scenes[1]["title"], "Added")
+        for count in (3, 13):
+            bad = [rows[0]] * count
+            self.assertEqual(self.api.post(url, dict(data, scene_edits=bad), format="json").status_code, 400)
+
+    @override_settings(VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
+                       ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="test",
+                       S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
     def test_canvas_lengths_and_review(self):
         url = "/api/v2/video-studio/quotes"
         for count in (1, 3, 4, 5, 8, 12, 13):
@@ -373,6 +394,10 @@ class VideoStudioAPITests(TestCase):
         self.assertEqual(review.status_code, 200)
         payload = Quote.objects.get(pk=review.data["id"]).payload
         self.assertEqual(payload["scenes"][0]["frame"], scenes[0]["frame"])
+        moved = self.api.post(url, dict(data, scene_edits=scenes[1:] + scenes[:1]), format="json")
+        self.assertEqual(moved.status_code, 200)
+        self.assertEqual([i for i, row in enumerate(moved.data["scenes"]) if row.get("photo_id")], [3])
+        self.assertEqual(moved.data["scenes"][3]["frame"], scenes[0]["frame"])
         self.assertNotIn("frame", payload["scenes"][1])
         scenes[0]["frame"]["zoom"] = 100
         self.assertEqual(self.api.post(url, dict(data, scene_edits=scenes), format="json").status_code, 400)

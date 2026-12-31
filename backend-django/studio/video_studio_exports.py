@@ -426,7 +426,8 @@ def _scene_template(job, directory, stage, *, narration=None, cuts=None):
             asset = services.source_asset(job.account, scene["photo_id"], "image", {})
             selected_photo = _template_photo(job, directory, asset.key)
         args = (_ffmpeg, directory, index, scene, audio, selected_photo, payload["subtitles"])
-        source = stock.fetch(scene, directory, selected[index]) if index < len(selected) and selected_photo is None else None
+        slot = scene.get("stock_index", index)
+        source = stock.fetch(scene, directory, selected[slot]) if 0 <= slot < len(selected) and selected_photo is None else None
         try:
             clip = video_studio_render.render_scene(*args, category=category, aspect_ratio=ratio, stock_clip=source)
         except (subprocess.CalledProcessError, subprocess.TimeoutExpired):

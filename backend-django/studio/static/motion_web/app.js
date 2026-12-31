@@ -1267,6 +1267,41 @@
         stage.onlostpointercapture=stage.onpointerup=stage.onpointercancel=e=>contacts.delete(e.pointerId);
         apply({});
       }
+      function costSummary(){
+        const cost=quote.credits, balance=state.available;
+        const note=!cost?'Free allowance · No wallet credits required':
+          !Number.isFinite(balance)?cost+' credits · Confirm to start':
+          balance<cost?balance+' available · '+(cost-balance)+' more credits required':
+          balance+' available · '+(balance-cost)+' left after creation';
+        return text('strong',note,'studio-cost');
+      }
+      function changeScenes(action){
+        if(locked)return;
+        const i=currentSlide, row=editedScenes[i];
+        const images=new Map(editedScenes.map((s,index)=>[s,previews.get(index)]));
+        if(action==='add'){
+          if(editedScenes.length>=12)return;
+          currentSlide++;
+          editedScenes.splice(currentSlide,0,{title:'',narration:'',photo_id:'',stock_index:-1,
+            position:'Middle',font:'Bold',colour:'White'});
+          tool='Text';
+        }else if(action==='remove'){
+          if(editedScenes.length<=4||!window.confirm('Remove scene '+(i+1)+' and its voiceover?'))return;
+          if(images.get(row))URL.revokeObjectURL(images.get(row));
+          editedScenes.splice(i,1);
+          currentSlide=Math.min(i,editedScenes.length-1);
+        }else{
+          const next=i+action;
+          if(next<0||next>=editedScenes.length)return;
+          editedScenes.splice(i,1);
+          editedScenes.splice(next,0,row);
+          currentSlide=next;
+        }
+        previews.clear();
+        editedScenes.forEach((s,j)=>{if(images.get(s))previews.set(j,images.get(s));});
+        drawCanvas(false);
+        if(action==='add')editor.querySelector('textarea')?.focus();
+      }
       function drawCanvas(viewing){
         form.classList.add('on-canvas');
         editor.hidden=false;review.hidden=viewing;confirm.hidden=!viewing;
@@ -1274,8 +1309,9 @@
         const imageFor=(scene,i)=>{
           const image=document.createElement('img');
           image.alt='Scene '+(i+1);
-          image.src=previews.get(i)||Array.from(stockSelected.values())[i]?.thumbnail||
-            'data:image/jpeg;base64,'+pictureSet[scene.picture];
+          const src=previews.get(i)||Array.from(stockSelected.values())[scene.stock_index??i]?.thumbnail;
+          if(!src&&!pictureSet[scene.picture])return text('div','','new-scene-art');
+          image.src=src||'data:image/jpeg;base64,'+pictureSet[scene.picture];
           if(scene.photo_id&&scene.frame)positionPhoto(image,scene.frame);
           return image;
         };
@@ -1284,8 +1320,10 @@
           if(locked)return;
           stopSlides();
           if(viewing)drawCanvas(false);
-          else{clearEdits();reset();updateOptions();}
-        }),text('h3',viewing?'Review video':'Edit on canvas'));
+          else if(window.confirm('Return to the script and discard storyboard edits?')){
+            clearEdits();reset();updateOptions();
+          }
+        }),text('h3',viewing?'04   Review video':'03   Storyboard'));
         const stage=text('div','','canvas-stage');
         stage.dataset.format=aspect.value;
         const title=text('span',row.title,'canvas-title');
@@ -1320,7 +1358,8 @@
           });
           editor.append(play,text('strong',editedScenes.length+' scenes · ~'+quote.duration_seconds+' sec · '+aspect.value),
             text('span',[analysis.language,quote.selection].filter(Boolean).join(' · '),'muted'),
-            text('p',row.narration),button('Edit canvas',()=>{stopSlides();drawCanvas(false);}));
+            text('p',row.narration),text('small','Scene preview is silent. Your final video includes the voiceover.','muted'),
+            costSummary(),button('Edit canvas',()=>{stopSlides();drawCanvas(false);}));
           confirm.textContent=quote.credits>0&&quote.credits>state.available?'Upgrade Plan · '+quote.credits+' credits needed':quote.credits?'Create video · '+quote.credits+' credits':'Create video · Free allowance';
           if(playing)slideTimer=setTimeout(()=>{
             if(!active()||!playing)return;
@@ -1329,6 +1368,16 @@
             drawCanvas(true);
           },row.duration_seconds*1000);
         }else{
+          const controls=text('div','','scene-controls');
+          const count=editedScenes.length;
+          for(const [label,action,disabled] of [['← Earlier',-1,!currentSlide],['Later →',1,currentSlide===count-1],
+            ['+ Scene','add',count>=12],['Remove','remove',count<=4]]){
+            const control=button(label,()=>changeScenes(action));
+            control.disabled=disabled;
+            controls.append(control);
+          }
+          editor.append(text('strong','Scene '+(currentSlide+1)+' of '+count+' · 4–12 scenes'),controls);
+          if(!row.picture&&!row.photo_id)editor.append(text('small','Add a title and voiceover. Artwork appears at review.','muted'));
           const tabs=text('div','','canvas-tabs');
           for(const name of ['Text','Photo','Voice']){
             const tab=button(name,()=>{tool=name;drawCanvas(false);});
@@ -1472,7 +1521,7 @@
         options(category,[['','Choose a category'],...data.categories.map(row=>[row.id,row.id==='other'?'Other':row.id])]);
         category.required=true;
         if(mode==='sample')category.value='birthday';
-        idea.append(text('strong','01   Idea   /   02   Script   /   03   Review','studio-step'));
+        idea.append(text('strong','01   Idea   /   02   Script   /   03   Scenes   /   04   Review','studio-step'));
         field(idea,'Choose a category',category);
         field(idea,'Describe your idea',prompt);
         prompt.placeholder='Describe the occasion, names and mood';
@@ -1623,7 +1672,7 @@
           if(isTemplate){
             if(stockSelected.size)request.stock_tokens=Array.from(stockSelected.values(),clip=>clip.token);
             request.titles=analysis.titles||[];
-            if(editedScenes)request.scene_edits=editedScenes;
+            if(editedScenes)request.scene_edits=editedScenes.map(scene=>({...scene,photo_id:scene.photo_id||''}));
             if(category.value==='birthday'&&analysis.recipient)request.answers.recipient=analysis.recipient;
           }
           if(kind==='avatar')request.consent=consent.checked;
@@ -1665,6 +1714,7 @@
           if(kind==='genai')reviewBlock('Visual focus',focus.value);
           const language=plans.languages?.[result.language_code];
           reviewBlock('Creation details',[result.model,result.aspect_ratio,language?'Voiceover · '+language:''].filter(Boolean).join(' · '));
+          summary.append(costSummary());
           confirm.textContent=result.credits>0&&result.credits>state.available?'Upgrade Plan · '+result.credits+' credits needed':result.credits?'Create · '+result.credits+' credits':'Create · Free allowance';
           confirm.hidden=false;
           summary.scrollIntoView({block:'start'});
@@ -1696,6 +1746,7 @@
           renderUsage(data,body);
           if(data.credit_usage){
             state.available=data.credit_usage.available;
+            if(quote)form.querySelector('.studio-cost')?.replaceWith(costSummary());
             if(quote&&state.available>=quote.credits)confirm.textContent='Create · '+quote.credits+' credits';
           }
         }catch(error){
@@ -1705,13 +1756,14 @@
       confirm.onclick=async()=>{
         if(!quote||!active()||locked)return;
         if(quote.credits>0&&quote.credits>state.available)return showCreditOptions();
-        savedStore.setItem(recoveryKey,JSON.stringify({id:quote.id,key}));
+        savedStore.setItem(recoveryKey,JSON.stringify({id:quote.id,key,credits:quote.credits}));
         stopSlides();lock(true);status.textContent='Queueing your creation…';
         try{
           const result=await send('/jobs',{quote_id:quote.id},{'Idempotency-Key':key});
           savedStore.removeItem(recoveryKey);
           if(!active())return;
           updateJobs([result]);renderProjects();schedulePoll();
+          if(typeof refreshWallet==='function')refreshWallet().catch(()=>{});
           dialog.close();showPage('projects');toast('Your creation is queued in My Projects.');
         }catch(error){
           if(error.status>=400&&error.status<500&&error.status!==429)savedStore.removeItem(recoveryKey);
@@ -1719,11 +1771,18 @@
             lock(false);
             status.textContent=error.message;
             if(error.status===402)showCreditOptions();
+            if(error.status===409&&error.message.startsWith('Quote expired')){
+              if(isTemplate)drawCanvas(false);
+              else reset();
+              updateOptions();
+              status.textContent='Price expired. Review your creation again to check the latest cost.';
+              status.scrollIntoView({block:'nearest'});
+            }
           }
         }
       };
     }
-    async function open(mode){
+    async function open(mode,retryKey=null){
       if(!state.user)return;
       const current=++screen;
       const recoveryKey='motion-video-studio-submit:'+state.user.id;
@@ -1736,6 +1795,20 @@
         let pending;
         try{pending=JSON.parse(savedStore.getItem(recoveryKey)||'null');}catch(_){}
         if(mode!=='plans'&&pending?.id&&pending?.key){
+          if(retryKey!==pending.key){
+            status.textContent='Your last submission was interrupted.';
+            const price=pending.credits===0?'your free allowance':Number.isFinite(pending.credits)?
+              pending.credits+' credits':'the previously approved cost';
+            host.append(text('p','Check My Projects first. Retrying uses the same request and may start the creation using '+price+' if it never reached the server.'),
+              button('Check My Projects',()=>{dialog.close();showPage('projects');},'primary'),
+              button('Retry submission',()=>open(mode,pending.key)),
+              button('Start fresh',()=>{
+                savedStore.removeItem(recoveryKey);
+                open(mode);
+              }),
+              text('small','Starting fresh does not cancel any job already in progress.','muted'));
+            return;
+          }
           try{
             const result=await send('/jobs',{quote_id:pending.id},{'Idempotency-Key':pending.key});
             savedStore.removeItem(recoveryKey);
@@ -1745,6 +1818,11 @@
           }catch(error){
             if(!(error.status>=400&&error.status<500&&error.status!==429))throw error;
             savedStore.removeItem(recoveryKey);
+            if(current!==screen)return;
+            status.textContent=error.message;
+            host.append(button('Start fresh',()=>open(mode)));
+            if(error.status===402)host.append(button('My Plan',()=>open('plans')));
+            return;
           }
         }
         const [plans,templates]=await Promise.all([api(base+'/plans'+(mode==='plans'?'?usage=1':'')),
@@ -1755,7 +1833,8 @@
         else renderCreation(mode,templates,plans,current);
       }catch(error){if(current===screen){
         status.textContent=error.name==='AbortError'?'Loading timed out. Reopen Video Studio to retry.':error.message;
-        if(mode==='plans')host.replaceChildren(button('Retry',()=>open('plans')),topUpButton());
+        host.replaceChildren(button('Retry',()=>open(mode)));
+        if(mode==='plans')host.append(topUpButton());
       }}
       finally{if(current===screen)$('video-studio-loader').hidden=true;}
     }

@@ -150,6 +150,18 @@ private fun ReviewBlock(label: String, content: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+internal fun StudioCost(cost: Long, balance: Long?) {
+    val summary = when {
+        cost == 0L -> "Free allowance · No wallet credits required"
+        balance == null -> "$cost credits · Confirm to start"
+        cost > balance -> "$balance available · " + (cost - balance) + " more credits required"
+        else -> "$balance available · " + (balance - cost) + " left after creation"
+    }
+    Text(summary, color = StudioColors.primary, style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth())
+}
+
+@Composable
 private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObject, mode: String, sample: Boolean) {
     val scope = rememberCoroutineScope()
     val choice = studioChoices.first { it.id == mode }
@@ -256,8 +268,14 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
     }
     val canvasQuote = review
     if(mode == "template" && canvasQuote != null) {
-        StudioCanvas(canvasQuote, viewing, busy, error, photo, stockSelection, scenePhotos, insufficient,
-            back = { if(viewing) viewing = false else reviewText = null; error = "" },
+        StudioCanvas(canvasQuote, viewing, busy, error, photo, stockSelection, scenePhotos, vm.walletCredits,
+            back = { rows ->
+                if (viewing) viewing = false else {
+                    savedEdits = rows.toString()
+                    reviewText = null
+                }
+                error = ""
+            },
             upload = { uri -> vm.uploadStudioPhoto(account, uri) },
             submit = submit@{ rows ->
                 if (viewing && insufficient) {
@@ -283,7 +301,11 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                     } catch(cancelled: CancellationException) { throw cancelled }
                     catch(failure: Exception) {
                         if (failure is CloudException && failure.status == 402) showPlan = true
-                        error = failure.message ?: "Please try again."
+                        if (viewing && failure is CloudException && failure.status == 409 &&
+                            failure.message?.startsWith("Quote expired") == true) {
+                            viewing = false
+                            error = "Price expired. Review the video again to check the latest cost."
+                        } else error = failure.message ?: "Please try again."
                     }
                     finally { stage = "" }
                 }
@@ -322,6 +344,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                     quote.optString("aspect_ratio").takeIf { it.isNotBlank() }, voice?.let { "Voiceover · $it" }).joinToString(" · "))
                 if(error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             }
+            StudioCost(cost, vm.walletCredits)
             GradientButton(if(insufficient) "Upgrade Plan · $cost credits needed" else if(cost == 0L) "Create · Free allowance" else "Create · $cost credits", enabled = !busy,
                 modifier = Modifier.padding(bottom = 8.dp), onClick = {
                     if (insufficient) {
@@ -338,7 +361,11 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                             throw error
                         } catch(failure: Exception) {
                             if (failure is CloudException && failure.status == 402) showPlan = true
-                            error = failure.message ?: "Could not start this creation. Try again."
+                            if (failure is CloudException && failure.status == 409 &&
+                                failure.message?.startsWith("Quote expired") == true) {
+                                reviewText = null
+                                error = "Price expired. Review your creation again to check the latest cost."
+                            } else error = failure.message ?: "Could not start this creation. Try again."
                         } finally {
                             stage = ""
                         }
@@ -355,7 +382,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
             if(mode == "template") {
                 Art(choice.art, Modifier.fillMaxWidth().height(118.dp).clipForStudio())
                 Text(choice.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Text(if(analyzing) "01   Idea     /     02   Script     /     03   Review"
+                Text(if(analyzing) "01   Idea   /   02   Script   /   03   Scenes   /   04   Review"
                      else "02   Personalise your script", color = StudioColors.primary, fontWeight = FontWeight.Bold)
                 if(analyzing) Text("We follow your idea’s language unless you request another one.", color = Muted)
             } else StudioCover(choice, when(mode) {
