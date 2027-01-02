@@ -19,8 +19,8 @@
   </div>
 </section>
 
-<dialog id="video-studio-dialog" aria-labelledby="video-studio-dialog-title"
-        style="--genai-art:url('{{ files.brand_v3_text_small_webp }}');--avatar-art:url('{{ files.brand_v3_image_small_webp }}');--song-art:url('{{ files.brand_v3_long_small_webp }}')">
+<dialog data-plan="{{ plan_mode }}" data-plan-name="{{ plan_name }}" id="video-studio-dialog" aria-labelledby="video-studio-dialog-title"
+        style="--plan-art:url('{{ files.brand_v3_long_small_webp }}');--genai-art:url('{{ files.brand_v3_text_small_webp }}');--avatar-art:url('{{ files.brand_v3_image_small_webp }}');--song-art:url('{{ files.brand_v3_long_small_webp }}')">
   <div class="dialog-body">
   <div class="section-heading">
     <h2 id="video-studio-dialog-title">Video Studio</h2>

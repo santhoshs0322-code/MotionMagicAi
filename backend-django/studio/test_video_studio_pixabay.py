@@ -29,7 +29,7 @@ class PixabaySearchTests(TestCase):
         cache.clear()
         self.account = Account.objects.create(google_sub="editor", email="editor@example.test")
         self.api = APIClient()
-        self.api.credentials(HTTP_AUTHORIZATION="Bearer " + issue_token(self.account))
+        self.api.credentials(HTTP_X_MOTION_FLOW="studio-monthly-v1", HTTP_AUTHORIZATION="Bearer " + issue_token(self.account))
 
     def post(self, query="Garden brunch"):
         return self.api.post(self.search, {"query": query}, format="json")

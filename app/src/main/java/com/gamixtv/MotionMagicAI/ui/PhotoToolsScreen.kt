@@ -234,7 +234,7 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
             HorizontalDivider(color = colors.border)
             val credits = selected?.creditPrices?.get(1)
             GradientButton(
-                credits?.let { "${tr("Generate")} · $it ${tr("credits")}" } ?: tr("Generate"),
+                if(LocalPlan.current != null) tr("Generate") else credits?.let { "${tr("Generate")} · $it ${tr("credits")}" } ?: tr("Generate"),
                 onClick = { selected?.let { vm.preparePhotoTool(it.id, prompt) } },
                 modifier = Modifier.widthIn(max = 560.dp).padding(horizontal = 16.dp, vertical = 10.dp),
                 enabled = photo != null && selected != null && work == null &&

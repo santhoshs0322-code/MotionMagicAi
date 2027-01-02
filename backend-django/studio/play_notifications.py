@@ -59,6 +59,22 @@ def receive(request):
             subscription = Subscription.objects.filter(token_hash=authentication.digest(token)).first()
             if subscription:
                 billing.reconcile_subscription(subscription)
+            elif kind == "subscriptionNotification" and notice.get("notificationType") == 4:
+                # The purchase callback can be lost if the app closes during checkout.
+                from .models import Account
+                from .video_studio_plans import PRODUCTS, monthly_checkout
+                if settings.VIDEO_STUDIO_PLAY_MONTHLY:
+                    receipt = billing.play_subscription_request(token)
+                    binding = (receipt.get("externalAccountIdentifiers") or {}).get("obfuscatedExternalAccountId")
+                    product = next((line.get("productId") for line in receipt.get("lineItems", [])
+                                    if line.get("productId") in PRODUCTS), None)
+                    if binding and product:
+                        from django.db.models.functions import Lower
+                        testers = Account.objects.filter(is_active=True).annotate(normalized=Lower("email"))
+                        for account in testers.filter(normalized__in=settings.VIDEO_STUDIO_TESTER_EMAILS):
+                            if authentication.digest(str(account.pk)) == binding and monthly_checkout(account):
+                                billing.verify_subscription(account, product, token)
+                                break
         if kind in ('oneTimeProductNotification', 'voidedPurchaseNotification'):
             purchase = Purchase.objects.filter(token_hash=authentication.digest(token)).first()
             if purchase:

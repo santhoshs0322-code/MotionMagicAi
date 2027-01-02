@@ -101,11 +101,11 @@ fun ProfileScreen(vm: MotionViewModel) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFCD65), modifier = Modifier.size(30.dp))
-                    Text(vm.walletCredits?.let { "%,d".format(it) } ?: "…", Modifier.weight(1f), fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                    Text(LocalPlan.current ?: vm.walletCredits?.let { "%,d".format(it) } ?: "…", Modifier.weight(1f), fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     FilledTonalButton(onClick = { vm.go(Screen.PLANS) }) { Text(if(vm.studioPlans != null) "My Plan" else tr("Add credits")) }
                 }
-                Text(tr("Credit balance"), color = Muted, fontSize = 12.sp)
-                Text("Monthly: ${vm.monthlyCredits ?: "…"} · Free: ${vm.freeCredits ?: "…"} · Purchased: ${vm.topupCredits ?: "…"}", color = Muted, fontSize = 12.sp)
+                if(LocalPlan.current == null) Text(tr("Credit balance"), color = Muted, fontSize = 12.sp)
+                if(LocalPlan.current == null) Text("Monthly: ${vm.monthlyCredits ?: "…"} · Free: ${vm.freeCredits ?: "…"} · Purchased: ${vm.topupCredits ?: "…"}", color = Muted, fontSize = 12.sp)
             }
         }
         Surface(color = Panel, shape = PanelShape) {
@@ -168,7 +168,7 @@ fun SettingsScreen(vm: MotionViewModel, isOwnerAccount: Boolean = false, onOpenA
                 })
                 RateUsRow(vm)
                 SettingRow(Icons.Rounded.PrivacyTip, "Privacy", onClick = { vm.notice("Your media and cloud generation", "Local projects are saved on your device. For AI creation, your chosen photo is uploaded to private cloud storage while preparing a quote. After you confirm generation, your prompt and reference photo are sent through the server to fal.ai and the selected model provider. Generated media is saved in cloud storage and downloaded to your device.\n\nGoogle sign-in shares your account ID, name, email and picture with the login server. Session tokens are encrypted with Android Keystore. Signing out clears the saved session but does not delete server records.\n\nDeleting a local project removes its local copy; cloud outputs, uploaded references and gallery copies remain. Sharing sends media to the app you choose. Device Voice uses the selected Android speech engine, whose processing depends on its installed voices and settings.") })
-                SettingRow(Icons.Rounded.Description, "About this build", onClick = { vm.notice("MotionMagic AI", "Version ${BuildConfig.VERSION_NAME}\n\nChoose an enabled AI model to create images or videos. Review the server price before confirming. Device Voice does not use AI generation credits. Use media you have permission to upload and publish.") })
+                SettingRow(Icons.Rounded.Description, "About this build", onClick = { vm.notice("MotionMagic AI", "Version ${BuildConfig.VERSION_NAME}\n\nChoose an enabled AI model to create images or videos. Review your usage before confirming. Device Voice runs on your phone. Use media you have permission to upload and publish.") })
                 if (isOwnerAccount) {
                     SettingRow(Icons.Rounded.Lock, "Owner Admin Panel", "Use your browser's owner session; otherwise, sign in.", onClick = onOpenAdminPanel, tint = StudioColors.primary)
                 }

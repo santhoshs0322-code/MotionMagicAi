@@ -250,7 +250,7 @@ private fun CreationButton(still: Boolean, price: Long?, enabled: Boolean, creat
             Text(if(still) "Create Image" else "Create Video", fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             VerticalDivider(Modifier.height(25.dp), color = Color.White.copy(alpha = .35f)); Spacer(Modifier.width(9.dp))
             Icon(Icons.Rounded.Bolt, null, Modifier.size(19.dp), tint = Color(0xFFFFD458))
-            Text(if(price == null) "Unavailable" else "$price Credits", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(if(LocalPlan.current != null) "My Plan" else if(price == null) "Unavailable" else "$price Credits", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
@@ -316,7 +316,7 @@ internal fun CreationSettingsPanel(draft: CreationDraft, still: Boolean, rates: 
                 Row(Modifier.fillMaxWidth().padding(15.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Toll, null, Modifier.size(21.dp)); Text(tr("Estimated cost"), Modifier.weight(1f).padding(start = 9.dp), fontSize = 13.sp)
                     Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFBD32), modifier = Modifier.size(22.dp))
-                    Text((if(draft.modelId == "kling-o3-edit" && referenceDurationMs == null && !still) null else activeRate?.priceFor(draft, still))?.let { "$it Credits" }
+                    Text(if(LocalPlan.current != null) "My Plan" else (if(draft.modelId == "kling-o3-edit" && referenceDurationMs == null && !still) null else activeRate?.priceFor(draft, still))?.let { "$it Credits" }
                         ?: if(!still && draft.modelId == "kling-o3-edit" && referenceDurationMs == null) "Add base video" else "Unavailable", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -410,7 +410,7 @@ private fun ReferenceSettings(draft: CreationDraft, still: Boolean, update: (Cre
             if(draft.modelId == "kling-o3-edit") {
                 SettingsLabel("Clip duration", Icons.Rounded.Timer)
                 Text(referenceDurationMs?.let { "${"%.2f".format(java.util.Locale.US, it / 1000.0)}s source · billed as ${draft.duration}s (rounded up)" }
-                    ?: "Add a base video to calculate credits. The edit keeps its length.", color = colors.muted, fontSize = 12.sp, modifier = Modifier.testTag("source-duration"))
+                    ?: "Add a base video to check its duration. The edit keeps its length.", color = colors.muted, fontSize = 12.sp, modifier = Modifier.testTag("source-duration"))
             } else ModelDurationPicker(activeRate?.durations.orEmpty(), draft.duration) { update(draft.copy(duration = it)) }
             AudioOptions(draft, modelRates, referenceHasAudio, update)
         }

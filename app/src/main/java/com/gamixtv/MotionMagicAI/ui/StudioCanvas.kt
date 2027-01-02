@@ -342,9 +342,9 @@ internal fun StudioCanvas(quote: JSONObject, viewing: Boolean, busy: Boolean, er
             }
         }
         if(!valid || error.isNotBlank() || problem.isNotBlank()) Text(error.ifBlank { problem.ifBlank { "Fill each scene and keep narration within 330 characters." } }, color = MaterialTheme.colorScheme.error)
-        if (viewing) StudioCost(cost, balance)
+        if (viewing) StudioCost(cost, balance, quote.optString("plan_usage"))
         Button(onClick = { playing = false; submit(snapshot()) }, enabled = !disabled && valid, modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 50.dp)) {
-            Text(if(!viewing) "Review video →" else if(insufficient) "Upgrade Plan · $cost credits needed" else if(cost == 0L) "Create video · Free allowance" else "Create video · $cost credits")
+            Text(if(!viewing) "Review video →" else if(LocalPlan.current != null) "Create video" else if(insufficient) "Upgrade Plan · $cost credits needed" else if(cost == 0L) "Create video · Free allowance" else "Create video · $cost credits")
         }
     }
 }

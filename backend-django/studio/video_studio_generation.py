@@ -7,7 +7,7 @@ from . import services
 from .errors import Problem
 from .models import Job, Subscription
 from .video_studio_access import preview_allowed
-from .video_studio_plans import FREE_ALLOWANCES
+from .video_studio_plans import trial_limits, assigned_plan
 
 
 # These rates are selected on the server and never disclosed by the v2 API.
@@ -24,7 +24,7 @@ def remaining_trial(account):
     rows = jobs.exclude(state="cancelled", attempts=0).values_list(
         "quote__payload__video_studio_trial", "quote__payload__units",
     )
-    remaining = FREE_ALLOWANCES.copy()
+    remaining = trial_limits(account)
     for kind, units in rows:
         if kind in remaining and type(units) is int and units > 0:
             remaining[kind] = max(0, remaining[kind] - units)
@@ -49,6 +49,9 @@ def check_trial(account, kind, units):
     if kind in EXPORT_TRIALS and not trial_options().get(kind):
         raise Problem("This free option is unavailable.", 409)
     if units > remaining_trial(account)[kind]:
+        if assigned_plan(account) == "free":
+            from .errors import PlanLimit
+            raise PlanLimit("You’ve used your free allowance for this feature.")
         raise Problem("This free allowance has been used. Compare plans to continue.", 402)
 
 

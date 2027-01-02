@@ -5,6 +5,7 @@ import random
 import re
 
 from .video_studio_cards import last_cards
+from .video_studio_voices import PROFILE_OPTIONS, STABILITY, narration_tone, planned_profile
 
 import requests
 from django.conf import settings
@@ -27,6 +28,11 @@ def _plan(candidates, prompt, target, canvas=False):
         "titles": {"type": "array", "items": {"type": "string"}},
     }
     if canvas:
+        profile = {key: {"type": "string", "enum": list(values)} for key, values in PROFILE_OPTIONS.items()}
+        profile["accent"] = {"type": "string"}
+        properties["voice_profile"] = {"type": "object", "properties": profile, "required": list(profile),
+                                       "additionalProperties": False}
+        properties["voice_tone"] = {"type": "string", "enum": list(STABILITY)}
         properties["voice_pace"] = {"type": "string", "enum": list(VOICE_RATES)}
     schema = {"type": "object", "properties": properties, "required": list(properties),
               "additionalProperties": False}
@@ -40,6 +46,19 @@ def _plan(candidates, prompt, target, canvas=False):
             "lines about the idea, even when no preset describes it. "
             "The selected category is mandatory. Adapt conflicting ideas to that category. "
             + ("Choose 4 to 12 distinct scenes based on the idea. Vary scene length naturally with each thought. "
+               "Write for the ear as one person speaking to the intended listener, not as separate slogans. "
+               "Choose voice_profile for the narrator from the original prompt in any language. "
+               "Respect explicit gender, age, vocal texture and accent requests, including negations. "
+               "Use auto for unspecified gender or age unless the narrator role is explicit, such as a father speaking. "
+               "Do not infer narrator gender from the recipient, subject, occupation or name. "
+               "Match texture to the delivery. Use a lowercase English accent label of up to 32 letters or auto. "
+               "Do not speak the voice directions or put them in headlines. "
+               "Choose voice_tone from the idea's emotion and audience, even when it differs from the template. "
+               "If the idea is already a script, keep the user's exact words and order unless asked to rewrite or translate. "
+               "Otherwise build every sentence from concrete details in the idea. Preserve dates, names, numbers, and intent. "
+               "Use everyday phrasing, natural pauses and varied sentence lengths. Do not add stock wishes, generic "
+               "calls to action, filler, stage directions, emotion labels, hashtags or speech tags. "
+               "Match each short headline to that spoken thought and its emotion. Keep subtitles verbatim. "
                "Choose voice_pace from the original idea in any language. Use relaxed by default, slow for "
                "gentle or emotional stories and instruction, lively for high energy, fast only for explicit rapid speech. "
                "Respect requested duration by shortening the script, allowing about two words per second. "
@@ -50,7 +69,8 @@ def _plan(candidates, prompt, target, canvas=False):
             "Return its exact language_code from the allowed enum. Write a localized greeting as the "
             "first birthday headline, without the recipient, who will be added during rendering. "
             "Return one distinct complete sentence per scene, each ending in punctuation, "
-            "48 characters maximum per sentence, with one matching headline per sentence under 32 characters. "
+            + ("Allow up to 96 characters per sentence. " if canvas else "Allow up to 48 characters per sentence. ")
+            + "Write one matching headline per sentence under 32 characters. "
             "Use the provided location, occasion, brand, product or lesson in the opening title "
             "when available. Vary subsequent titles to match the story. Never use a sample "
             "location or company from a preset when the idea specifies a different subject. "
@@ -77,7 +97,7 @@ def _plan(candidates, prompt, target, canvas=False):
     plan = json.loads("".join(p["text"] for p in parts if p.get("type") == "output_text"))
     if plan["template_id"] not in candidates or not isinstance(plan["recipient"], str):
         raise ValueError
-    for key, limit in (("lines", 48), ("titles", 40)):
+    for key, limit in (("lines", 96 if canvas else 48), ("titles", 40)):
         if not isinstance(plan[key], list) or not (4 <= len(plan[key]) <= 12 if canvas else len(plan[key]) == 6) or not all(
                 isinstance(x, str) and x.strip() and len(x) <= limit and "\x00" not in x for x in plan[key]):
             raise ValueError
@@ -92,6 +112,8 @@ def _plan(candidates, prompt, target, canvas=False):
     birthday = candidates[plan["template_id"]]["category"] == "birthday"
     if (birthday and "[name]" not in plan["lines"][0]) or (not birthday and "[name]" in script):
         raise ValueError
+    if canvas:
+        plan["voice_profile"] = planned_profile(prompt, plan.get("voice_profile", {}))
     return plan
 
 
@@ -108,7 +130,14 @@ def analyze(templates, category, prompt, account, language_code="", canvas=False
     if prior in generic:
         candidates.pop(prior, None)
     plan = None
-    if category and (prompt or target) and settings.OPENAI_API_KEY:
+    exact = re.match(r"^(?:script|voice[ -]?over|narration|read exactly)\s*:\s*", idea, re.I) if canvas else None
+    if exact:
+        prompt = idea[exact.end():].strip()
+        if len([line for line in prompt.splitlines() if line.strip()]) > 12:
+            raise Problem("Use up to 12 lines for an exact script.")
+        if len(_sentence_lines(prompt, 12)) < 4 and len([line for line in prompt.splitlines() if line.strip()]) < 4:
+            raise Problem("For an exact script, enter at least four sentences or four separate lines.")
+    if not exact and category and (prompt or target) and settings.OPENAI_API_KEY:
         authentication.rate_limit("studio-plan:" + str(account.pk), 6)
         authentication.rate_limit("studio-plan-day:" + str(account.pk), 40, 86400)
         try:
@@ -142,6 +171,12 @@ def analyze(templates, category, prompt, account, language_code="", canvas=False
     if target and planned and target != planned:
         raise Problem("The script language did not match your choice. Please retry.")
     supplied = _sentence_lines(prompt, 12)
+    if exact:
+        lines = [line.strip() for line in prompt.splitlines() if line.strip()]
+        if 4 <= len(lines) <= 12:
+            supplied = lines
+        else:
+            supplied = _sentence_lines(" ".join(lines), 12)
     custom_script = canvas and len(supplied) >= 2 and (len(supplied) >= 4 or requested == "en")
     if requested != "en" and not plan and not custom_script:
         if len(_sentence_lines(prompt, 6)) < 6:
@@ -150,9 +185,11 @@ def analyze(templates, category, prompt, account, language_code="", canvas=False
             prompt = "\n".join(BIRTHDAY_LINES[requested])
     script = "\n".join(plan["lines"]) if plan else prompt
     titles = plan["titles"] if plan else []
+    if canvas and idea and not plan and settings.OPENAI_API_KEY and not exact:
+        raise Problem("Could not write a script for this idea. Retry or start with Script: and enter 4–12 lines.")
     if not plan and custom_script:
         script = "\n".join(supplied)
-        titles = [line[:40] for line in supplied]
+        titles = [line if len(line) <= 40 else (line[:39].rsplit(" ", 1)[0] or line[:39]) + "…" for line in supplied]
     elif not plan and canvas and category == "other" and slug == "custom-story" and prompt:
         # Preserve an unknown topic instead of substituting an unrelated sample.
         script = re.sub(r"^(?:please )?(?:make|create|generate) (?:a |an )?(?:short )?(?:video|reel) "
@@ -192,8 +229,12 @@ def analyze(templates, category, prompt, account, language_code="", canvas=False
         script = "\n".join(lines)
         if len(lines) < 4 or len(script) > 330:
             raise Problem("Write at least four sentences within 330 characters.")
-    return dict(voice_pace=narration_pace(idea, category, plan.get("voice_pace") if plan else None),
+    tone = narration_tone(idea, category, plan.get("voice_tone") if plan else None)
+    pace = narration_pace(idea, category, plan.get("voice_pace") if plan else None)
+    source = "llm" if plan else "script" if exact else "template"
+    profile = plan.get("voice_profile", {}) if plan else planned_profile("" if exact else idea, {})
+    return dict(voice_pace=pace, voice_tone=tone, voice_profile=profile,
                 template_id=slug, category=templates[slug]["category"], inputs=inputs,
                 recipient=name if category == "birthday" else "",
                 script=script, language=NAMES[requested], language_code=requested,
-                titles=titles, source="llm" if plan else "template")
+                titles=titles, source=source)

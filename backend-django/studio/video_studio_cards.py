@@ -12,32 +12,31 @@ from .video_studio_birthday import _letter
 
 ART = Path(__file__).with_name("cards")
 LAYOUTS = ("cinema", "postcard", "gallery")
-# Row-major order in each 4 x 4 contact sheet.
+# Position in each tuple matches the file suffix in cards/2k.
 TAGS = {
-    "birthday": ("galaxy stars cake", "castle princess pink", "arcade games", "dog puppy",
-                 "beach picnic", "flowers garden", "rainbow cake fruit", "dance disco balloons",
-                 "candles wish chocolate cake", "gift surprise", "fireworks night", "lanterns dreams",
-                 "winter cupcakes", "music concert", "party decorations", "gifts sunrise"),
+    "birthday": ("cake rainbow slice", "flowers cake pink", "balloons rainbow", "cupcake yellow",
+                 "cupcakes strawberry", "flowers garden", "sprinkles donut", "dance disco confetti",
+                 "wish chocolate cake", "gift surprise", "sparklers night", "confetti party",
+                 "cupcakes", "music concert", "party balloons", "gifts ribbon"),
     "travel": ("flight plane journey", "hike mountains", "kerala backwaters", "paris france",
                "jaipur rajasthan", "waterfall forest", "lake camping", "desert dunes",
-               "road coast", "street bicycle", "train railway", "temple",
-               "beach island", "balloons", "food market", "coral diving"),
-    "celebration": ("wedding rings anniversary", "diwali deepavali lamps", "award trophy win", "graduation graduate",
-                    "home housewarming", "baby newborn", "pongal harvest", "holi",
-                    "christmas", "fireworks year", "eid ramadan", "wedding marriage",
-                    "invite invitation", "dinner gathering", "wedding dance", "sunset love"),
-    "corporate": ("company business", "team meeting", "beauty skincare", "keynote conference",
+               "road highway", "street coast italy", "forest trees", "agra taj mahal",
+               "beach island", "boat lake", "food barbecue", "coral diving"),
+    "celebration": ("wedding bouquet anniversary", "friends toast dinner", "festival friends cheer", "event stage",
+                    "home housewarming", "children play", "harvest vegetables", "holi colours",
+                    "christmas", "fireworks year", "lights dreams", "wedding marriage",
+                    "flowers bouquet", "dinner gathering", "wedding reception", "sunset love"),
+    "corporate": ("company business", "team meeting", "plant office", "keynote conference",
                   "manufacturing factory", "technology software code", "property estate", "logistics shipping",
                   "fashion retail", "sustainability green", "restaurant", "coffee",
-                  "partnership agreement", "growth sales", "support service", "product launch"),
-    "training": ("workshop teacher", "safety construction", "study notes", "online learning",
+                  "partnership agreement", "stock market trading", "office workspace", "global network"),
+    "training": ("workshop teacher", "construction architecture", "study notes", "online learning",
                  "listen communication", "speaking presentation", "time plan", "books reading",
-                 "plants garden", "recycle recycling", "drawing sketch", "design tablet",
-                 "coffee barista", "chef cooking", "retail fashion", "camera photography"),
-    "social": ("podcast audio", "creator video", "gaming", "dj concert",
-               "fashion outfit", "fitness gym", "food", "desk makeover",
-               "dance", "unboxing", "morning coffee", "book reading",
-               "art painting", "dog puppy", "beauty makeup", "shopping sale"),
+                 "plants garden", "nature conservation", "drawing painting", "design laptop",
+                 "coffee barista", "kitchen cooking", "retail fashion", "camera photography"),
+    "social": ("podcast audio", "creator photography", "gaming", "dj concert",
+               "fashion outfit", "fitness gym", "food", "desk office", "dance", "shopping checkout",
+               "morning coffee", "book reading", "art painting", "dog puppy", "beauty makeup", "shopping sale"),
 }
 # Only include occasion-specific pictures when requested. Share neutral shots
 # between related subjects so even generic scripts have two full decks.
@@ -91,7 +90,7 @@ def choose_cards(scenes, category, previous=()):
             ((key not in old) * 100 + len(words[i].intersection(tags)), random.random() + .75 * key.startswith(category + "-"), i, key)
             for i in remaining for key, tags in available.items()
         )
-        scenes[index].update(picture=picture, design=layout)
+        scenes[index].update(picture=picture, design=layout, artwork_version=2)
         remaining.remove(index)
         del available[picture]
 
@@ -124,23 +123,30 @@ def ensure_fresh_cards(quote):
 
 
 @lru_cache(maxsize=96)
-def thumbnail(key):
-    buffer = io.BytesIO()
-    image = _picture(key)
-    image.thumbnail((272, 272), Image.Resampling.LANCZOS)
-    for quality in (80, 66, 50, 35):
-        buffer = io.BytesIO()
-        image.save(buffer, "JPEG", quality=quality)
-        if buffer.tell() <= 28000:
-            break
-    return base64.b64encode(buffer.getvalue()).decode("ascii")
+def thumbnail(key, hd=False):
+    # Legacy Android clients cap the entire response at 512 KiB. Even with
+    # twelve scenes, leave room for the storyboard and base64 expansion.
+    budget = 116000 if hd else 28000
+    image = _picture(key, 2)
+    for side in ((768, 640, 512) if hd else (320, 272)):
+        image.thumbnail((side, side), Image.Resampling.LANCZOS)
+        for quality in (88, 78, 66, 50):
+            buffer = io.BytesIO()
+            image.save(buffer, "JPEG", quality=quality)
+            if buffer.tell() <= budget:
+                return base64.b64encode(buffer.getvalue()).decode("ascii")
+    raise ValueError("Template preview exceeds the size limit")
 
 
-def _picture(key):
+def _picture(key, version=1):
     category, number = key.split("-")
     i = int(number)
     if category not in TAGS or not 0 <= i < 16:
         raise ValueError("Unknown template picture")
+    if version == 2:
+        with Image.open(ART / "2k" / f"{category}-{i}.webp") as image:
+            return image.convert("RGB")
+    # Jobs already queued before the upgrade retain their original pictures.
     with Image.open(ART / f"{category}.png") as sheet:
         x, y = i % 4 * sheet.width // 4, i // 4 * sheet.height // 4
         return sheet.crop((x+5, y+5, x+sheet.width//4-5, y+sheet.height//4-5)).convert("RGB")
@@ -164,7 +170,7 @@ def compose(scene, size, spoken, photo, wrap, category, palette):
     w, h = size
     base, _, accent, _ = palette
     design = scene["design"]
-    image = photo.convert("RGB") if photo is not None else _picture(scene["picture"])
+    image = photo.convert("RGB") if photo is not None else _picture(scene["picture"], scene.get("artwork_version"))
     if scene.get("canvas"):
         paper = (frame_photo(image, size, scene["frame"]) if photo is not None and scene.get("frame")
                  else ImageOps.fit(image, size, Image.Resampling.LANCZOS))

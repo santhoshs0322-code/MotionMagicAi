@@ -45,8 +45,8 @@ android {
         versionName = "0.8.7"
         buildConfigField("String", "AUTH_BASE_URL", "\"$motionMagicApiBaseUrl\"")
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"\"")
-        val studioPreview = providers.gradleProperty("motionAiVideoStudioPreview").orNull == "true"
-        buildConfigField("boolean", "VIDEO_STUDIO_HOME_PREVIEW", studioPreview.toString())
+        // Only the internal variant opts into Studio and monthly plan metering.
+        buildConfigField("boolean", "VIDEO_STUDIO_HOME_PREVIEW", "false")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

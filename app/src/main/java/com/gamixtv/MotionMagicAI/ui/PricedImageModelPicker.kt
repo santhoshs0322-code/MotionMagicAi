@@ -41,7 +41,7 @@ internal fun PricedImageModelPicker(
         title = {
             Column {
                 Text(tr("Choose AI model"))
-                Text(tr("Estimated credits"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
+                Text(if(LocalPlan.current != null) "Choose model" else tr("Estimated credits"), style = MaterialTheme.typography.bodySmall, color = colors.muted)
             }
         },
         text = {
@@ -70,7 +70,7 @@ private fun PricedModelRow(title: String, rate: CloudRate, current: Boolean, onS
         else -> Color(0xFFBD843A)
     }
     val edge = lerp(colors.surface, tone, if(colors.dark) .28f else .16f)
-    val badge = if(price == null) tr("Estimate unavailable") else "${NumberFormat.getIntegerInstance().format(price)} ${tr("credits")}"
+    val badge = if(LocalPlan.current != null) "" else if(price == null) tr("Estimate unavailable") else "${NumberFormat.getIntegerInstance().format(price)} ${tr("credits")}"
     Surface(onClick = { onSelect(rate) },
         shape = RoundedCornerShape(14.dp), color = colors.surface, border = studioOutline(current),
         modifier = Modifier.fillMaxWidth().testTag("model-option-$title").semantics { selected = current }) {

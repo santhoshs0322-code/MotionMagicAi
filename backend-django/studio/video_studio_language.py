@@ -217,7 +217,8 @@ def needs_shaping(text):
 def draw_shaped(layer, text, box, ink, *, caption=False):
     """Pango handles font fallback, grapheme breaks and bidirectional text."""
     x, y, width, height = box
-    size = min(32 if caption else 84, max(10, height))
+    scale = max(1, min(layer.size) / (720 if layer.width == layer.height else 540))
+    size = min(round((32 if caption else 84) * scale), max(10, height))
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder) / "line.txt"
         output = Path(folder) / "line.png"

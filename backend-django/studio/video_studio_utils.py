@@ -274,7 +274,7 @@ def prepare_template_preview(account, slug, template, data):
         _script_headings(scenes)
     for scene, title in zip(scenes, titles):
         scene["title"] = title.replace("[name]", name, 1) if birthday else title
-    if birthday:
+    if birthday and (not canvas or not titles or "[name]" in data.get("prompt", "") or response_answers.get("recipient")):
         greeting = GREETINGS.get(code)
         if greeting:
             scenes[0]["title"] = greeting.format(name)

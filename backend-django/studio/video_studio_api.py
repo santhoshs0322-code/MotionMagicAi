@@ -8,7 +8,7 @@ from .errors import Problem
 from .video_studio_access import preview_allowed
 from . import video_studio_exports, video_studio_pixabay
 from .video_studio_generation import create_trial_quote, remaining_trial, trial_eligible, trial_options
-from .video_studio_plans import FREE_ALLOWANCES, FREE_AVATAR_SECONDS, plan_catalogue, credit_usage
+from .video_studio_plans import trial_limits, FREE_AVATAR_SECONDS, plan_catalogue, credit_usage, usage_note
 from .video_studio_presets import additional_templates
 from .video_studio_analysis import analyze
 from .video_studio_language import NAMES, checked_language
@@ -128,19 +128,25 @@ class Plans(VideoStudioAPI):
     def get(self, request):
         options = trial_options() if trial_eligible(request.user) else {}
         remaining = remaining_trial(request.user)
-        details = {"credit_usage": credit_usage(request.user)} if request.query_params.get("usage") == "1" else {}
+        from .video_studio_plans import assigned_plan, comparison, monthly_checkout
+        tier = assigned_plan(request.user)
+        if tier and tier != "free":
+            options = {}
+        details = {"credit_usage": credit_usage(request.user)} if not tier and request.query_params.get("usage") == "1" else {}
+        if tier:
+            details = {"plan_mode": comparison(request.user, tier, remaining)}
         return ok(
             **details,
-            languages=NAMES, currency="INR", billing_period="month", checkout_enabled=False,
-            plans=plan_catalogue(), free_avatar_max_seconds=FREE_AVATAR_SECONDS,
+            languages=NAMES, currency="INR", billing_period="month", checkout_enabled=monthly_checkout(request.user),
+            plans=plan_catalogue(), free_avatar_max_seconds=0 if tier == "free" else FREE_AVATAR_SECONDS,
             generation={
                 "exports": {kind: bool(video_studio_exports.export_cost(kind)) for kind in video_studio_exports.TITLES},
                 "genai": {kind: durations for kind, (_, durations) in video_studio_exports.genai_options(request.user).items()},
             },
             free_allowances=[
                 {"id": key, "included": count, "remaining": remaining[key],
-                 "available": bool(options.get(key))}
-                for key, count in FREE_ALLOWANCES.items()
+                 "available": bool(count and options.get(key))}
+                for key, count in trial_limits(request.user).items()
             ],
             trial_options={
                 key: [value for value in values if value <= remaining[key]]
@@ -178,7 +184,7 @@ class TemplatePreview(VideoStudioAPI):
 class StudioQuote(VideoStudioAPI):
     def post(self, request):
         authentication.rate_limit("video-studio-quote:" + str(request.user.pk), 20)
-        data = body(request, ("kind", "prompt", "category", "template_id", "titles", "canvas", "voice_pace", "scene_edits", "language_code", "aspect_ratio", "photo_id", "answers", "mode", "style",
+        data = body(request, ("kind", "prompt", "category", "template_id", "titles", "canvas", "voice_pace", "voice_tone", "voice_profile", "scene_edits", "language_code", "aspect_ratio", "photo_id", "answers", "mode", "style",
                               "stock_tokens", "focus", "duration_seconds", "subtitles", "lyrics", "consent", "trial", "sample"))
         checked_language(data.get("language_code", ""))
         kind = data.get("kind")
@@ -238,8 +244,9 @@ class StudioQuote(VideoStudioAPI):
         previews = {}
         if kind == "template" and data.get("canvas") is True:
             from .video_studio_cards import thumbnail
-            previews = {s["picture"]: thumbnail(s["picture"]) for s in storyboard["scenes"]}
-        return ok(id=str(quote.pk), artwork=previews, language_code=quote.payload.get("language_code", ""), aspect_ratio=quote.payload.get("aspect_ratio", ""), credits=quote.charge_paise, expires_at=quote.expires_at,
+            hd = request.query_params.get("preview") == "hd"
+            previews = {s["picture"]: thumbnail(s["picture"], hd) for s in storyboard["scenes"]}
+        return ok(id=str(quote.pk), plan_usage=usage_note(quote.payload), artwork=previews, language_code=quote.payload.get("language_code", ""), aspect_ratio=quote.payload.get("aspect_ratio", ""), credits=quote.charge_paise, expires_at=quote.expires_at,
                   duration_seconds=duration, model=quote.rate.title if kind != "genai" else "AI Image" if duration is None else "AI Motion",
                   selection=f'{TEMPLATES[slug]["title"]} / {TRACKS[storyboard["music"]]}' if kind == "template" else "",
                   scenes=storyboard["scenes"] if kind == "template" else [])

@@ -262,8 +262,8 @@ private fun ProjectGridTile(item: LibraryItem, account: String?, open: () -> Uni
                     job?.state == "downloading" -> "Saving · ${job.progressPercent}%"
                     job?.isGenerating == true && job.studioProgress.isNotBlank() -> job.statusLabel
                     job?.isGenerating == true -> "Creating · ${job.progressPercent}%"
-                    job?.isContentBlocked == true -> "Content blocked · credits released"
-                    job?.state == "failed" -> "Failed · credits released"
+                    job?.isContentBlocked == true -> "Content blocked"
+                    job?.state == "failed" -> "Failed"
                     job?.state == "cancelled" -> "Cancelled"
                     job?.isReady == true && job.thumbnailState in setOf("pending", "processing") -> "Saved · preview preparing"
                     job?.isReady == true && job.thumbnailState == "failed" -> "Saved · preview unavailable"

@@ -150,8 +150,9 @@ private fun ReviewBlock(label: String, content: String) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun StudioCost(cost: Long, balance: Long?) {
+internal fun StudioCost(cost: Long, balance: Long?, usage: String) {
     val summary = when {
+        LocalPlan.current != null -> usage.ifBlank { "Included in your plan" }
         cost == 0L -> "Free allowance · No wallet credits required"
         balance == null -> "$cost credits · Confirm to start"
         cost > balance -> "$balance available · " + (cost - balance) + " more credits required"
@@ -219,7 +220,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
     }
     val trialOptions = plans.optJSONObject("trial_options")
     val freeAvailable = trialOptions?.optJSONArray(trialKey).integers().isNotEmpty()
-    val useTrial = trial && freeAvailable
+    val useTrial = (trial || LocalPlan.current == "Free") && freeAvailable
     val durations = if(useTrial) trialOptions?.optJSONArray("motion_seconds").integers()
                     else genai?.optJSONArray("motion").integers()
     val selectedDuration = duration.takeIf { it in durations } ?: durations.firstOrNull()
@@ -291,7 +292,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                             reviewText = null
                         } else {
                             val request = JSONObject(lastRequest).put("scene_edits", rows)
-                            val updated = vm.studioRequest(account, "POST", "/quotes", request)
+                            val updated = vm.studioRequest(account, "POST", "/quotes?preview=hd", request)
                             lastRequest = request.toString()
                             savedEdits = rows.toString()
                             submission = UUID.randomUUID().toString()
@@ -300,7 +301,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                         }
                     } catch(cancelled: CancellationException) { throw cancelled }
                     catch(failure: Exception) {
-                        if (failure is CloudException && failure.status == 402) showPlan = true
+                        if (failure is CloudException && failure.status == 402 && plans.optJSONObject("plan_mode") == null) showPlan = true
                         if (viewing && failure is CloudException && failure.status == 409 &&
                             failure.message?.startsWith("Quote expired") == true) {
                             viewing = false
@@ -344,8 +345,8 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                     quote.optString("aspect_ratio").takeIf { it.isNotBlank() }, voice?.let { "Voiceover · $it" }).joinToString(" · "))
                 if(error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
             }
-            StudioCost(cost, vm.walletCredits)
-            GradientButton(if(insufficient) "Upgrade Plan · $cost credits needed" else if(cost == 0L) "Create · Free allowance" else "Create · $cost credits", enabled = !busy,
+            StudioCost(cost, vm.walletCredits, quote.optString("plan_usage"))
+            GradientButton(if(LocalPlan.current != null) "Create" else if(insufficient) "Upgrade Plan · $cost credits needed" else if(cost == 0L) "Create · Free allowance" else "Create · $cost credits", enabled = !busy,
                 modifier = Modifier.padding(bottom = 8.dp), onClick = {
                     if (insufficient) {
                         showPlan = true
@@ -360,7 +361,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                         } catch(error: CancellationException) {
                             throw error
                         } catch(failure: Exception) {
-                            if (failure is CloudException && failure.status == 402) showPlan = true
+                            if (failure is CloudException && failure.status == 402 && plans.optJSONObject("plan_mode") == null) showPlan = true
                             if (failure is CloudException && failure.status == 409 &&
                                 failure.message?.startsWith("Quote expired") == true) {
                                 reviewText = null
@@ -384,7 +385,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 Text(choice.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(if(analyzing) "01   Idea   /   02   Script   /   03   Scenes   /   04   Review"
                      else "02   Personalise your script", color = StudioColors.primary, fontWeight = FontWeight.Bold)
-                if(analyzing) Text("We follow your idea’s language unless you request another one.", color = Muted)
+                if(analyzing) Text("Describe the mood and language, or start with Script: and paste 4–12 lines to keep your words.", color = Muted)
             } else StudioCover(choice, when(mode) {
                 "avatar" -> "A 5-second speaking portrait"
                 "song" -> "15 seconds · Original music and animated waveform"
@@ -441,7 +442,16 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                     val draft = analysis?.optString("script").orEmpty().ifBlank { template.optString("default_prompt") }
                     Surface(color = StudioColors.selected, shape = PanelShape) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(if(analysis?.optString("source") == "llm") "Your AI script" else "Sample script", fontWeight = FontWeight.Bold)
+                            Text(if(prompt.isBlank()) "Sample script" else "Your voiceover", fontWeight = FontWeight.Bold)
+                            analysis?.let { plan ->
+                                val profile = plan.optJSONObject("voice_profile")
+                                val traits = listOf("gender", "texture", "accent", "age")
+                                    .mapNotNull { profile?.optString(it)?.takeUnless { v -> v.isBlank() || v == "auto" } }
+                                    .map { it.replace('_', ' ') }
+                                val delivery = listOf("language", "voice_tone", "voice_pace")
+                                    .map { plan.optString(it) }.filter { it.isNotBlank() } + traits
+                                if (delivery.isNotEmpty()) Text(delivery.joinToString(" · "), color = StudioColors.primary)
+                            }
                             if(savedEdits.isNotEmpty()) {
                                 Text(JSONArray(savedEdits).objects().joinToString("\n") { it.optString("narration") })
                                 TextButton(enabled = !busy, onClick = { savedEdits = "" }) { Text("Restore original script") }
@@ -546,7 +556,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 }
             }
             if(mode == "avatar") StudioOption("I have permission to animate this portrait", consent, !busy) { consent = it }
-            if(freeAvailable && !analyzing) StudioOption("Use free allowance", trial, !busy) { trial = it }
+            if(LocalPlan.current == null && freeAvailable && !analyzing) StudioOption("Use free allowance", trial, !busy) { trial = it }
             if(!available) Text("This creation service is unavailable. Check again after it is enabled.", color = Muted)
             if(error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         }
@@ -563,7 +573,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                 else -> prompt.isNotBlank()
             },
             onClick = {
-                stage = if(analyzing) "Planning your scenes and writing the script" else if(photo != null && uploadedPhoto == null) "Saving your reference photo" else "Getting the credit cost"
+                stage = if(analyzing) "Planning your scenes and writing the script" else if(photo != null && uploadedPhoto == null) "Saving your reference photo" else "Checking your plan and usage"
                 error = ""
                 scope.launch {
                     try {
@@ -573,6 +583,10 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                                 vm.studioRequest(account, "POST", "/templates/analyze", JSONObject().put("category", category).put("prompt", prompt)
                                     .put("canvas", true))
                             }
+                            if (prompt.isNotBlank() && result.optString("source") !in setOf("llm", "script")) {
+                                error = "Could not write your voiceover. Retry or begin with Script: and paste 4–12 lines."
+                                return@launch
+                            }
                             templateId = result.getString("template_id")
                             category = templates.first { it.optString("id") == templateId }.getString("category")
                             analysisText = result.toString()
@@ -581,6 +595,8 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                         val draft = plan?.optString("script").orEmpty().ifBlank { prompt }
                         val data = JSONObject().put("kind", mode).put("prompt", draft).put("trial", useTrial)
                         val selectedLanguage = plan?.optString("language_code").orEmpty()
+                        plan?.optJSONObject("voice_profile")?.let { data.put("voice_profile", it) }
+                        plan?.optString("voice_tone")?.takeIf { it.isNotBlank() }?.let { data.put("voice_tone", it) }
                         plan?.optString("voice_pace")?.takeIf { it.isNotBlank() }?.let { data.put("voice_pace", it) }
                         if(selectedLanguage.isNotBlank()) data.put("language_code", selectedLanguage)
                         photo?.let { selected ->
@@ -599,12 +615,12 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                             "avatar" -> data.put("consent", consent)
                             "song" -> data.put("lyrics", lyrics)
                         }
-                        stage = "Getting the credit cost"
+                        stage = "Checking your plan and usage"
                         if(mode == "template" && stockSelection.isNotEmpty()) {
                             data.put("stock_tokens", JSONArray(stockSelection.map { it.getString("token") }))
                         }
                         if(mode == "template" && savedEdits.isNotBlank()) data.put("scene_edits", JSONArray(savedEdits))
-                        val quote = vm.studioRequest(account, "POST", "/quotes", data)
+                        val quote = vm.studioRequest(account, "POST", if (mode == "template") "/quotes?preview=hd" else "/quotes", data)
                         submission = UUID.randomUUID().toString()
                         lastRequest = data.toString()
                         viewing = false
@@ -612,7 +628,7 @@ private fun VideoStudioForm(vm: MotionViewModel, account: String, plans: JSONObj
                     } catch(error: CancellationException) {
                         throw error
                     } catch(failure: Exception) {
-                        if (failure is CloudException && failure.status == 402) showPlan = true
+                        if (failure is CloudException && failure.status == 402 && plans.optJSONObject("plan_mode") == null) showPlan = true
                         error = failure.message ?: "Could not prepare this creation."
                     } finally {
                         stage = ""

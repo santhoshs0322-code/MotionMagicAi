@@ -60,7 +60,7 @@ internal fun CreationReviewDialog(image: Boolean, model: String, details: List<P
                     }
                 }
             }
-            Surface(color = colors.selected, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, colors.primary.copy(alpha = .3f))) {
+            if(LocalPlan.current != null) Text("Included in your plan") else Surface(color = colors.selected, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, colors.primary.copy(alpha = .3f))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(tr("Maximum credit cost"), color = colors.muted, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

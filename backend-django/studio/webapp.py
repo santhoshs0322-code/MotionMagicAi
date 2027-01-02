@@ -117,11 +117,17 @@ def index(request):
             return redirect(settings.WEB_PUBLIC_URL+"/app/")
     web_activity.record(request, "home_view", page="home")
     video_studio_enabled = False
+    plan_mode = ""
     if settings.VIDEO_STUDIO_ENABLED and settings.VIDEO_STUDIO_WEB_PREVIEW_ENABLED:
         from .video_studio_access import preview_allowed
-        video_studio_enabled = preview_allowed(web_activity._account_from_session(request), browser=True)
+        from .video_studio_plans import assigned_plan, plan_name
+        account = web_activity._account_from_session(request)
+        video_studio_enabled = preview_allowed(account, browser=True)
+        if video_studio_enabled:
+            plan_mode = assigned_plan(account)
     response = render(request, "web/app.html", {"files": {name.replace(".", "_").replace("-", "_"): f"/app/assets/{version(name)}/{name}" for name in STUDIO_FILES}, "csrf": get_token(request), "welcome": settings.WELCOME_CREDITS,
-        "video_studio_enabled": video_studio_enabled})
+        "video_studio_enabled": video_studio_enabled, "plan_mode": plan_mode,
+        "plan_name": plan_name(plan_mode) if plan_mode else ""})
     response["Cache-Control"] = "no-store, private"
     return web_activity.attach_cookie(response, request)
 

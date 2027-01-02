@@ -65,7 +65,11 @@ fun PlansScreen(vm: MotionViewModel, onClose: () -> Unit = vm::back) {
         vm.refreshCloudCatalog()
         vm.refreshBilling()
     }
-    LaunchedEffect(account, packs) {
+    LaunchedEffect(account, packs, vm.planRevision) {
+        if (!com.gamixtv.MotionMagicAI.BuildConfig.VIDEO_STUDIO_HOME_PREVIEW) {
+            loading = false
+            return@LaunchedEffect
+        }
         if (account == null || packs) return@LaunchedEffect
         loading = true
         try {
@@ -84,7 +88,15 @@ fun PlansScreen(vm: MotionViewModel, onClose: () -> Unit = vm::back) {
         return
     }
     if (!packs && data != null) {
-        VideoStudioComparison(data, onClose) { packs = true }
+        val mode = data.optJSONObject("plan_mode")
+        if (mode != null) PlanComparison(mode, vm, onClose)
+        else VideoStudioComparison(data, onClose) { packs = true }
+        return
+    }
+    if (LocalPlan.current != null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            TextButton(onClick = onClose) { Text("Plan unavailable. Go back and try again.") }
+        }
         return
     }
     val returnToPlan = {
@@ -130,18 +142,18 @@ private fun VideoStudioComparison(data: JSONObject, onClose: () -> Unit, topUp: 
                     GradientButton("Upgrade Plan", onClick = { upgrades = true },
                         modifier = Modifier.weight(1f).semantics { selected = upgrades }, icon = Icons.Rounded.ArrowUpward)
                     TextButton(onClick = { upgrades = false }, modifier = Modifier.semantics { selected = !upgrades }) {
-                        Text("Usage", fontWeight = if (upgrades) FontWeight.Normal else FontWeight.Bold)
+                        Text("Credit usage", fontWeight = if (upgrades) FontWeight.Normal else FontWeight.Bold)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Need credits now?", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text("Prefer a one-time purchase?", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                     TextButton(onClick = topUp) { Text("Top Up") }
                 }
             }
         }
         if (!upgrades) {
-            item { Text("One-time free usage", fontWeight = FontWeight.Bold) }
-            item { Text("Separate from wallet credits. Includes reservations.", style = MaterialTheme.typography.bodySmall) }
+            item { Text("Free uses", fontWeight = FontWeight.Bold) }
+            item { Text("These one-time limits are separate from credits. Counts include work in progress.", style = MaterialTheme.typography.bodySmall) }
             items(usage.length()) { index ->
                 val item = usage.getJSONObject(index)
                 val label = when (item.getString("id")) {
@@ -152,15 +164,15 @@ private fun VideoStudioComparison(data: JSONObject, onClose: () -> Unit, topUp: 
                 }
                 val total = item.getInt("included")
                 val remaining = item.getInt("remaining")
-                val status = if(remaining == 0) "Exhausted" else if(item.optBoolean("available")) "$remaining left" else "Unavailable"
+                val status = if(remaining == 0) "None left" else if(item.optBoolean("available")) "$remaining left" else "Unavailable"
                 Text(label, fontWeight = FontWeight.SemiBold)
                 Text("${total - remaining} of $total used · $status", style = MaterialTheme.typography.bodySmall)
                 LinearProgressIndicator(progress = { (total - remaining).toFloat() / total.coerceAtLeast(1) },
                     modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             }
         } else {
-            item { Text("Monthly plans · Preview only", fontWeight = FontWeight.Bold) }
-            item { Text("Subscriptions are in preview. Only one-time top-ups are available to buy.") }
+            item { Text("Compare monthly plans", fontWeight = FontWeight.Bold) }
+            item { Text("Preview only. Prices may change. To buy credits today, choose Top Up.") }
             items(plans.length()) { index ->
                 val plan = plans.getJSONObject(index)
                 val price = currency.format(plan.getLong("monthly_price_paise") / 100.0)
@@ -168,13 +180,29 @@ private fun VideoStudioComparison(data: JSONObject, onClose: () -> Unit, topUp: 
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${plan.getString("name")} · $price/month", fontWeight = FontWeight.SemiBold)
                     Text("${plan.getInt("monthly_credits")} credits/month")
-                    Text("Image Story: ${plan.getInt("image_story_max_seconds")} sec · GenAI: ${plan.getInt("motion_max_seconds")} sec")
+                    val story = plan.getInt("image_story_max_seconds")
+                    val motion = plan.getInt("motion_max_seconds")
+                    Text("Max length · Image story ${story}s · GenAI ${motion}s")
                     plan.optJSONObject("estimated_outputs")?.let { counts ->
-                        Text("Up to ${counts.getInt("image_stories_at_max")} Image Stories or ${counts.getInt("motion_videos_at_max")} GenAI videos at maximum duration")
+                        HorizontalDivider()
+                        Text("Estimates if you spend all credits on one type", style = MaterialTheme.typography.bodySmall)
+                        for ((key, label) in listOf(
+                            "template_videos" to "Template videos",
+                            "images" to "AI images",
+                            "image_stories_at_max" to "Image stories · ${story}s each",
+                            "motion_videos_at_max" to "GenAI videos · ${motion}s each",
+                            "avatar_videos_15_seconds" to "Avatar videos · 15s each"
+                        )) {
+                            if (counts.isNull(key)) continue
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(label, Modifier.weight(1f))
+                                Text(counts.getInt(key).toString(), fontWeight = FontWeight.Bold, color = StudioColors.primary)
+                            }
+                        }
                     }
                 }
             }
-            item { Text("Draft prices and estimates. Each estimate uses the entire monthly balance on one video type. Subscription checkout is not available here yet.") }
+            item { Text("Actual costs depend on the model and settings. Check the cost before you create.") }
         }
     }
 }
@@ -191,22 +219,26 @@ private fun CreditUsage(usage: JSONObject, compact: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(listOf(usage.getString("plan"), status).filter { it.isNotBlank() }.joinToString(" · "),
             fontWeight = FontWeight.Bold, color = StudioColors.primary)
-        Text("${count("available")} available credits", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("${count("available")} credits available", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         if (compact) return@Column
-        if(expiry != null) Text("Period ends $expiry")
+        if(expiry != null) Text("Billing period ends $expiry")
         if(usage.has("monthly_granted")) {
             Text("${count("monthly_used")} of ${count("monthly_granted")} monthly credits used")
-            Text("${count("monthly_reserved")} monthly credits reserved", style = MaterialTheme.typography.bodySmall)
+            LinearProgressIndicator(
+                progress = { (usage.getLong("monthly_used").toFloat() / usage.getLong("monthly_granted").coerceAtLeast(1)).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("${count("monthly_reserved")} monthly credits on hold", style = MaterialTheme.typography.bodySmall)
         }
-        for((label, key) in listOf("Monthly" to "monthly", "Free credits" to "free", "Purchased" to "purchased")) {
+        for((label, key) in listOf("Monthly credits left" to "monthly", "Free credits left" to "free", "Top-up credits left" to "purchased")) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(label)
                 Text(count(key), fontWeight = FontWeight.Bold)
             }
         }
-        Text("${count("reserved")} credits reserved across all jobs. Already excluded from available credits.",
+        Text("${count("reserved")} credits on hold for work in progress. Your available balance already excludes them.",
             style = MaterialTheme.typography.bodySmall)
-        Text("Monthly credits are used first, then free credits, then purchased credits.", style = MaterialTheme.typography.bodySmall)
+        Text("We use monthly credits first, then free credits, then top-ups.", style = MaterialTheme.typography.bodySmall)
         HorizontalDivider()
     }
 }

@@ -1,6 +1,7 @@
 package com.gamixtv.MotionMagicAI.cloud
 
 import android.content.Context
+import com.gamixtv.MotionMagicAI.BuildConfig
 import com.gamixtv.MotionMagicAI.auth.AuthConfig
 import com.gamixtv.MotionMagicAI.auth.AuthSession
 import com.gamixtv.MotionMagicAI.auth.EncryptedAuthSessionStore
@@ -25,7 +26,8 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Authenticated Django API only. Provider credentials never enter the Android application. */
-class CloudApi(context: Context, private val config: AuthConfig = AuthConfig.fromBuildConfig()) {
+class CloudApi(context: Context, private val config: AuthConfig = AuthConfig.fromBuildConfig(),
+               private val onPlanLimit: (String, String) -> Unit = { _, _ -> }) {
     companion object { private val renewalLock = Mutex() }
     var deferredInputQuotes: Boolean = false; private set
     private val sessions = EncryptedAuthSessionStore(context, config)
@@ -74,6 +76,9 @@ class CloudApi(context: Context, private val config: AuthConfig = AuthConfig.fro
         withCancellableConnection(connection) {
         try {
             connection.requestMethod = method
+            if (BuildConfig.VIDEO_STUDIO_HOME_PREVIEW) {
+                connection.setRequestProperty("X-Motion-Flow", "studio-monthly-v1")
+            }
             connection.setRequestProperty("Accept", "application/json")
             session?.let { connection.setRequestProperty("Authorization", "Bearer ${it.token}") }
             key?.let { connection.setRequestProperty("Idempotency-Key", it) }
@@ -86,7 +91,13 @@ class CloudApi(context: Context, private val config: AuthConfig = AuthConfig.fro
             }
             val status = connection.responseCode
             if(status !in 200..299) {
-                val message = runCatching { connection.errorStream?.use { JSONObject(readBounded(it, 32 * 1024)).optString("message") } }.getOrNull()
+                val problem = runCatching { connection.errorStream?.use { JSONObject(readBounded(it, 32 * 1024)) } }.getOrNull()
+                val message = problem?.optString("message")
+                if(status == 402 && problem?.optString("code") == "plan_limit" && session != null) {
+                    val reason = message?.take(250).orEmpty().ifBlank { "Your plan limit has been reached." }
+                    onPlanLimit(session.user.id, reason)
+                    throw CloudException(status, reason)
+                }
                 throw CloudException(status, when(status) {
                     401 -> "Your session expired. Sign in from My Account and check your generation again."
                     402 -> "You do not have enough generation credits. No new generation was started."
@@ -94,7 +105,8 @@ class CloudApi(context: Context, private val config: AuthConfig = AuthConfig.fro
                     else -> message?.take(250)?.takeIf { it.isNotBlank() } ?: "The generation server is unavailable. Please retry."
                 })
             }
-            val result = connection.inputStream.use { JSONObject(readBounded(it, 512 * 1024)) }
+            val limit = if (version == 2 && path == "/video-studio/quotes?preview=hd") 2 * 1024 * 1024 else 512 * 1024
+            val result = connection.inputStream.use { JSONObject(readBounded(it, limit)) }
             if(!result.optBoolean("ok")) throw CloudException(0, "The server could not complete this request.")
             result
         } catch(e: IOException) {

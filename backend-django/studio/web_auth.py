@@ -59,6 +59,8 @@ class BrowserAuthentication(BaseAuthentication):
         if not browser_link and request.headers.get("X-Motion-Account") != str(saved.account_id):
             raise AuthenticationFailed("Google account changed. Reload your studio.")
         SessionAuthentication().enforce_csrf(request)
+        from .video_studio_access import preview_allowed
+        saved.account.legacy_flow = not preview_allowed(saved.account, browser=True)
         return saved.account, {"web_session": saved.pk}
 
 

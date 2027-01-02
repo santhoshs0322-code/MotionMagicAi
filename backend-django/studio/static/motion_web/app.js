@@ -1,6 +1,8 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
+  const planTier=$('video-studio-dialog')?.dataset.plan || '';
+  const planLabel=$('video-studio-dialog')?.dataset.planName || '';
   const memoryStore=new Map();
   const savedStore={getItem(key){try{return sessionStorage.getItem(key)||memoryStore.get(key)||null;}catch(_){return memoryStore.get(key)||null;}},setItem(key,value){memoryStore.set(key,value);try{sessionStorage.setItem(key,value);}catch(_){}},removeItem(key){memoryStore.delete(key);try{sessionStorage.removeItem(key);}catch(_){}}};
   const state = {user:null, csrf:document.querySelector('meta[name=csrf-token]').content, page:'home', mode:'photo',
@@ -28,12 +30,15 @@
         headers:{'Accept':'application/json',...(options.body?{'Content-Type':'application/json'}:{}),'X-CSRFToken':state.csrf,...(state.user?{'X-Motion-Account':state.user.id}:{}),...options.headers}});
       const data=await response.json().catch(()=>({message:'The server could not complete this request.'}));
       if(epoch!==state.epoch)throw new DOMException('Account changed','AbortError');
-      if(!response.ok||data.ok===false){if(response.status===401&&state.user){forgetAccount();queueMicrotask(initialize);throw new DOMException('Session changed','AbortError');}const error=Error(data.message||'Please try again.');error.status=response.status;error.code=data.code;error.recovery=data;throw error;}
+      if(!response.ok||data.ok===false){if(response.status===401&&state.user){forgetAccount();queueMicrotask(initialize);throw new DOMException('Session changed','AbortError');}if(response.status===402&&data.code==='plan_limit'&&planTier){
+        document.dispatchEvent(new CustomEvent('motion-plan-limit',{detail:data.message}));
+      }
+      const error=Error(data.message||'Please try again.');error.status=response.status;error.code=data.code;error.recovery=data;throw error;}
       return data;
     } finally {clearTimeout(timer);state.requests.delete(controller);options.signal?.removeEventListener('abort',abortFromCaller);}
   }
   window.MotionActivity={track(action,pack=''){return api('/app/activity/',{method:'POST',body:JSON.stringify({action,pack})}).catch(()=>{});}};
-  function forgetAccount(){clearCheckoutPhone();window.MotionMiniPacks?.clear();
+  function forgetAccount(){document.querySelector('.plan-upgrade')?.close();clearCheckoutPhone();window.MotionMiniPacks?.clear();
     $('video-studio-content')?.replaceChildren();
     clearJobNotices();
     delete document.body.dataset.authenticated;
@@ -139,7 +144,7 @@
     await Promise.allSettled([refreshProjects(false,true),api('/api/v1/jobs?scope=active').then(data=>{updateJobs(data.results);renderProjects();schedulePoll();})]);
     if(payment){history.replaceState(null,'','/app/');await checkOrder(payment);}
   }
-  async function refreshWallet(){const data=await api('/api/v1/wallet');$('credit-count').textContent=new Intl.NumberFormat().format(data.available_credits);state.available=data.available_credits;state.balance=data.balance_credits??data.available_credits;}
+  async function refreshWallet(){const data=await api('/api/v1/wallet');$('credit-count').textContent=planLabel||new Intl.NumberFormat().format(data.available_credits);state.available=data.available_credits;state.balance=data.balance_credits??data.available_credits;}
   const photoTools=[
     {effect:'upscale',title:'Upscale',description:'Increase resolution and bring out detail.'},
     {effect:'portrait',title:'Restore Portrait',description:'Repair and clarify old portraits.'},
@@ -267,7 +272,7 @@
   }
   async function loadTemplates(){const data=await api('/api/v1/templates');state.templates=data.templates||[];templateCardCache.clear();state.banners=(data.banners||[]).filter(b=>b.image_url&&!b.bundled_image);renderTemplates();renderHomeBanners();}
   function showPage(page,topUp=false){
-    if(page==='credits'&&!topUp&&$('video-studio-dialog')){
+    if(page==='credits'&&(!topUp||planTier)&&$('video-studio-dialog')){
       const plans=document.querySelector('[data-video-studio="plans"]');
       if(plans){plans.click();return;}
     }
@@ -349,7 +354,7 @@
       const copy=text('span','','priced-model-copy');
       copy.append(text('strong',title));
       if(rate.config.image_size)copy.append(text('small',rate.config.image_size));
-      const badge=price==null?'Estimate unavailable':`${new Intl.NumberFormat().format(price)} credits`;
+      const badge=planTier?'':price==null?'Estimate unavailable':`${new Intl.NumberFormat().format(price)} credits`;
       row.append(icon,copy,text('span',badge,'priced-model-credit'));
       host.append(row);
     };
@@ -399,14 +404,14 @@
     const image=isImageMode();
     const units=image?1:Number($('duration').value);
     const price=rate?.credit_prices?.[units];
-    $('estimate').textContent=price==null?'Unavailable':`${price} credits`;
-    $('create-price').textContent=price==null?'':`${price} credits`;
+    $('estimate').textContent=planTier?'Review usage':price==null?'Unavailable':`${price} credits`;
+    $('create-price').textContent=planTier?'':price==null?'':`${price} credits`;
     $('native-model-control').classList.toggle('hidden',image);
     $('image-model-control').classList.toggle('hidden',state.mode!=='image');
     if(state.mode==='image'){
       const selected=$('model').selectedOptions[0];
       const title=selected&&!selected.disabled?selected.textContent:'Choose AI model';
-      $('selected-image-model').textContent=price==null?title:`${title} · ${new Intl.NumberFormat().format(price)} credits`;
+      $('selected-image-model').textContent=planTier||price==null?title:`${title} · ${new Intl.NumberFormat().format(price)} credits`;
     }
   }
   function setMode(mode){if(state.busy){toast('Finish or cancel your upload first.');return;}state.mode=mode;state.templateReferenceRequired=false;clearMedia();$('prompt').value='';$('create-error').textContent='';renderModels();showPage('create');promptCount();}
@@ -499,7 +504,7 @@
       const draftVersion=draftFingerprint();$('create').disabled=true;
       const quote=await api('/api/v1/quotes',{method:'POST',body:JSON.stringify(payload)});
       if(draftVersion!==draftFingerprint())throw Error('Your draft changed. Press Create again for an updated quote.');
-      state.quote={...quote,main,references,input,epoch:state.epoch};$('quote-title').textContent=quote.title;$('quote-cost').textContent=`${new Intl.NumberFormat().format(quote.maximum_credits)} credits`;$('quote-balance').textContent=`Your balance: ${new Intl.NumberFormat().format(quote.available_credits)} credits`;$('quote-error').textContent='';
+      state.quote={...quote,main,references,input,epoch:state.epoch};$('quote-title').textContent=quote.title;$('quote-cost').textContent=planLabel||`${new Intl.NumberFormat().format(quote.maximum_credits)} credits`;$('quote-balance').textContent=planTier?'':`Your balance: ${new Intl.NumberFormat().format(quote.available_credits)} credits`;$('quote-error').textContent='';
       const image=isImageMode(),reference=state.mode==='story'&&!!rate.config.reference_video;
       $('quote-heading').textContent=rate.config.photo_tool?'Ready to edit your photo?':image?'Ready to create your image?':'Ready to create your video?';
       $('quote-icon').setAttribute('href',(image||rate.config.photo_tool)?'#icon-image':'#icon-video');
@@ -567,7 +572,7 @@
         if(!notifiedJobs.has(job.id)){
           notifiedJobs.add(job.id);
           if(job.state==='succeeded')readyNotice(job);
-          else if(job.state==='failed')toast('Your creation could not finish. Reserved credits were released.');
+          else if(job.state==='failed')toast('Your creation could not finish. Please try again.');
         }
       }
     }
@@ -625,7 +630,7 @@
       }else art.append(text('span',job.error_code==='content_policy_violation'?'⊘':job.kind==='image'?'✦':'▷'));
       const creating=activeStates.has(job.state);
       const assembling=job.story_scenes_total&&job.story_scenes_done>=job.story_scenes_total;
-      const status=studioJobStage(job)||(job.state==='queued'?'Waiting to start':job.state==='submitting'?'Starting generation':job.state==='uncertain'?'Checking provider status':job.state==='running'?(assembling?'Assembling final video':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} / ${job.story_scenes_total}`:'Generating '+(job.kind==='image'?'image':'video')):job.state==='succeeded'?'Ready':job.state==='failed'?'Failed - credits released':'Cancelled');
+      const status=studioJobStage(job)||(job.state==='queued'?'Waiting to start':job.state==='submitting'?'Starting generation':job.state==='uncertain'?'Checking provider status':job.state==='running'?(assembling?'Assembling final video':job.story_scenes_total?`Scenes ready: ${job.story_scenes_done} / ${job.story_scenes_total}`:'Generating '+(job.kind==='image'?'image':'video')):job.state==='succeeded'?'Ready':job.state==='failed'?'Failed':'Cancelled');
       if(creating){
         art.style.background='linear-gradient(135deg,var(--panel,#11162a),var(--selected,#30204d))';
         const progress=document.createElement('progress');progress.setAttribute('aria-label',status);progress.style.cssText='position:absolute;bottom:12px;left:12px;width:calc(100% - 24px);height:6px;accent-color:var(--accent,#c6a4ff)';
@@ -1048,6 +1053,7 @@
   function setupVideoStudio(){
     const dialog=$('video-studio-dialog');
     if(!dialog)return;
+    if(planTier)$('quote-note').textContent='Your plan usage includes work in progress.';
     const host=$('video-studio-content'),status=$('video-studio-status');
     const base='/api/v2/video-studio';
     const aurora=text('div','','studio-aurora'), logo=document.createElement('img');
@@ -1069,13 +1075,136 @@
       dialog.close();
       showPage('credits',true);
     });
+    document.addEventListener('motion-plan-limit', event=>{
+      if(document.querySelector('.plan-upgrade'))return;
+      const popup=document.createElement('dialog');
+      popup.className='plan-upgrade';
+      popup.setAttribute('aria-labelledby','plan-limit-title');
+      const title=text('h2',planTier==='max'?planLabel+' plan limit':'Upgrade your plan');
+      title.id='plan-limit-title';
+      const close=button('Go back',()=>popup.close());
+      const content=text('div','','plan-upgrade-body');
+      const view=button(planTier==='max'?'View my plan':'Compare plans',async()=>{
+        view.disabled=true;
+        try{
+          const data=await api(base+'/plans?usage=1');
+          if(!popup.open)return;
+          if(!data.plan_mode)throw Error('Reopen My Plan to refresh your account.');
+          popup.classList.add('comparing');
+          title.textContent='My Plan';
+          content.replaceChildren();
+          renderPlan(data.plan_mode,content);
+          close.focus();
+        }catch(error){
+          view.disabled=false;
+          reason.textContent=error.message;
+        }
+      },'primary');
+      const reason=text('p',event.detail);
+      content.append(text('strong',planLabel+' plan'),reason,view);
+      popup.append(title,content,close);
+      popup.addEventListener('close',()=>popup.remove(),{once:true});
+      document.body.append(popup);
+      popup.showModal();
+    });
+    function renderPlan(plan,target){
+      const {tiers,features}=plan;
+      const current=tiers.find(t=>t.id===plan.current);
+      const index=tiers.indexOf(current);
+      const columns=window.matchMedia('(max-width:850px)').matches?
+        [...tiers.slice(index),...tiers.slice(0,index)]:tiers;
+      const hero=text('div','','plan-hero');
+      hero.append(text('span','✦   CURRENT PLAN'),text('strong',current.name),
+        text('small',current.price?'₹'+current.price.toLocaleString('en-IN')+' / month':'One-time free uses'));
+      const panel=text('section','','plan-panel'),usage=text('section','','plan-panel');
+      const tabs=text('div','','plan-actions plan-switch');
+      const showUsage=selected=>{
+        panel.hidden=selected;
+        usage.hidden=!selected;
+        for(const [control,pressed] of [[compare,!selected],[details,selected]]){
+          control.setAttribute('aria-pressed',String(pressed));
+          control.className=pressed?'primary':'quiet';
+        }
+      };
+      const compare=button('Compare plans',()=>showUsage(false)),details=button('Usage',()=>showUsage(true));
+      tabs.append(compare,details);
+      showUsage(false);
+      const heading=text('div','','plan-heading');
+      heading.append(text('h3',plan.reset?'Monthly usage':'Free uses'),
+        text('small',plan.reset?(plan.play_product&&!plan.renewing?'Access ends · ':'Next reset · ')+new Date(plan.reset+'T00:00:00Z').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})+' IST':'One time'));
+      const meters=text('div','','plan-meters');
+      usage.append(heading,meters);
+      const viewport=text('div','','plan-scroll');
+      viewport.tabIndex=0;
+      viewport.setAttribute('role','region');
+      viewport.setAttribute('aria-label','Compare all plans');
+      const table=text('table','','plan-grid');
+      const header=table.createTHead().insertRow();
+      header.append(text('th','Features'));
+      for(const tier of columns){
+        const th=text('th',tier.id==='pro'?'★ '+tier.name:tier.name,tier===current?'plan-focus':'');
+        th.scope='col';
+        if(tier===current)th.setAttribute('aria-current','true');
+        th.append(text('strong',tier.price?'₹'+tier.price.toLocaleString('en-IN'):'₹0'),
+          text('small',tier.price?'per month':'one time'));
+        header.append(th);
+      }
+      const body=table.createTBody();
+      for(const f of features){
+        const row=body.insertRow(), label=text('th',f.label);
+        label.scope='row';
+        const total=current.limits[f.key],unit=f.unit?' '+f.unit:'';
+        const card=text('div','','plan-meter');
+        const info=text('div','','plan-meter-title');
+        info.append(text('strong',f.label));
+        card.append(info);
+        if(f.key==='image_story_seconds'||!total){
+          info.append(text('small',f.key==='image_story_seconds'?'Preview only':'Not included'));
+          if(f.key==='image_story_seconds')label.append(text('small','Preview only'));
+        }else{
+          info.append(text('b',Math.max(0,total-f.used)+unit+' left'));
+          const meter=document.createElement('progress');
+          meter.max=total;meter.value=f.used;meter.setAttribute('aria-label',f.label+' used');
+          card.append(meter,text('small',f.used+' of '+total+unit+' used'));
+        }
+        meters.append(card);
+        row.append(label);
+        for(const tier of columns){
+          const count=tier.limits[f.key];
+          row.append(text('td',count?count+unit:'—',tier===current?'plan-focus':''));
+        }
+      }
+      viewport.append(table);
+      const bar=text('div','','plan-heading');
+      const controls=text('div','','plan-arrows');
+      for(const direction of [-1,1]){
+        const arrow=button(direction<0?'‹':'›',()=>{
+          const step=header.cells[1].getBoundingClientRect().width;
+          const end=viewport.scrollWidth-viewport.clientWidth;
+          const next=viewport.scrollLeft+direction*step;
+          viewport.scrollTo({left:next>end+2?0:next< -2?end:next,
+            behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+        });
+        arrow.setAttribute('aria-label',direction<0?'Previous plan':'Next plan');
+        controls.append(arrow);
+      }
+      bar.append(text('h3','All plans'),controls);
+      const notes=text('details','','plan-notes');
+      notes.append(text('summary','How limits work'),
+        text('p','Free uses are one-time. Paid limits reset monthly. A dash means the feature isn’t included.'),
+        text('p','GenAI time covers Image to Video, Text to Video and Continue Story. Voiceover time is estimated from script length.'));
+      panel.append(text('small','Monthly allowances share a generation budget.'),bar,viewport,notes);
+      usage.append(text('small','Usage includes work in progress. Voiceover time is estimated from script length.'));
+      target.append(hero,tabs,panel,usage,text('small',plan.play_monthly?'Manage monthly subscriptions in MotionMagic AI on Android.':'Preview only · Checkout is disabled','plan-disclaimer'));
+    }
     const renderUsage=(data,target=host)=>{
+      if(data.plan_mode)return renderPlan(data.plan_mode,target);
       const details=text('section',''), comparison=text('section','');
       const actions=text('div','','plan-actions');
       const upgrade=button('Upgrade Plan',()=>selectUpgrade(true),'primary');
-      const viewUsage=button('Usage',()=>selectUpgrade(false));
+      const viewUsage=button('Credit usage',()=>selectUpgrade(false));
       const topUp=text('div','','plan-top-up');
-      topUp.append(text('small','Need credits now?','muted'),topUpButton());
+      topUp.append(text('small','Prefer a one-time purchase?','muted'),topUpButton());
       actions.append(upgrade,viewUsage);
       function selectUpgrade(selected){
         comparison.hidden=!selected;
@@ -1089,26 +1218,32 @@
         const panel=text('section','','creation-block studio-balance');
         const count=key=>wallet[key].toLocaleString();
         panel.append(text('strong',[wallet.plan,wallet.status].filter(Boolean).join(' · ')),
-          text('h3',count('available')+' available credits'));
+          text('h3',count('available')+' credits available'));
         target.append(panel);
         const breakdown=text('section','','creation-block studio-balance');
-        if(wallet.expires_at)breakdown.append(text('p','Period ends '+new Date(wallet.expires_at).toLocaleDateString(undefined,{dateStyle:'medium'})));
+        if(wallet.expires_at)breakdown.append(text('p','Billing period ends '+new Date(wallet.expires_at).toLocaleDateString(undefined,{dateStyle:'medium'})));
         if(wallet.monthly_granted!=null){
-          breakdown.append(text('p',count('monthly_used')+' of '+count('monthly_granted')+' monthly credits used · '+count('monthly_reserved')+' reserved'));
+          breakdown.append(text('p',count('monthly_used')+' of '+count('monthly_granted')+' monthly credits used · '+count('monthly_reserved')+' on hold'));
+          const used=document.createElement('progress');
+          used.max=Math.max(1,wallet.monthly_granted);
+          used.value=wallet.monthly_used;
+          used.style.width='100%';
+          used.setAttribute('aria-label','Monthly credits used');
+          breakdown.append(used);
         }
-        for(const [label,key] of [['Monthly','monthly'],['Free credits','free'],['Purchased','purchased']]){
+        for(const [label,key] of [['Monthly credits left','monthly'],['Free credits left','free'],['Top-up credits left','purchased']]){
           const line=text('div','');
           line.append(text('span',label),text('strong',count(key)));breakdown.append(line);
         }
-        breakdown.append(text('small',count('reserved')+' credits reserved across all jobs. Already excluded from available credits.','muted'),
-          text('small','Monthly credits are used first, then free credits, then purchased credits.','muted'));
+        breakdown.append(text('small',count('reserved')+' credits on hold for work in progress. Your available balance already excludes them.','muted'),
+          text('small','We use monthly credits first, then free credits, then top-ups.','muted'));
         details.append(breakdown);
       }else target.append(text('p','Credit balance unavailable. Reopen My Plan to retry.'));
       target.append(actions,topUp,details,comparison);
       const usage=text('div','','studio-allowances');
       for(const row of data.free_allowances){
         const line=text('div','','creation-block');
-        const status=row.remaining===0?'Exhausted':row.available?row.remaining+' left':'Unavailable';
+        const status=row.remaining===0?'None left':row.available?row.remaining+' left':'Unavailable';
         line.append(text('strong',name[row.id]),text('p',(row.included-row.remaining)+' of '+row.included+' used · '+status));
         const meter=document.createElement('progress');
         meter.max=Math.max(1,row.included);
@@ -1117,19 +1252,34 @@
         line.append(meter);
         usage.append(line);
       }
-      details.append(text('h3','One-time free usage'),text('p','Separate from wallet credits. Includes reservations.','muted'),usage);
-      comparison.append(text('h3','Monthly plans · Preview only'),text('p','Subscriptions are in preview. Only one-time top-ups are available to buy.','muted'));
+      details.append(text('h3','Free uses'),text('p','These one-time limits are separate from credits. Counts include work in progress.','muted'),usage);
+      comparison.append(text('h3','Compare monthly plans'),text('p','Preview only. Prices may change. To buy credits today, choose Top Up.','muted'));
       const list=text('div','','orders');
       for(const plan of data.plans){
         const item=text('article','','order');
         const description=text('div','');
         const counts=plan.estimated_outputs;
         description.append(text('strong',plan.name),text('p',`${plan.monthly_credits.toLocaleString()} credits/month`),
-          text('p',`Image Story: ${plan.image_story_max_seconds} sec · GenAI Video: ${plan.motion_max_seconds} sec`));
-        if(counts)description.append(text('p',`Up to ${counts.image_stories_at_max} Image Stories or ${counts.motion_videos_at_max} GenAI videos at maximum duration`));
+          text('p',`Max length · Image story ${plan.image_story_max_seconds}s · GenAI ${plan.motion_max_seconds}s`));
+        if(counts){
+          const estimates=text('section','','studio-balance');
+          estimates.append(text('small','Estimates if you spend all credits on one type','muted'));
+          for(const [key,label] of [
+            ['template_videos','Template videos'],['images','AI images'],
+            ['image_stories_at_max',`Image stories · ${plan.image_story_max_seconds}s each`],
+            ['motion_videos_at_max',`GenAI videos · ${plan.motion_max_seconds}s each`],
+            ['avatar_videos_15_seconds','Avatar videos · 15s each']
+          ]){
+            if(counts[key]==null)continue;
+            const line=text('div','');
+            line.append(text('span',label),text('strong',counts[key].toLocaleString()));
+            estimates.append(line);
+          }
+          description.append(estimates);
+        }
         item.append(description,text('strong',`${money(plan.monthly_price_paise)}/mo`));list.append(item);
       }
-      comparison.append(list,text('p','Draft prices and estimates. Each estimate uses the entire monthly balance on one video type. Subscription checkout is not available here yet.','muted'));
+      comparison.append(list,text('p','Actual costs depend on the model and settings. Check the cost before you create.','muted'));
     };
     function renderCreation(mode,data,plans,current){
       const isTemplate=mode==='templates'||mode==='sample';
@@ -1269,7 +1419,7 @@
       }
       function costSummary(){
         const cost=quote.credits, balance=state.available;
-        const note=!cost?'Free allowance · No wallet credits required':
+        const note=planTier?(quote.plan_usage||'Included in your plan'):!cost?'Free allowance · No wallet credits required':
           !Number.isFinite(balance)?cost+' credits · Confirm to start':
           balance<cost?balance+' available · '+(cost-balance)+' more credits required':
           balance+' available · '+(balance-cost)+' left after creation';
@@ -1360,7 +1510,7 @@
             text('span',[analysis.language,quote.selection].filter(Boolean).join(' · '),'muted'),
             text('p',row.narration),text('small','Scene preview is silent. Your final video includes the voiceover.','muted'),
             costSummary(),button('Edit canvas',()=>{stopSlides();drawCanvas(false);}));
-          confirm.textContent=quote.credits>0&&quote.credits>state.available?'Upgrade Plan · '+quote.credits+' credits needed':quote.credits?'Create video · '+quote.credits+' credits':'Create video · Free allowance';
+          confirm.textContent=planTier?'Create video':quote.credits>0&&quote.credits>state.available?'Upgrade Plan · '+quote.credits+' credits needed':quote.credits?'Create video · '+quote.credits+' credits':'Create video · Free allowance';
           if(playing)slideTimer=setTimeout(()=>{
             if(!active()||!playing)return;
             if(currentSlide+1<editedScenes.length)currentSlide++;
@@ -1525,7 +1675,7 @@
         field(idea,'Choose a category',category);
         field(idea,'Describe your idea',prompt);
         prompt.placeholder='Describe the occasion, names and mood';
-        const hint=text('p','We use your prompt language unless you request another one. Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.','muted');
+        const hint=text('p','Describe the mood and language, or start with Script: and paste 4–12 lines to keep your words. Leave blank for a sample. Your idea is sent to OpenAI for planning when configured.','muted');
         idea.append(hint);
         form.append(idea,details);
         const showPrompt=()=>{hint.hidden=prompt.parentElement.hidden=!category.value;};
@@ -1598,8 +1748,8 @@
         const allowance={template:'template_videos',avatar:'avatar_videos',
           genai:output.value==='motion'?'motion_seconds':'images'}[kind];
         const free=plans.trial_options[allowance]||[];
-        if(!free.length)trial.checked=false;
-        trial.parentElement.hidden=!free.length||(isTemplate&&!analysis);
+        if(planTier)trial.checked=planTier==='free'&&free.length>0;else if(!free.length)trial.checked=false;
+        trial.parentElement.hidden=!!planTier||!free.length||(isTemplate&&!analysis);
         if(kind==='genai'){
           const previous=duration.value;
           const seconds=trial.checked?free:plans.generation.genai.motion||[];
@@ -1643,21 +1793,27 @@
         if(editedScenes&&editedScenes.map(s=>s.narration.trim()).join(' ').length>330){
           status.textContent='Shorten the voiceover to 330 characters.';status.scrollIntoView({block:'nearest'});return;
         }
-        reset();lock(true);status.textContent='Getting the credit cost…';
+        reset();lock(true);status.textContent='Checking your usage…';
         try{
           if(isTemplate&&!analysis){
             status.textContent='Planning your scenes and writing the script…';
             const result=await send('/templates/analyze',{prompt:prompt.value,category:category.value,canvas:true});
             if(!active())return;
+            if(prompt.value.trim()&&!['llm','script'].includes(result.source))
+              throw new Error('Could not write your voiceover. Retry or begin with Script: and paste 4–12 lines.');
             const selected=data.templates.find(item=>item.id===result.template_id);
             if(!selected)throw new Error('Please reopen AI Video to reload templates.');
             analysis=result;category.value=selected.category;
-            suggestion.textContent=['02   Script',selected.title,result.language,'Customise each scene on the canvas'].filter(Boolean).join(' · ');
+            const traits=['gender','texture','accent','age'].map(key=>result.voice_profile?.[key])
+              .filter(value=>value&&value!=='auto').map(value=>value.replaceAll('_',' '));
+            suggestion.textContent=['02   Script',selected.title,result.language,result.voice_tone,result.voice_pace,...traits,'Customise each scene on the canvas'].filter(Boolean).join(' · ');
             filterTemplates();details.hidden=false;idea.hidden=true;
             details.scrollIntoView({block:'start'});
             return;
           }
           const request={kind,prompt:analysis?.script||prompt.value,trial:trial.checked};
+          if(analysis?.voice_profile)request.voice_profile=analysis.voice_profile;
+          if(analysis?.voice_tone)request.voice_tone=analysis.voice_tone;
           if(analysis?.voice_pace)request.voice_pace=analysis.voice_pace;
           if(analysis?.language_code)request.language_code=analysis.language_code;
           const file=photo.files?.[0];
@@ -1680,8 +1836,8 @@
           if(kind==='genai')Object.assign(request,{mode:output.value,style:style.value,focus:focus.value,
             duration_seconds:output.value==='motion'?Number(duration.value):null});
           if(!active())return;
-          status.textContent='Getting the credit cost…';
-          const result=await send('/quotes',request);
+          status.textContent='Checking your usage…';
+          const result=await send(isTemplate?'/quotes?preview=hd':'/quotes',request);
           if(!active())return;
           quote=result;key=crypto.randomUUID();
           if(isTemplate){
@@ -1715,13 +1871,13 @@
           const language=plans.languages?.[result.language_code];
           reviewBlock('Creation details',[result.model,result.aspect_ratio,language?'Voiceover · '+language:''].filter(Boolean).join(' · '));
           summary.append(costSummary());
-          confirm.textContent=result.credits>0&&result.credits>state.available?'Upgrade Plan · '+result.credits+' credits needed':result.credits?'Create · '+result.credits+' credits':'Create · Free allowance';
+          confirm.textContent=planTier?'Create':result.credits>0&&result.credits>state.available?'Upgrade Plan · '+result.credits+' credits needed':result.credits?'Create · '+result.credits+' credits':'Create · Free allowance';
           confirm.hidden=false;
           summary.scrollIntoView({block:'start'});
           edit.focus({preventScroll:true});
         }catch(error){if(active()){
           lock(false);
-          if(error.status===402)showCreditOptions();
+          if(error.status===402&&error.code!=='plan_limit')showCreditOptions();
           status.textContent=error.name==='AbortError'?'Planning timed out. Your idea is saved here. Please retry.':error.message;
           status.scrollIntoView({block:'nearest'});
         }}
@@ -1770,7 +1926,7 @@
           if(active()){
             lock(false);
             status.textContent=error.message;
-            if(error.status===402)showCreditOptions();
+            if(error.status===402&&error.code!=='plan_limit')showCreditOptions();
             if(error.status===409&&error.message.startsWith('Quote expired')){
               if(isTemplate)drawCanvas(false);
               else reset();
@@ -1797,7 +1953,7 @@
         if(mode!=='plans'&&pending?.id&&pending?.key){
           if(retryKey!==pending.key){
             status.textContent='Your last submission was interrupted.';
-            const price=pending.credits===0?'your free allowance':Number.isFinite(pending.credits)?
+            const price=planTier?'your plan allowance':pending.credits===0?'your free allowance':Number.isFinite(pending.credits)?
               pending.credits+' credits':'the previously approved cost';
             host.append(text('p','Check My Projects first. Retrying uses the same request and may start the creation using '+price+' if it never reached the server.'),
               button('Check My Projects',()=>{dialog.close();showPage('projects');},'primary'),
@@ -1834,7 +1990,7 @@
       }catch(error){if(current===screen){
         status.textContent=error.name==='AbortError'?'Loading timed out. Reopen Video Studio to retry.':error.message;
         host.replaceChildren(button('Retry',()=>open(mode)));
-        if(mode==='plans')host.append(topUpButton());
+        if(mode==='plans'&&!planTier)host.append(topUpButton());
       }}
       finally{if(current===screen)$('video-studio-loader').hidden=true;}
     }

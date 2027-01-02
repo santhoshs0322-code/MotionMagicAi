@@ -80,7 +80,7 @@ internal fun VideoReferenceInput(modelId: String, enabledModels: List<String>, v
                 }
             }
             if(maxPhotos == 0) Text("Photo references are unavailable for this model right now.", color = colors.muted, fontSize = 11.sp)
-            Text("Photos are included in this model's video rate. Credits are reserved first and charged only on success.",
+            Text("Reference photos are included with your video.",
                 color = colors.primary, fontSize = 11.sp, lineHeight = 17.sp)
         }
     }

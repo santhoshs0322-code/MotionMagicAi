@@ -19,6 +19,8 @@ import com.android.billingclient.api.QueryPurchasesParams
 class PlayBilling(context: Context, private val onPurchased: (String, String) -> Unit, private val onMessage: (String) -> Unit) : PurchasesUpdatedListener {
     companion object {
         const val CREATOR = "motion_creator_monthly"
+        val monthlyProducts = setOf("motion_starter_monthly", CREATOR, "motion_pro_monthly",
+            "motion_studio_monthly", "motion_max_monthly")
         const val LEGEND = "motion_legend_monthly"
         const val TOPUP_500 = "motion_credits_500_k7p4"
         const val PACK_2500 = "motion_pack_2500"
@@ -37,6 +39,7 @@ class PlayBilling(context: Context, private val onPurchased: (String, String) ->
     private val main = Handler(Looper.getMainLooper())
     private var pendingPrices: Pair<Set<String>, (Map<String, String>) -> Unit>? = null
     private var connecting = true
+    private var onReady: (() -> Unit)? = null
     private val client = BillingClient.newBuilder(context.applicationContext)
         .setListener(this)
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
@@ -48,6 +51,8 @@ class PlayBilling(context: Context, private val onPurchased: (String, String) ->
             override fun onBillingSetupFinished(result: BillingResult) {
                 main.post {
                     connecting = false
+                    onReady?.invoke()
+                    onReady = null
                     val pending = pendingPrices
                     pendingPrices = null
                     if(pending != null) {
@@ -124,6 +129,81 @@ class PlayBilling(context: Context, private val onPurchased: (String, String) ->
         }
     }
 
+    private fun monthlyOffer(item: ProductDetails) = item.subscriptionOfferDetails?.firstOrNull {
+        it.basePlanId == "monthly" && it.offerId == null &&
+            it.pricingPhases.pricingPhaseList.singleOrNull()?.billingPeriod == "P1M"
+    }
+
+    private fun monthlyDetails(loaded: (List<ProductDetails>) -> Unit) {
+        if(connecting) { onReady = { monthlyDetails(loaded) }; return }
+        val query = QueryProductDetailsParams.newBuilder().setProductList(monthlyProducts.map {
+            QueryProductDetailsParams.Product.newBuilder().setProductId(it)
+                .setProductType(BillingClient.ProductType.SUBS).build()
+        }).build()
+        client.queryProductDetailsAsync(query) { result, data ->
+            main.post { loaded(if(result.responseCode == BillingClient.BillingResponseCode.OK)
+                data.productDetailsList.filter { it.productId in monthlyProducts && monthlyOffer(it) != null }
+                else emptyList()) }
+        }
+    }
+
+    fun monthlyPrices(loaded: (Map<String,String>) -> Unit) = monthlyDetails { items ->
+        loaded(items.associate { it.productId to monthlyOffer(it)!!.pricingPhases.pricingPhaseList.single().formattedPrice })
+    }
+
+    fun subscribe(activity: Activity, sku: String, shownPrice: String, previous: String, accountId: String,
+                  stillCurrent: () -> Boolean, finished: () -> Unit) {
+        monthlyDetails { items ->
+            val item = items.firstOrNull { it.productId == sku }
+            val offer = item?.let(::monthlyOffer)
+            if(item == null || offer == null || offer.pricingPhases.pricingPhaseList.single().formattedPrice != shownPrice) {
+                onMessage("Monthly price unavailable or changed. Refresh plans before continuing.")
+                finished()
+                return@monthlyDetails
+            }
+            val query = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
+            client.queryPurchasesAsync(query) { result, owned ->
+                main.post {
+                    try {
+                        if(!stillCurrent() || activity.isFinishing || activity.isDestroyed) return@post
+                        val existing = owned.filter { p -> p.products.any { it in monthlyProducts || it == LEGEND } }
+                        val old = existing.singleOrNull()
+                        if(result.responseCode != BillingClient.BillingResponseCode.OK ||
+                            (previous.isEmpty() && existing.isNotEmpty()) ||
+                            (previous.isNotEmpty() && (old == null || previous !in old.products ||
+                                old.purchaseState != Purchase.PurchaseState.PURCHASED ||
+                                old.accountIdentifiers?.obfuscatedAccountId != accountId || previous == sku))) {
+                            onMessage("Check your current subscription in Google Play and restore purchases first.")
+                            return@post
+                        }
+                        val detail = BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(item)
+                            .setOfferToken(offer.offerToken).build()
+                        val flow = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(detail))
+                            .setObfuscatedAccountId(accountId)
+                        if(old != null) flow.setSubscriptionUpdateParams(
+                            BillingFlowParams.SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(old.purchaseToken)
+                                .setSubscriptionReplacementMode(BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_FULL_PRICE)
+                                .build())
+                        if(client.launchBillingFlow(activity, flow.build()).responseCode != BillingClient.BillingResponseCode.OK)
+                            onMessage("Google Play could not start the subscription. Please retry.")
+                    } finally { finished() }
+                }
+            }
+        }
+    }
+
+    fun restoreMonthly(accountId: String, complete: (Boolean) -> Unit) {
+        val query = QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.SUBS).build()
+        client.queryPurchasesAsync(query) { result, purchases ->
+            main.post {
+                val matching = purchases.filter { p -> p.products.any { it in monthlyProducts } &&
+                    p.accountIdentifiers?.obfuscatedAccountId == accountId }
+                if(result.responseCode == BillingClient.BillingResponseCode.OK) matching.forEach(::deliver)
+                complete(result.responseCode == BillingClient.BillingResponseCode.OK && matching.isNotEmpty())
+            }
+        }
+    }
+
     /** Call after sign-in too: a completed purchase is recoverable after an app restart. */
     fun recover() {
         listOf(BillingClient.ProductType.INAPP).forEach { productType ->
@@ -146,12 +226,13 @@ class PlayBilling(context: Context, private val onPurchased: (String, String) ->
         if (purchase.purchaseState == Purchase.PurchaseState.PURCHASED) {
             purchase.products.forEach { onPurchased(it, purchase.purchaseToken) }
         } else if (purchase.purchaseState == Purchase.PurchaseState.PENDING) {
-            onMessage("Payment is pending. Credits will arrive after Google Play confirms it.")
+            onMessage("Payment is pending. Access updates after Google Play confirms it.")
         }
     }
 
     fun close() {
         pendingPrices = null
+        onReady = null
         client.endConnection()
     }
 }

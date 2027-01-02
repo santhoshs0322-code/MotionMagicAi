@@ -136,6 +136,10 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
     val roots = listOf(Screen.HOME, Screen.TEMPLATES, Screen.PROJECTS, Screen.PROFILE)
     val photoTools = vm.screen == Screen.PHOTO_TOOLS
     val creating = vm.screen in listOf(Screen.IMAGE, Screen.STORY, Screen.TEXT, Screen.REELS, Screen.CREATE_IMAGE)
+    val planMode = vm.studioPlans?.optJSONObject("plan_mode")
+    val activePlan = planMode?.let { it.optString("current_name").ifBlank { it.optString("current").replaceFirstChar { c -> c.uppercase() } } }
+    val highestPlan = planMode?.optString("current") == "max"
+    androidx.compose.runtime.CompositionLocalProvider(LocalPlan provides activePlan) {
     Scaffold(containerColor = Ink, snackbarHost = {
         SnackbarHost(snackbar, Modifier.padding(bottom = if(creating) 128.dp else 0.dp))
     },
@@ -287,8 +291,8 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
         }
         val notes = buildList {
             if(quote.draft.modelId == "long-story") add("${quote.draft.duration / 15} scenes with character dialogue. Voices and faces may vary between scenes.")
-            if(reference) add("${quote.referencePhotoPaths.size} reference photos. " + if(quote.draft.modelId == "kling-o3-edit") "Source length is rounded up to a whole second and verified before generation." else "Credits use the selected output length.")
-            add("Credits are reserved while this runs and charged only on success. Failed jobs release the hold.")
+            if(reference) add("${quote.referencePhotoPaths.size} reference photos. " + if(quote.draft.modelId == "kling-o3-edit") "Source length is rounded up to a whole second and verified before generation." else "The selected output length determines usage.")
+            if(activePlan == null) add("Credits are reserved while this runs and charged only on success. Failed jobs release the hold.")
         }
         val warning = if(reference && quote.draft.generatedAudio) "This keeps the reference's existing audio. A silent reference stays silent; no new audio is generated." else null
         CreationReviewDialog(quote.image, quote.title, details, quote.chargePaise, quote.availablePaise, notes, warning,
@@ -325,7 +329,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                         }
                     }
                     Text(notice.title, color = StudioColors.text, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                    Text("${if(vm.projects.any { it.id == notice.projectId }) "Saved on this device" else "Saved to your account"} · ${notice.chargedCredits} credits used", color = Muted, fontSize = 13.sp)
+                    Text(if(activePlan != null) "Saved to Projects" else "${if(vm.projects.any { it.id == notice.projectId }) "Saved on this device" else "Saved to your account"} · ${notice.chargedCredits} credits used", color = Muted, fontSize = 13.sp)
                 }
             },
             confirmButton = {
@@ -340,7 +344,23 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
         )
     }
     reportTarget?.let { ContentReportDialog(vm, it) { reportTarget = null } }
-    vm.failure?.let { error ->
+    var comparing by remember(vm.activeAccountId) { mutableStateOf(false) }
+    val limit = vm.planLimit
+    if (limit != null && activePlan != null) {
+        val dismiss = { vm.planLimit = null; vm.dismissFailure() }
+        AlertDialog(onDismissRequest = dismiss, containerColor = Panel, shape = RoundedCornerShape(24.dp),
+            title = { Text(if(highestPlan) "$activePlan plan limit" else "Upgrade your plan") },
+            text = { Text("$activePlan plan\n\n$limit") },
+            confirmButton = { Button(onClick = { dismiss(); comparing = true }) {
+                Text(if(highestPlan) "View my plan" else "Compare plans")
+            } },
+            dismissButton = { TextButton(onClick = dismiss) { Text("Go back") } })
+    } else if(comparing) {
+        androidx.compose.ui.window.Dialog(onDismissRequest = { comparing = false },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(Modifier.fillMaxSize()) { PlansScreen(vm, onClose = { comparing = false }) }
+        }
+    } else vm.failure?.let { error ->
         AlertDialog(onDismissRequest = vm::dismissFailure,
             icon = { Icon(Icons.Rounded.ErrorOutline, null, tint = StudioColors.error) },
             title = { Text("Couldn’t finish that") }, text = { Text(error) },
@@ -353,9 +373,10 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
             confirmButton = { TextButton(onClick = vm::dismissNotice) { Text(tr("Got it"), color = StudioColors.primary) } },
             shape = RoundedCornerShape(24.dp), containerColor = Panel)
     }
+    }
 }
 
-fun showHelp(vm: MotionViewModel) = vm.notice("Your creative studio", "Choose Image to Video, Text to Video or Create Image. Add your photo or prompt, then choose a model and settings. Tap Create to review the credit price before confirming. Submitted jobs appear in My Projects with a stage estimate. Tap Refresh projects to recover a request or download after reconnecting. Up to three generations can run at once. Kling and PixVerse image-to-video follow the source photo’s shape.\n\nDevice Voice uses your installed Android speech engine. Saved creations can be played, downloaded and shared from My Projects.")
+fun showHelp(vm: MotionViewModel) = vm.notice("Your creative studio", "Choose Image to Video, Text to Video or Create Image. Add your photo or prompt, then choose a model and settings. Tap Create to review your creation before confirming. Submitted jobs appear in My Projects with a stage estimate. Tap Refresh projects to recover a request or download after reconnecting. Up to three generations can run at once. Kling and PixVerse image-to-video follow the source photo’s shape.\n\nDevice Voice uses your installed Android speech engine. Saved creations can be played, downloaded and shared from My Projects.")
 
 @Composable
 fun SplashScreen(message: String = "Opening your creative studio", onRetry: (() -> Unit)? = null) {

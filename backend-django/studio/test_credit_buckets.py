@@ -64,7 +64,7 @@ class CreditBucketTests(TestCase):
     @override_settings(VIDEO_STUDIO_ENABLED=True, VIDEO_STUDIO_TESTER_EMAILS=frozenset({"buckets@example.test"}))
     def test_plan_usage_tracks_real_grants_pending_jobs_and_renewal(self):
         client = APIClient()
-        client.credentials(HTTP_AUTHORIZATION="Bearer " + issue_token(self.account))
+        client.credentials(HTTP_X_MOTION_FLOW="studio-monthly-v1", HTTP_AUTHORIZATION="Bearer " + issue_token(self.account))
         url = "/api/v2/video-studio/plans"
         self.assertNotIn("credit_usage", client.get(url).data)
 

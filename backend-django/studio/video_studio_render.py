@@ -8,6 +8,7 @@ from .video_studio_styles import TRACKS, STYLES
 from . import video_studio_birthday as birthday, video_studio_cards
 
 FORMATS = {"9:16": (540, 960), "16:9": (960, 540), "1:1": (720, 720)}
+TEMPLATE_2K = {"9:16": (1152, 2048), "16:9": (2048, 1152), "1:1": (2048, 2048)}
 FONT = Path("/usr/share/fonts/truetype/dejavu")
 PALETTES = {
     "other": ("#110e24", "#46296a", "#ffca89", "#bfacff"),
@@ -186,9 +187,10 @@ def _stock_type(headline, spoken, category, bounds, size, accent):
         if spoken:
             draw_shaped(layer, spoken, (x, top + title_height, width, height - title_height), "#ffffff", caption=True)
         return layer
-    font, title, h = _fit(draw, headline, face, 74, width - 8, min(208, height // 2))
+    scale = max(1, min(size) / (720 if size[0] == size[1] else 540))
+    font, title, h = _fit(draw, headline, face, round(74 * scale), width - 8, min(round(208 * scale), height // 2))
     if spoken:
-        body, caption, ch = _fit(draw, spoken, "DejaVuSans.ttf", 26, width, height - h - 46)
+        body, caption, ch = _fit(draw, spoken, "DejaVuSans.ttf", round(26 * scale), width, height - h - 46)
     y = top + (height - h - (ch + 28 if spoken else 0)) // 2
     draw.rounded_rectangle((x, y - 15, x + 64, y - 10), 2, fill=accent)
     draw.multiline_text((x, y), title, font=font, fill="#fff3ce" if serif else "white",
@@ -199,7 +201,9 @@ def _stock_type(headline, spoken, category, bounds, size, accent):
 
 
 def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, category="", aspect_ratio="9:16", stock_clip=None):
-    size = FORMATS[aspect_ratio]
+    high_res = scene.get("artwork_version") == 2 and scene.get("canvas")
+    size = (TEMPLATE_2K if high_res else FORMATS)[aspect_ratio]
+    quality = ["-crf", 18] if high_res else []
     # Continuous narration is muxed once after concatenation, avoiding AAC padding between shots.
     audio_input = ["-i", audio] if audio else []
     def encode(seconds, audio_index):
@@ -208,7 +212,7 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
         return ["-an", "-frames:v", round(seconds * 24)]
     base, glow, first, second = PALETTES.get(category, PALETTES["social"])
     accent = (first, second)[index % 2]
-    background_file = directory / f"visual-{index}.jpg"
+    background_file = directory / f"visual-{index}.png"
     overlay_file = directory / f"type-{index}.png"
     photo_file = directory / f"photo-{index}.png"
     if stock_clip is None and ("picture" in scene or "birthday_card" in scene):
@@ -219,14 +223,14 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
             paper, layer = birthday.compose(scene["birthday_card"], size, scene["title"], spoken, photo, _wrap)
         if category not in ("birthday", "celebration"):
             paper.paste(layer, mask=layer)
-            paper.save(background_file, quality=95)
+            paper.save(background_file, compress_level=1)
             seconds = scene["duration_seconds"]
             video = directory / f"part-{index}.mp4"
             ffmpeg("-loop", 1, "-framerate", 24, "-i", background_file, *audio_input,
                    "-vf", f"fade=in:d=0.18,fade=out:st={seconds - .18}:d=0.18,format=yuv420p",
-                   *encode(seconds, 1), "-c:v", "libx264", "-threads", 2, "-preset", "veryfast", video)
+                   *encode(seconds, 1), "-c:v", "libx264", *quality, "-threads", 2, "-preset", "veryfast", video)
             return video
-        paper.save(background_file, quality=95)
+        paper.save(background_file, compress_level=1)
         layer.save(overlay_file)
         seconds = scene["duration_seconds"]
         video = directory / f"part-{index}.mp4"
@@ -238,13 +242,17 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
         ffmpeg("-filter_complex_threads", 1, "-loop", 1, "-framerate", 24, "-i", background_file,
                "-stream_loop", -1, "-ss", index * .6, "-i", birthday.ART / "foil.mp4",
                "-i", overlay_file, *audio_input, "-filter_complex", visual, "-map", "[v]",
-               *encode(seconds, 3), "-c:v", "libx264", "-threads", 2,
+               *encode(seconds, 3), "-c:v", "libx264", *quality, "-threads", 2,
                "-preset", "veryfast", video)
         return video
     shot = scene.get("layout_index", index) % 6
     if stock_clip is not None and category == "birthday" and size[0] < size[1]:
         shot = 0
-    bounds, art = _layout(size, shot)
+    bounds, art = _layout(FORMATS[aspect_ratio], shot)
+    if high_res:
+        scale = size[0] / FORMATS[aspect_ratio][0]
+        bounds = tuple(round(v * scale) for v in bounds)
+        art = tuple(round(v * scale) for v in art)
     slug = scene.get("template_id")
     orientation = {"9:16": "portrait", "16:9": "landscape", "1:1": "square"}[aspect_ratio]
     clip = Path(__file__).parent / "motion" / slug / orientation / f"{shot+1:02d}.mp4" if slug in STYLES else None
@@ -334,5 +342,5 @@ def render_scene(ffmpeg, directory, index, scene, audio, photo, subtitles, *, ca
     )
     ffmpeg("-filter_complex_threads", 1, *inputs, *photo_args,
            "-filter_complex", visual, "-map", "[v]", *encode(seconds, 2),
-           "-c:v", "libx264", "-threads", 2, "-preset", "veryfast", video)
+           "-c:v", "libx264", *quality, "-threads", 2, "-preset", "veryfast", video)
     return video

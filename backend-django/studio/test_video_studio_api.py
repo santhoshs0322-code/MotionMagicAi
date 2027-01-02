@@ -12,7 +12,7 @@ from .video_studio_exports import _continuous_template, _scene_template, _voice_
 from .video_studio_voices import choose
 
 
-@override_settings(VIDEO_STUDIO_ENABLED=True, VIDEO_STUDIO_TESTER_EMAILS=frozenset({"user@example.test"}))
+@override_settings(USD_INR_RATE=90, VIDEO_STUDIO_ENABLED=True, VIDEO_STUDIO_TESTER_EMAILS=frozenset({"user@example.test"}))
 class VideoStudioAPITests(TestCase):
     base_url = "/api/v2/video-studio/templates"
 
@@ -21,7 +21,7 @@ class VideoStudioAPITests(TestCase):
         self.account = Account.objects.create(google_sub="video-studio-user", email="user@example.test")
         self.other = Account.objects.create(google_sub="video-studio-other", email="other@example.test")
         self.api = APIClient()
-        self.api.credentials(HTTP_AUTHORIZATION="Bearer " + issue_token(self.account))
+        self.api.credentials(HTTP_X_MOTION_FLOW="studio-monthly-v1", HTTP_AUTHORIZATION="Bearer " + issue_token(self.account))
 
     @override_settings(VIDEO_STUDIO_ENABLED=False)
     def test_flag_hides_new_routes_without_disabling_existing_wallet(self):
@@ -49,6 +49,75 @@ class VideoStudioAPITests(TestCase):
             self.assertGreaterEqual(len(response.data["titles"]), 4)
             if slug == "custom-story":
                 self.assertIn(prompt, response.data["script"])
+
+    @override_settings(OPENAI_API_KEY="fake", VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
+                       ELEVENLABS_API_KEY="test", ELEVENLABS_VOICE_ID="test",
+                       S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_prompt_narration_and_delivery_survive_quote(self):
+        import json
+        from .video_studio_exports import _template_speech
+        lines = ["Priya, the train pulls out just as the sky turns gold.",
+                 "We find our seats.", "You pass me tea.", "We watch Kerala wake up."]
+        plan = dict(template_id="weekend-in-jaipur", recipient="", language_code="en", photo=False,
+                    lines=lines, titles=["Kerala", "Window seats", "Tea", "Morning"], ask=[],
+                    voice_tone="warm", voice_pace="relaxed",
+                    voice_profile=dict(gender="auto", age="auto", accent="indian", texture="soft"))
+        idea = "A gentle train ride through Kerala with Priya and tea at sunrise. Indian female narrator."
+        with patch("studio.video_studio_analysis.requests.post") as post:
+            post.return_value.__enter__.return_value.iter_content.return_value = [
+                json.dumps({"status": "completed", "output": [{"type": "message", "content": [
+                    {"type": "output_text", "text": json.dumps(plan)}]}]}).encode()]
+            result = self.api.post(self.base_url + "/analyze", dict(canvas=True, category="travel", prompt=idea), format="json")
+            self.assertEqual(json.loads(post.call_args.kwargs["json"]["input"])["idea"], idea)
+        self.assertEqual(result.status_code, 200, result.data)
+        draft = result.data
+        self.assertEqual(draft["source"], "llm")
+        self.assertEqual(draft["voice_pace"], "slow")
+        data = dict(kind="template", canvas=True, prompt=draft["script"], **{
+            key: draft[key] for key in ("language_code", "voice_tone", "voice_pace", "voice_profile", "titles", "template_id")})
+        url = "/api/v2/video-studio/quotes"
+        result = self.api.post(url, data, format="json")
+        self.assertEqual(result.status_code, 200, result.data.get("message"))
+        payload = Quote.objects.get(pk=result.data["id"]).payload
+        self.assertEqual(payload["voice_tone"], "warm")
+        self.assertEqual(payload["voice_profile"]["gender"], "female")
+        self.assertEqual(payload["voice_profile"]["accent"], "indian")
+        self.assertEqual(self.api.post(url, dict(data, voice_profile={"voice_id": "custom"}), format="json").status_code, 400)
+        self.assertEqual([s["narration"] for s in payload["scenes"]], lines)
+        speech = _template_speech(" ".join(lines), payload)
+        self.assertEqual(speech["text"], " ".join(lines))
+        self.assertIn("voice_settings", speech)
+        self.assertEqual(self.api.post(url, dict(data, voice_tone="unknown"), format="json").status_code, 400)
+
+    @override_settings(OPENAI_API_KEY="fake")
+    def test_exact_voiceover_and_no_silent_sample_on_planner_failure(self):
+        url = self.base_url + "/analyze"
+        exact = "We left at dawn.\nYou brought tea.\nI brought the map.\nWe got lost anyway."
+        with patch("studio.video_studio_analysis._plan", side_effect=ValueError) as planner:
+            data = dict(category="travel", canvas=True, prompt="Script: " + exact)
+            result = self.api.post(url, data, format="json")
+            planner.assert_not_called()
+            self.assertEqual(result.data["script"], exact)
+            self.assertEqual(result.data["source"], "script")
+            self.assertEqual(self.api.post(url, dict(data, prompt="Script: Hello."), format="json").status_code, 400)
+            self.assertEqual(self.api.post(url, dict(data, prompt="Our weekend in Kerala"), format="json").status_code, 400)
+            self.assertEqual(self.api.post(url, dict(data, prompt=""), format="json").status_code, 200)
+
+    def test_template_assets_and_preview_budgets(self):
+        import base64
+        import io
+        from PIL import Image
+        from . import video_studio_cards as cards
+
+        for category, tags in cards.TAGS.items():
+            for i in range(len(tags)):
+                with Image.open(cards.ART / "2k" / f"{category}-{i}.webp") as source:
+                    self.assertEqual(source.size, (2048, 2048))
+            for hd, limit in ((False, 28000), (True, 116000)):
+                raw = base64.b64decode(cards.thumbnail(category + "-0", hd))
+                self.assertLessEqual(len(raw), limit)
+                with Image.open(io.BytesIO(raw)) as preview:
+                    self.assertGreaterEqual(preview.width, 512 if hd else 272)
 
     def test_canvas_photo_coordinates_and_rotation(self):
         from PIL import Image
@@ -357,6 +426,11 @@ class VideoStudioAPITests(TestCase):
             self.assertLess(len(result.content), 512 * 1024)
             self.assertEqual(len(result.data["scenes"]), count)
             self.assertEqual(len(result.data["artwork"]), count)
+            if count == 12:
+                large = self.api.post(url + "?preview=hd", data, format="json")
+                self.assertEqual(large.status_code, 200)
+                self.assertLess(len(large.content), 2 * 1024 * 1024)
+                self.assertTrue(all(s["artwork_version"] == 2 for s in large.data["scenes"]))
             if count == 4:
                 initial = result.data["duration_seconds"]
                 rows[1]["narration"] = "Today we celebrate the wonderful memories that we have made together over the years."
@@ -416,7 +490,7 @@ class VideoStudioAPITests(TestCase):
 
     def test_only_the_listed_test_account_can_preview(self):
         other = APIClient()
-        other.credentials(HTTP_AUTHORIZATION="Bearer " + issue_token(self.other))
+        other.credentials(HTTP_X_MOTION_FLOW="studio-monthly-v1", HTTP_AUTHORIZATION="Bearer " + issue_token(self.other))
         self.assertEqual(other.get("/api/v2/video-studio/plans").status_code, 404)
         self.assertEqual(other.get("/api/v1/wallet").status_code, 200)
         with override_settings(VIDEO_STUDIO_TESTER_EMAILS=frozenset()):
@@ -504,7 +578,8 @@ class VideoStudioAPITests(TestCase):
             self.assertEqual(job.provider_context["scenes_done"], 2)
             self.assertEqual(speak.call_args_list[0].args[1:3], ("Welcome", 4))
             self.assertEqual(speak.call_args_list[1].args[1:3], ("Let's begin", 5))
-            self.assertEqual(choose_voice.call_args.kwargs["previous"], "warm")
+            choose_voice.assert_called_once()
+            self.assertEqual([call.args[4] for call in speak.call_args_list], ["warm", "warm"])
             self.assertEqual(_scene_template(job, Path("."), "scene_speech_requested")["state"], "failed")
             self.assertEqual(speak.call_count, 2)
 
@@ -586,16 +661,179 @@ class VideoStudioAPITests(TestCase):
         ]):
             self.assertEqual(choose("Welcome to the company", "corporate"), "training")
             self.assertEqual(choose("Happy birthday!"), "festive")
+            self.assertEqual(choose("Happy birthday!", language_code="en", tone="professional"), "training")
             self.assertEqual(choose("नमस्ते"), "hindi")
         with patch("studio.video_studio_voices._catalogue", return_value=[]):
             self.assertEqual(choose("Welcome"), "fallback")
+
+    @override_settings(ELEVENLABS_API_KEY="test-catalogue", ELEVENLABS_VOICE_ID="fallback")
+    def test_catalogue_matches_verified_voice_and_caches_metadata(self):
+        from .video_studio_voices import planned_profile
+        profile = planned_profile("Avoid a male voice", {"accent": "Indian", "age": "middle_aged"})
+        self.assertEqual(profile["gender"], "auto")
+        rows = [{"voice_id": "a", "labels": {"age": "middle-aged"},
+                 "verified_languages": [{"language": "en", "accent": "Indian"}]},
+                {"voice_id": "b", "labels": {"language": "en", "accent": "British"}}]
+        with patch("studio.video_studio_voices.requests.get") as get, \
+                patch("studio.video_studio_voices.fal.read_json", return_value={"voices": rows}):
+            get.return_value.__enter__.return_value.status_code = 200
+            for _ in range(2):
+                self.assertEqual(choose("Hello", language_code="en", profile=profile), "a")
+            get.assert_called_once()
+
+    def test_narrator_rotation_respects_profile_and_is_scoped_to_account(self):
+        from .video_studio_voices import planned_profile
+        female = dict(gender="female", languages=["en"], words=["warm", "soft"], accents=["indian"], age="young")
+        voices = [dict(female, id="one"), dict(female, id="two"), dict(female, id="other", gender="male"),
+                  dict(female, id="other-accent", accents=["british"]), dict(female, id="other-language", languages=["hi"])]
+        profile = planned_profile("A female narrator", dict(accent="indian", texture="soft", age="young"))
+        self.assertEqual(planned_profile("A birthday for Priya", {})["gender"], "auto")
+        with patch("studio.video_studio_voices._catalogue", return_value=voices), \
+                patch("studio.video_studio_voices.random.choice", side_effect=lambda options: options[0]):
+            def pick(account):
+                return choose("Hello!", language_code="en", tone="warm", profile=profile, account_id=account)
+            self.assertEqual([pick("a"), pick("a"), pick("b"), pick("a")], ["one", "two", "one", "one"])
+            self.assertEqual(choose("Hello!", profile={"gender": "male"}), "other")
+
+    @override_settings(VIDEO_STUDIO_TEST_PLAN="creator", VIDEO_STUDIO_EXPORTS_ENABLED=True,
+                       VIDEO_STUDIO_TEMPLATE_COST=4, ELEVENLABS_API_KEY="test", S3_BUCKET="test-bucket",
+                       DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_plan_reservation_rechecked_and_scoped(self):
+        from .video_studio_plans import LIMITS, assigned_plan
+        base = "/api/v2/video-studio"
+        self.assertEqual(assigned_plan(self.other), "")
+        def usage():
+            return self.api.get(base + "/plans?usage=1").data["plan_mode"]["features"][0]["used"]
+        def quote():
+            result = self.api.post(base + "/quotes", {
+                "kind": "template", "template_id": "party-surprise", "sample": True,
+            }, format="json")
+            self.assertEqual(result.status_code, 200, result.data)
+            self.assertEqual(result.data["credits"], 0)
+            return result.data["id"]
+        def submit(identifier):
+            return self.api.post(base + "/jobs", {"quote_id":identifier}, format="json",
+                                 HTTP_IDEMPOTENCY_KEY="test-plan-" + identifier)
+        with patch.dict(LIMITS, creator=(1, *LIMITS["creator"][1:])):
+            first, second = quote(), quote()
+            self.assertEqual(usage(), 0)
+            self.assertEqual(submit(first).status_code, 202)
+            self.assertEqual(submit(first).status_code, 200)
+            self.assertEqual(usage(), 1)
+            blocked = submit(second)
+            self.assertEqual(blocked.status_code, 402)
+            self.assertEqual(blocked.data["code"], "plan_limit")
+            with patch.dict(LIMITS, creator=(20, *LIMITS["creator"][1:])), patch(
+                "studio.video_studio_plans.monthly_budget_cents", return_value=7
+            ):
+                self.assertEqual(submit(second).status_code, 402)
+            with patch("studio.video_studio_plans.period", return_value=("2099-02-01", "2099-03-01")):
+                self.assertEqual(usage(), 0)
+                self.assertEqual(submit(second).status_code, 409)
+            Job.objects.filter(quote_id=first).update(state="failed")
+            self.assertEqual(usage(), 0)
+            with override_settings(VIDEO_STUDIO_TEST_PLAN=""):
+                self.assertEqual(submit(second).status_code, 409)
+            self.assertEqual(submit(second).status_code, 202)
+
+    @override_settings(VIDEO_STUDIO_TEST_PLAN="free", VIDEO_STUDIO_TRIAL_ENABLED=True,
+                       VIDEO_STUDIO_EXPORTS_ENABLED=True, VIDEO_STUDIO_TEMPLATE_COST=4,
+                       ELEVENLABS_API_KEY="test", S3_BUCKET="test-bucket", DAILY_PROVIDER_BUDGET_PAISE=6400)
+    def test_free_plan_requires_a_server_approved_trial(self):
+        base = "/api/v2/video-studio"
+        data = self.api.get(base + "/plans?usage=1").data
+        self.assertNotIn("credit_usage", data)
+        self.assertEqual(data["plan_mode"]["current"], "free")
+        self.assertIsNone(data["plan_mode"]["reset"])
+        tiers = data["plan_mode"]["tiers"]
+        self.assertEqual([t["id"] for t in tiers], ["free", "starter", "creator", "pro", "studio", "max"])
+        self.assertEqual([t["name"] for t in tiers], ["Free", "Lite", "Essential", "Plus", "Premium", "Ultimate"])
+        self.assertEqual([t["price"] for t in tiers], [0,499,999,1499,2499,3999])
+        self.assertTrue(all("yearly_price" not in t for t in tiers))
+        self.assertEqual(tiers[0]["limits"]["avatar_videos"], 0)
+        self.assertEqual(tiers[0]["limits"]["template_videos"], 3)
+        request = {"kind": "template", "template_id": "party-surprise", "sample": True}
+        self.assertEqual(self.api.post(base+"/quotes", request, format="json").status_code, 402)
+        quote = self.api.post(base+"/quotes", dict(request, trial=True), format="json")
+        self.assertEqual(quote.status_code, 200, quote.data)
+        self.assertEqual(quote.data["credits"], 0)
+        with override_settings(VIDEO_STUDIO_TRIAL_ENABLED=False):
+            self.assertEqual(self.api.post(base+"/quotes", dict(request, trial=True), format="json").status_code, 409)
+
+    def test_plan_budget_reserves_annual_discount_and_margin(self):
+        from .video_studio_plans import monthly_budget_cents
+        from .errors import Problem
+        self.assertEqual(monthly_budget_cents("starter", 90), 199)
+        self.assertEqual(monthly_budget_cents("max", 90), 1600)
+        with self.assertRaises(Problem):
+            monthly_budget_cents("pro", 0)
+
+    @override_settings(VIDEO_STUDIO_TEST_PLAN="free", VIDEO_STUDIO_TRIAL_ENABLED=True)
+    def test_free_extra_tools_are_capped(self):
+        from .video_studio_plans import plan_charge
+        from .errors import PlanLimit
+        for payload in [dict(kind="voice", prompt="hello"), dict(kind="image", config={"photo_tool":"upscale"})]:
+            payload["model"] = "example"
+            self.assertEqual(plan_charge(self.account, payload, 10, cost=5), 0)
+            self.assertEqual(payload["plan_period"], "one-time")
+            with self.assertRaises(PlanLimit):
+                plan_charge(self.account, payload, 10, cost=6)
+
+    @override_settings(VIDEO_STUDIO_TEST_PLAN="starter", CREDIT_ONLY_MODE=True)
+    def test_plan_meter_covers_other_creation_routes(self):
+        from .video_studio_plans import plan_charge
+        from .errors import Problem
+        base = dict(kind="video", model="example", units=5, config={}, prompt="Welcome")
+        for change, key, units in [
+            ({}, "motion_seconds", 5),
+            ({"kind":"image"}, "images", 1),
+            ({"kind":"image", "config":{"photo_tool":"upscale"}}, "photo_edits", 1),
+            ({"kind":"voice", "prompt":"x"*13}, "voice_seconds", 2),
+            ({"video_studio_export":"song"}, "songs", 1),
+            ({"video_studio_export":"avatar"}, "avatar_videos", 1),
+        ]:
+            payload = {**base, **change}
+            self.assertEqual(plan_charge(self.account, payload, 45, cost=3), 0)
+            self.assertEqual((payload["plan_feature"], payload["plan_units"]), (key, units))
+        with self.assertRaises(Problem):
+            plan_charge(self.account, dict(base, units=16), 45, cost=3)
+        with self.assertRaises(Problem):
+            plan_charge(self.account, dict(base, model="motion:long-story"), 45, cost=1)
+        self.assertEqual(plan_charge(self.other, base, 45, cost=3), 45)
+
+    @override_settings(WEB_ENABLED=True, VIDEO_STUDIO_WEB_PREVIEW_ENABLED=True,
+                       VIDEO_STUDIO_TEST_PLAN="creator")
+    def test_plan_page_renders_only_for_testers_and_uses_bundled_artwork(self):
+        from django.test import RequestFactory
+        from .webapp import index, version
+
+        def page(account):
+            with patch("studio.webapp.web_activity.record"), patch(
+                "studio.webapp.web_activity._account_from_session", return_value=account
+            ):
+                return index(RequestFactory().get("/app/"))
+
+        result = page(self.account)
+        self.assertContains(result, 'data-plan="creator"')
+        self.assertContains(result, 'data-plan-name="Essential"')
+        self.assertContains(result, 'data-video-studio="plans"')
+        banner = "brand-v3-long-small.webp"
+        self.assertContains(result, f"--plan-art:url('/app/assets/{version(banner)}/{banner}')")
+        self.assertNotContains(page(self.other), 'data-plan="creator"')
+        data = self.api.get("/api/v2/video-studio/plans?usage=1").data
+        self.assertFalse(data["checkout_enabled"])
+        self.assertEqual(data["plan_mode"]["current"], "creator")
+        keys = {f["key"] for f in data["plan_mode"]["features"]}
+        self.assertEqual(len(keys), 9)
+        for tier in data["plan_mode"]["tiers"]:
+            self.assertEqual(set(tier["limits"]), keys)
 
     def test_plans_keep_the_approved_duration_comparison_and_checkout_disabled(self):
         response = self.api.get("/api/v2/video-studio/plans")
         self.assertEqual(response.status_code, 200)
         self.assertFalse(response.data["checkout_enabled"])
-        self.assertEqual([plan["image_story_max_seconds"] for plan in response.data["plans"]], [30, 45, 160, 190, 300])
-        self.assertEqual([plan["motion_max_seconds"] for plan in response.data["plans"]], [15, 45, 60, 120, 180])
+        self.assertEqual([plan["image_story_max_seconds"] for plan in response.data["plans"]], [30, 60, 120, 180, 300])
+        self.assertEqual([plan["motion_max_seconds"] for plan in response.data["plans"]], [15, 30, 60, 100, 180])
         self.assertEqual([item["included"] for item in response.data["free_allowances"]], [6, 15, 15, 1])
         self.assertFalse(any(item["available"] for item in response.data["free_allowances"]))
 

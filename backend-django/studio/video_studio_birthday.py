@@ -53,7 +53,8 @@ def _letter(layer, text, box, style, wrap, *, script=False, caption=False, ink=N
     regional = script_font(text)
     face = regional or ART / ("greatvibes.ttf" if script else "fredoka.ttf")
     # Fit by actual ink bounds, including the flourishes of script letters.
-    low, high = 1, min(height * 2, 32 if caption else 164)
+    scale = max(1, min(layer.size) / (720 if layer.width == layer.height else 540))
+    low, high = 1, min(height * 2, round((32 if caption else 164) * scale))
     best = None
     while low <= high:
         points = (low + high) // 2

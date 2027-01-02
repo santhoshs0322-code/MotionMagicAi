@@ -157,7 +157,7 @@ internal fun ReferenceCatalogContent(credits: Long?, theme: ThemeMode, entries: 
                 if(expanded) item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(onClick = { navigate(Screen.SETTINGS) }, Modifier.weight(1f)) { Text(tr("Settings")) }
-                        OutlinedButton(onClick = { navigate(Screen.PLANS) }, Modifier.weight(1f)) { Text(tr("Add credits")) }
+                        OutlinedButton(onClick = { navigate(Screen.PLANS) }, Modifier.weight(1f)) { Text(if(LocalPlan.current != null) "My Plan" else tr("Add credits")) }
                     }
                 }
             }
@@ -223,10 +223,10 @@ internal fun CatalogHeader(credits: Long?, theme: ThemeMode, toggleTheme: () -> 
         Surface(onClick = addCredits, color = colors.field, shape = CircleShape, border = BorderStroke(1.dp, colors.border), modifier = Modifier.testTag("credit-balance")) {
             Row(Modifier.heightIn(min = 44.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFBD32), modifier = Modifier.size(18.dp))
-                Text(credits?.let { "%,d".format(it) } ?: "…", color = colors.text, fontSize = 11.sp,
+                Text(LocalPlan.current ?: credits?.let { "%,d".format(it) } ?: "…", color = colors.text, fontSize = 11.sp,
                     fontWeight = FontWeight.Bold, modifier = Modifier.padding(end = 5.dp).widthIn(max = 92.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(Modifier.size(28.dp).background(MagicGradient, CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Rounded.Add, "Add credits", Modifier.size(21.dp), tint = Color.White)
+                    Icon(Icons.Rounded.Add, "My Plan", Modifier.size(21.dp), tint = Color.White)
                 }
             }
         }

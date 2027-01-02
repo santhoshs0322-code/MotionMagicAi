@@ -167,7 +167,12 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
     }
     private val selectedPhotoFile: File get() = photoFile(checkNotNull(activeAccountId) { "Sign in before selecting a photo." })
     private var photoRevision = 0
-    private val cloud = CloudApi(app)
+    internal var planLimit by mutableStateOf<String?>(null)
+    private val cloud = CloudApi(app) { account, reason ->
+        viewModelScope.launch {
+            if (account == activeAccountId) planLimit = reason
+        }
+    }
     private val playBilling = PlayBilling(app, ::verifyPlayPurchase, ::message)
     private val cloudPending = app.getSharedPreferences("motion_cloud_jobs", Application.MODE_PRIVATE)
     private val cloudPendingLock = Any()
@@ -253,7 +258,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         if (cloudRates.isNotEmpty() && System.currentTimeMillis() - catalogCheckedAt < 5 * 60_000) return
         cloudRates = cloud.catalog()
         catalogCheckedAt = System.currentTimeMillis()
-        cloudCatalogStatus = if(cloudRates.isEmpty()) "Cloud models are not enabled on the server yet." else "Generation credits · review the price before you create"
+        cloudCatalogStatus = if(cloudRates.isEmpty()) "Cloud models are not enabled on the server yet." else "Review your usage before you create"
     }
 
     fun refreshBilling(recoverPurchases: Boolean = true, force: Boolean = false) {
@@ -372,6 +377,33 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    var planRevision by mutableStateOf(0)
+        private set
+    var monthlyPrices by mutableStateOf<Map<String,String>>(emptyMap())
+        private set
+
+    fun loadMonthlyPrices() {
+        val account = activeAccountId ?: return
+        playBilling.monthlyPrices { if(activeAccountId == account) monthlyPrices = it }
+    }
+
+    fun restoreMonthly(silent: Boolean = false) {
+        val account = activeAccountId ?: return
+        playBilling.restoreMonthly(playAccountId(account)) { found ->
+            if(!silent && !found && activeAccountId == account)
+                message("No matching monthly subscription found. Check your Google Play account and connection.")
+        }
+    }
+
+    fun subscribeMonthly(activity: Activity, sku: String, previous: String) {
+        val account = activeAccountId ?: return
+        val price = monthlyPrices[sku] ?: return
+        if(billingBusy || studioPlans?.optBoolean("checkout_enabled") != true) return
+        billingBusy = true
+        playBilling.subscribe(activity, sku, price, previous, playAccountId(account),
+            { activeAccountId == account }, { if(activeAccountId == account) billingBusy = false })
+    }
+
     private val verifyingPlayPurchases = mutableSetOf<Triple<String, String, String>>()
 
     private fun verifyPlayPurchase(productId: String, token: String) {
@@ -382,6 +414,20 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val session = cloud.session()
                 require(session.user.id == account && activeAccountId == account) { "Your account changed. Sign in again." }
+                if(productId in PlayBilling.monthlyProducts) {
+                    val result = cloud.request("POST", "/billing/subscriptions/verify", session,
+                        JSONObject().put("product_id", productId).put("purchase_token", token))
+                    val refreshed = videoStudioPlans(account)
+                    if(activeAccountId == account) {
+                        val changed = refreshed.optJSONObject("plan_mode")?.optString("current") !=
+                            studioPlans?.optJSONObject("plan_mode")?.optString("current")
+                        studioPlans = refreshed
+                        planRevision++
+                        billingError = null
+                        if(changed) message("My Plan updated · " + result.getJSONObject("subscription").getString("state"))
+                    }
+                    return@launch
+                }
                 require(productId in PlayBilling.recoverableCreditPacks) { "This credit pack is unavailable." }
                 val result = cloud.request("POST", "/billing/verify", session, JSONObject().put("sku", productId).put("purchase_token", token))
                 if(activeAccountId == account) {
@@ -623,7 +669,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
             return
         }
         cloudQuote = null
-        startWork("Starting your creation", "Your credits are reserved while the server generates your media.") {
+        startWork("Starting your creation", "Your creation will appear in My Projects.") {
             try {
                 val session = cloud.session()
                 require(session.user.id == quote.session.user.id && activeAccountId == session.user.id) { "Your account changed. Request a new price." }
@@ -647,7 +693,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
                 }
                 currentCoroutineContext().ensureActive()
                 require(activeAccountId == session.user.id) { "Your account changed. Request a new price." }
-                work.value = WorkState("Starting your creation", detail = "Reserving credits and adding your generation to My Projects.")
+                work.value = WorkState("Starting your creation", detail = "Adding your creation to My Projects.")
                 val pending = JSONObject().put("quote_id", quote.id).put("key", UUID.randomUUID().toString())
                     .put("title", quote.draft.prompt.take(55).ifBlank { quote.title }).put("image", quote.image)
                     .put("duration", if(quote.image) 0 else quote.draft.duration).put("aspect", quote.draft.aspect)
@@ -928,6 +974,10 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         if(!BuildConfig.VIDEO_STUDIO_HOME_PREVIEW) return
         try {
             studioPlans = videoStudioPlans(account)
+            if(studioPlans?.optBoolean("checkout_enabled") == true) {
+                loadMonthlyPrices()
+                restoreMonthly(silent = true)
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -1089,6 +1139,8 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         removeReferenceVideo()
         activeAccountId = accountId
         studioPlans = null
+        planLimit = null
+        monthlyPrices = emptyMap()
         studioMode = ""
         studioSample = false
         dailyInspirationOfferPending = accountId?.let { DailyInspiration.hasPendingOffer(app, accountHash(it)) } == true
@@ -1585,7 +1637,7 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         val validation = generationValidation()
         if (!validation.isValid) { failure = validation.message; return }
         val source = photo ?: ArtRepository.bitmap(app, selectedArt)
-        startWork("Creating your preview", "Animating the photo on this device. No AI credits are used.") {
+        startWork("Creating your preview", "Animating the photo on this device.") {
             val output = File(projectDir(account), "motion_${UUID.randomUUID()}.mp4")
             pendingOutputs.add(output)
             val bitmap = withContext(Dispatchers.Default) { styleBitmap(source, request.selectedStyle) }

@@ -135,6 +135,16 @@ def create_quote(account, kind, data, storyboard=None):
         narration = " ".join(storyboard["answers"].values())
         if data.get("canvas") is True:
             from .video_studio_utils import VOICE_RATES
+            if "voice_profile" in data:
+                try:
+                    payload["voice_profile"] = video_studio_voices.checked_profile(data["voice_profile"])
+                except ValueError as exc:
+                    raise Problem("Invalid narrator preferences.") from exc
+            tone = data.get("voice_tone", "")
+            if not isinstance(tone, str) or (tone and tone not in video_studio_voices.STABILITY):
+                raise Problem("Choose a supported narration tone.")
+            if tone:
+                payload["voice_tone"] = tone
             payload["voice_rate"] = VOICE_RATES[data.get("voice_pace", "relaxed")]
         payload.update(music=storyboard["music"], scenes=storyboard["scenes"], duration=storyboard["duration_seconds"],
                        prompt=storyboard["prompt"], template_category=storyboard.get("template_category", ""),
@@ -168,6 +178,8 @@ def create_quote(account, kind, data, storyboard=None):
         slug=f"studio-export-{kind}", defaults={"title": TITLES[kind], "kind": "video",
         "provider_model": payload["model"], "unit_cost_paise": 0, "enabled": False},
     )
+    from .video_studio_plans import plan_charge
+    charge = plan_charge(account, payload, charge, cost=cost)
     return Quote.objects.create(
         account=account, rate=rate, payload=payload,
         payload_hash=services.digest(json.dumps(payload, sort_keys=True)),
@@ -278,7 +290,7 @@ def _template_photo(job, directory, scene_key=None):
             if source.width * source.height > 16_000_000:
                 raise Image.DecompressionBombError
             photo = ImageOps.exif_transpose(source).convert("RGB")
-            photo.thumbnail((1600, 1600) if payload.get("scenes") and payload["scenes"][0].get("canvas") else (452, 500))
+            photo.thumbnail((2048, 2048) if payload.get("scenes") and payload["scenes"][0].get("canvas") else (452, 500))
     return photo
 
 
@@ -325,6 +337,14 @@ def _voice_cuts(lines, alignment, seconds, duration):
     return cuts + [total]
 
 
+def _template_speech(text, payload):
+    request = speech_request(text, video_studio_voices.MODEL, payload.get("language_code", ""))
+    tone = payload.get("voice_tone")
+    if request["model_id"] == "eleven_multilingual_v2" and tone in video_studio_voices.STABILITY:
+        request["voice_settings"] = {"stability": video_studio_voices.STABILITY[tone], "similarity_boost": .75}
+    return request
+
+
 def _continuous_template(job, directory, stage):
     payload = job.quote.payload
     voice = directory / "narration.wav"
@@ -337,14 +357,17 @@ def _continuous_template(job, directory, stage):
     else:
         lines = [scene["narration"].strip() or scene["title"] for scene in payload["scenes"]]
         text = " ".join(lines)
-        voice_id = video_studio_voices.choose(text, payload.get("voice_context", ""), language_code=payload.get("language_code", ""))
+        tone = payload.get("voice_tone", "")
+        voice_id = video_studio_voices.choose(text, payload.get("voice_context", ""),
+                                              language_code=payload.get("language_code", ""), tone=tone,
+                                              profile=payload.get("voice_profile"), account_id=job.account_id)
         if not voice_id:
             return fal.terminal(job, rejected=True)
-        _save(job, "speech_requested")
+        _save(job, "speech_requested", narrator_id=voice_id)
         with requests.post(
             f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps",
             params={"output_format": "mp3_44100_128"}, headers={"xi-api-key": settings.ELEVENLABS_API_KEY},
-            json=speech_request(text, video_studio_voices.MODEL, payload.get("language_code", "")),
+            json=_template_speech(text, payload),
             timeout=(5, 50), stream=True, allow_redirects=False,
         ) as response:
             if response.status_code != 200:
@@ -393,13 +416,16 @@ def _scene_template(job, directory, stage, *, narration=None, cuts=None):
         index += 1
     if index < len(scenes):
         scene = scenes[index]
-        voice = video_studio_voices.choose(
-            scene["narration"], f"{payload.get('voice_context', '')} {scene['title']}",
-            previous=job.provider_context.get("last_voice", ""),
-        )
+        voice = job.provider_context.get("narrator_id") or job.provider_context.get("last_voice")
+        if not voice:
+            voice = video_studio_voices.choose(
+                " ".join(item["narration"] for item in scenes), payload.get("voice_context", ""),
+                language_code=payload.get("language_code", ""), tone=payload.get("voice_tone", ""),
+                profile=payload.get("voice_profile"), account_id=job.account_id,
+            )
         if not voice:
             return fal.terminal(job, rejected=index == 0)
-        _save(job, "scene_speech_requested")
+        _save(job, "scene_speech_requested", narrator_id=voice)
         _speech(job, scene["narration"], scene["duration_seconds"], directory, voice,
                 key=_scene_audio_key(job, index), pause=.42)
         _save(job, "scene_speech_ready", scenes_done=index + 1, last_voice=voice)
@@ -541,10 +567,12 @@ def advance(job):
                     _copy_object(_audio_key(job), voice, MAX_AUDIO)
             else:
                 text = payload.get("narration", payload["prompt"])
-                voice_id = video_studio_voices.choose(text, payload.get("voice_context", ""), kind, language_code=payload.get("language_code", ""))
+                voice_id = video_studio_voices.choose(text, payload.get("voice_context", ""), kind,
+                                                     language_code=payload.get("language_code", ""),
+                                                     account_id=job.account_id)
                 if not voice_id:
                     return fal.terminal(job, rejected=True)
-                _save(job, "speech_requested")
+                _save(job, "speech_requested", narrator_id=voice_id)
                 voice = _speech(job, text, payload.get("duration", DURATIONS.get(kind)), directory, voice_id)
                 _save(job, "speech_ready")
             if kind == "avatar":

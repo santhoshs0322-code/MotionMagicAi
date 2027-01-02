@@ -482,14 +482,17 @@ class Purchases(Private):
 def subscription_public(subscription):
     return {"product_id": subscription.product_id, "plan": subscription.plan, "state": subscription.state,
             "auto_renewing": subscription.auto_renewing, "expires_at": subscription.expires_at,
-            "credits_per_period": billing.SUBSCRIPTIONS[subscription.product_id][1]}
+            "credits_per_period": 0 if subscription.studio_monthly else billing.SUBSCRIPTIONS[subscription.product_id][1]}
 
 class Entitlement(Private):
     def get(self, request):
         now = timezone.now()
         subscriptions = Subscription.objects.filter(account=request.user).order_by("-updated_at")
+        if getattr(request.user, "legacy_flow", False):
+            subscriptions = subscriptions.filter(studio_monthly=False)
         active = subscriptions.filter(state__in=("active", "grace", "cancelled"), expires_at__gt=now).first()
-        return ok(enabled=settings.PLAY_ENABLED and settings.SUBSCRIPTIONS_ENABLED,
+        from .video_studio_plans import monthly_checkout
+        return ok(enabled=(settings.PLAY_ENABLED and settings.SUBSCRIPTIONS_ENABLED) or monthly_checkout(request.user),
                   plan=active.plan if active else "free", subscription=subscription_public(active) if active else None,
                   subscriptions=[subscription_public(row) for row in subscriptions[:10]])
 

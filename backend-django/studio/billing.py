@@ -70,7 +70,7 @@ def acknowledge_subscription(product_id, token):
         response = session.post(url, json={}, timeout=15, allow_redirects=False)
         # An already acknowledged purchase is safe. Do not reverse a verified
         # wallet grant merely because a transient acknowledgement retry failed.
-        if response.status_code not in (200, 204, 409):
+        if response.status_code not in (200, 204):
             raise Problem("Google Play could not acknowledge this subscription. Retry later.", 503)
 
 def _time(value):
@@ -90,6 +90,7 @@ STATE_MAP = {
     "SUBSCRIPTION_STATE_IN_GRACE_PERIOD": "grace",
     "SUBSCRIPTION_STATE_CANCELED": "cancelled",
     "SUBSCRIPTION_STATE_ON_HOLD": "on_hold",
+    "SUBSCRIPTION_STATE_PAUSED": "on_hold",
     "SUBSCRIPTION_STATE_EXPIRED": "expired",
     "SUBSCRIPTION_STATE_REVOKED": "revoked",
 }
@@ -109,6 +110,66 @@ def _subscription_details(receipt, product_id):
     return state, _time(line.get("expiryTime")), bool(isinstance(renew, dict)), identifiers.get("obfuscatedExternalAccountId"), line.get("latestSuccessfulOrderId") or receipt.get("latestOrderId", "")
 
 def verify_subscription(account, product_id, token):
+    from .video_studio_plans import PRODUCTS, monthly_checkout
+    if not isinstance(product_id, str) or not isinstance(token, str) or not 10 <= len(token) <= 4096:
+        raise Problem("Invalid subscription request.")
+    known = Subscription.objects.filter(token_hash=digest(token)).first()
+    if known and str(known.account_id) != str(account.pk):
+        raise Problem("This subscription belongs to another account.", 403)
+    if product_id in PRODUCTS and (known.studio_monthly if known else monthly_checkout(account)):
+        return verify_monthly(account, product_id, token)
+    if not known and product_id in PRODUCTS and settings.VIDEO_STUDIO_PLAY_MONTHLY:
+        raise Problem("Monthly checkout is unavailable for this account.", 403)
+    return verify_legacy_subscription(account, product_id, token)
+
+
+def verify_monthly(account, product_id, token):
+    from .video_studio_plans import PRODUCTS
+    started = timezone.now()
+    receipt = play_subscription_request(token)
+    if receipt.get("subscriptionState") in ("SUBSCRIPTION_STATE_PENDING", "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED"):
+        raise Problem("Payment has not completed. Check Google Play before retrying.", 409)
+    state, expiry, _, binding, order = _subscription_details(receipt, product_id)
+    if binding != digest(str(account.pk)):
+        raise Problem("Subscription account binding is invalid.", 403)
+    line = next(row for row in receipt["lineItems"] if row.get("productId") == product_id)
+    renewal = line.get("autoRenewingPlan")
+    if (line.get("offerDetails") or {}).get("basePlanId") != "monthly" or not isinstance(renewal, dict):
+        raise Problem("Only monthly auto-renewing plans are supported.", 403)
+    order = line.get("latestSuccessfulOrderId")
+    if not expiry or timezone.is_naive(expiry) or not isinstance(order, str) or not 0 < len(order) <= 200:
+        raise Problem("Google Play did not return a valid billing period.", 503)
+    linked = receipt.get("linkedPurchaseToken")
+    with transaction.atomic():
+        wallet_for_update(account)
+        rows = Subscription.objects.select_for_update()
+        sub = rows.filter(token_hash=digest(token)).first()
+        if sub and (not sub.studio_monthly or sub.product_id != product_id or str(sub.account_id) != str(account.pk)):
+            raise Problem("This purchase has already been assigned.", 409)
+        if sub and (sub.replaced or (sub.checked_at and sub.checked_at > started)):
+            return sub
+        if linked:
+            old = rows.filter(token_hash=digest(linked)).first()
+            if old:
+                if str(old.account_id) != str(account.pk) or not old.studio_monthly or linked == token:
+                    raise Problem("The previous subscription could not be verified.", 403)
+                old.replaced, old.state, old.auto_renewing = True, "expired", False
+                old.save()
+        if sub is None:
+            sub = Subscription(account=account, product_id=product_id, plan=PRODUCTS[product_id],
+                               token_hash=digest(token), token_encrypted=cipher().encrypt(token.encode()).decode(),
+                               studio_monthly=True)
+        sub.state, sub.expires_at, sub.latest_order_id = state, expiry, order
+        sub.auto_renewing = renewal.get("autoRenewEnabled") is True
+        sub.checked_at = timezone.now()
+        sub.save()
+    if (state in ("active", "grace", "cancelled") and expiry > timezone.now()
+            and receipt.get("acknowledgementState") != "ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED"):
+        acknowledge_subscription(product_id, token)
+    return sub
+
+
+def verify_legacy_subscription(account, product_id, token):
     if product_id not in SUBSCRIPTIONS or not isinstance(token, str) or not 10 <= len(token) <= 4096:
         raise Problem("Invalid subscription request.")
     if not settings.SUBSCRIPTIONS_ENABLED and not Subscription.objects.filter(
@@ -133,7 +194,7 @@ def verify_subscription(account, product_id, token):
         if subscription is None:
             subscription = Subscription(account=account, product_id=product_id, token_hash=token_hash,
                 token_encrypted=cipher().encrypt(token.encode()).decode(), plan=plan, last_grant_key=None)
-        elif subscription.product_id != product_id:
+        elif subscription.studio_monthly or subscription.product_id != product_id:
             raise Problem("Subscription product does not match this purchase.", 409)
         subscription.state = state
         subscription.expires_at = expires_at

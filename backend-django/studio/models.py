@@ -433,7 +433,10 @@ class Purchase(models.Model):
 
 class Subscription(models.Model):
     """A server-verified Google Play subscription; never trust the device alone."""
-    PLAN_CHOICES = [("creator", "Creator"), ("legend", "Legend")]
+    PLAN_CHOICES = [("creator", "Creator"), ("legend", "Legend"), ("starter", "Lite"),
+                    ("pro", "Plus"), ("studio", "Premium"), ("max", "Ultimate")]
+    studio_monthly = models.BooleanField(default=False)
+    replaced = models.BooleanField(default=False)
     STATE_CHOICES = [("active", "Active"), ("grace", "Grace period"), ("cancelled", "Cancelled"),
                      ("on_hold", "On hold"), ("expired", "Expired"), ("revoked", "Revoked")]
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -9,6 +9,11 @@ class Problem(APIException):
         self.wait = wait
         super().__init__(message)
 
+class PlanLimit(Problem):
+    def __init__(self, message):
+        super().__init__(message, 402)
+
+
 def exception_handler(exc, context):
     if isinstance(exc, RequestDataTooBig):
         return Response({"ok": False, "message": "Request body is too large."}, status=413)
@@ -18,6 +23,8 @@ def exception_handler(exc, context):
     result = drf_handler(exc, context)
     if result is not None:
         result.data = {"ok": False, "message": str(exc.detail) if isinstance(exc.detail, str) else "Invalid request."}
+        if isinstance(exc, PlanLimit):
+            result.data["code"] = "plan_limit"
         if getattr(exc, "wait", None):
             result["Retry-After"] = str(exc.wait)
         return result

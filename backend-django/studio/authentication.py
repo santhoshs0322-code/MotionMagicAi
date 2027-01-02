@@ -43,6 +43,7 @@ def lock_active(account):
     current = Account.objects.select_for_update().get(pk=account.pk)
     if not current.is_active or getattr(current, "deleted_at", None) or current.token_version != account.token_version:
         raise Problem("Your account is no longer active. Sign in again.", 401)
+    current.legacy_flow = getattr(account, "legacy_flow", False)
     return current
 
 def issue_token(account):
@@ -105,6 +106,8 @@ class MotionAuthentication(BaseAuthentication):
                 raise ValueError()
         except (jwt.PyJWTError, ValueError, KeyError, Account.DoesNotExist):
             raise AuthenticationFailed("Invalid or expired session. Sign in again.") from None
+        # Request-local client capability only. Never use this as proof of entitlement.
+        account.legacy_flow = request.headers.get("X-Motion-Flow") != "studio-monthly-v1"
         return account, claims
 
 def rate_limit(key, limit, seconds=60):

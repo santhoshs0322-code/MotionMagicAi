@@ -124,7 +124,7 @@ internal fun LongStoryContent(draft: CreationDraft, photos: List<String>, video:
             Icon(Icons.Rounded.AutoAwesome, null)
             Text(tr("Create Story"), Modifier.weight(1f).padding(start = 8.dp), fontWeight = FontWeight.Bold)
             Icon(Icons.Rounded.Bolt, null)
-            Text(price?.let { "$it credits" } ?: "Unavailable")
+            Text(if(LocalPlan.current != null) "My Plan" else price?.let { "$it credits" } ?: "Unavailable")
         }
     }
 }

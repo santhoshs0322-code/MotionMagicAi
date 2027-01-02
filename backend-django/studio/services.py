@@ -24,7 +24,8 @@ def minimum_plan(rate):
     return "free" if rate.pk in FREE_RATE_SLUGS else "creator"
 
 def require_rate_access(account, rate):
-    if settings.CREDIT_ONLY_MODE:
+    from .video_studio_plans import current_subscription
+    if settings.CREDIT_ONLY_MODE or current_subscription(account):
         return
     if minimum_plan(rate) == "free":
         return
@@ -331,6 +332,8 @@ def create_quote(account, data, *, studio_trial=None, studio_generation=False):
     if studio_generation:
         payload["video_studio_generation"] = True
     ttl_minutes = 15 if input_kind in ("image", "video") and not data.get("asset_id") else 5
+    from .video_studio_plans import plan_charge
+    charge = plan_charge(account, payload, charge, cost=cost + rate.overhead_paise)
     return Quote.objects.create(account=account, rate=rate, payload=payload, payload_hash=digest(json.dumps(payload, sort_keys=True)), provider_cost_paise=cost, overhead_paise=rate.overhead_paise, markup_bps=settings.MARKUP_BPS, fee_bps=settings.STORE_FEE_BPS, charge_paise=charge, expires_at=timezone.now() + timedelta(minutes=ttl_minutes))
 
 
@@ -405,6 +408,8 @@ def submit_job(account, quote_id, key, asset_id=None, reference_image_ids=None, 
         quote.payload = {**quote.payload, "reference_images": images}
         quote.payload_hash = digest(json.dumps(quote.payload, sort_keys=True))
         quote.save(update_fields=["payload", "payload_hash"])
+    from .video_studio_plans import plan_charge
+    plan_charge(account, quote.payload, quote.charge_paise, cost=quote.provider_cost_paise + quote.overhead_paise, submitting=True)
     if wallet.available_paise < quote.charge_paise:
         raise Problem("Insufficient credits.", 402)
     if Job.objects.filter(account=account, state__in=ACTIVE_STATES).count() >= settings.MAX_ACTIVE_JOBS:
