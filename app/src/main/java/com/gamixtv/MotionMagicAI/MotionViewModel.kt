@@ -970,6 +970,10 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
     internal var studioSample by mutableStateOf(false)
         private set
 
+    internal fun acceptStudioPlans(account: String, response: JSONObject) {
+        if(activeAccountId == account) studioPlans = response
+    }
+
     internal suspend fun loadStudioAccess(account: String) {
         if(!BuildConfig.VIDEO_STUDIO_HOME_PREVIEW) return
         try {

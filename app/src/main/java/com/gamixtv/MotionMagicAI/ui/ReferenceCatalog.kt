@@ -220,7 +220,9 @@ internal fun CatalogHeader(credits: Long?, theme: ThemeMode, toggleTheme: () -> 
             MagicLogo(Modifier.size(34.dp))
             Text("MotionMagic AI", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        Surface(onClick = addCredits, color = colors.field, shape = CircleShape, border = BorderStroke(1.dp, colors.border), modifier = Modifier.testTag("credit-balance")) {
+        if(ClassicStudio) {
+            PlanBadge(addCredits)
+        } else Surface(onClick = addCredits, color = colors.field, shape = CircleShape, border = BorderStroke(1.dp, colors.border), modifier = Modifier.testTag("credit-balance")) {
             Row(Modifier.heightIn(min = 44.dp).padding(start = 8.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFBD32), modifier = Modifier.size(18.dp))
                 Text(LocalPlan.current ?: credits?.let { "%,d".format(it) } ?: "…", color = colors.text, fontSize = 11.sp,

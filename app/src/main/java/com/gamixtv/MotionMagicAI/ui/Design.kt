@@ -33,6 +33,8 @@ import com.gamixtv.MotionMagicAI.R
 import com.gamixtv.MotionMagicAI.data.ThemeMode
 import androidx.compose.ui.graphics.lerp
 
+internal const val ClassicStudio = com.gamixtv.MotionMagicAI.BuildConfig.VIDEO_STUDIO_HOME_PREVIEW
+internal val ClassicGradient = Brush.horizontalGradient(listOf(Color(0xFFEAD4FF), Color(0xFFB39AFF)))
 val Ink: Color @Composable get() = StudioColors.background
 val Panel: Color @Composable get() = StudioColors.surface
 val Muted: Color @Composable get() = StudioColors.muted
@@ -46,6 +48,7 @@ val PanelShape = RoundedCornerShape(20.dp)
 @Composable
 internal fun studioPanelBrush(selected: Boolean = false): Brush {
     val colors = StudioColors
+    if(ClassicStudio) return Brush.horizontalGradient(listOf(if(selected) colors.selected else colors.surface, colors.field))
     return Brush.linearGradient(listOf(
         if(selected) colors.selected else lerp(colors.surface, colors.primary, if(colors.dark) .09f else .035f),
         colors.surface,
@@ -112,9 +115,25 @@ private val StudioTypography = Typography(
     labelSmall = TextStyle(fontFamily = MotionFontFamily, fontWeight = FontWeight.Medium, fontSize = 10.sp, lineHeight = 15.sp, letterSpacing = .2.sp),
 )
 
+private val ClassicType = StudioTypography.copy(
+    displayLarge = StudioTypography.displayLarge.copy(fontFamily = FontFamily.Serif),
+    displayMedium = StudioTypography.displayMedium.copy(fontFamily = FontFamily.Serif),
+    displaySmall = StudioTypography.displaySmall.copy(fontFamily = FontFamily.Serif),
+    headlineLarge = StudioTypography.headlineLarge.copy(fontFamily = FontFamily.Serif),
+    headlineMedium = StudioTypography.headlineMedium.copy(fontFamily = FontFamily.Serif),
+    headlineSmall = StudioTypography.headlineSmall.copy(fontFamily = FontFamily.Serif),
+    titleLarge = StudioTypography.titleLarge.copy(fontFamily = FontFamily.Serif),
+)
+
 @Composable
 fun MotionTheme(themeMode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) {
-    val colors = if(themeMode == ThemeMode.DARK) DarkMotionColors else LightMotionColors
+    val colors = when {
+        themeMode != ThemeMode.DARK -> LightMotionColors
+        ClassicStudio -> DarkMotionColors.copy(background=Color(0xFF0C0D19), surface=Color(0xFF171827),
+            field=Color(0xFF202033), border=Color(0xFF39374E), selected=Color(0xFF392658),
+            primary=Color(0xFFD6BAFF), muted=Color(0xFFBDBAD1))
+        else -> DarkMotionColors
+    }
     val scheme = if(colors.dark) darkColorScheme() else lightColorScheme()
     CompositionLocalProvider(LocalMotionColors provides colors) {
         MaterialTheme(colorScheme = scheme.copy(
@@ -131,7 +150,9 @@ fun MotionTheme(themeMode: ThemeMode = ThemeMode.DARK, content: @Composable () -
             inverseSurface = colors.text, inverseOnSurface = colors.background, surfaceTint = colors.primary,
             onBackground = colors.text, onSurface = colors.text, onSurfaceVariant = colors.muted,
             outline = colors.border, outlineVariant = colors.border, error = colors.error,
-        ), typography = StudioTypography) {
+        ), typography = if(ClassicStudio) ClassicType else StudioTypography,
+            shapes = if(ClassicStudio) Shapes(small=RoundedCornerShape(12.dp),medium=RoundedCornerShape(17.dp),
+                large=RoundedCornerShape(22.dp),extraLarge=RoundedCornerShape(26.dp)) else Shapes()) {
             CompositionLocalProvider(LocalContentColor provides colors.text, content = content)
         }
     }
@@ -170,6 +191,10 @@ fun Art(artwork: Artwork, modifier: Modifier = Modifier, description: String? = 
 @Composable
 fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
                    enabled: Boolean = true, icon: ImageVector = Icons.Rounded.AutoFixHigh, keepDisabledAccent: Boolean = false) {
+    if(ClassicStudio) {
+        ClassicAction(text, enabled, modifier, onClick)
+        return
+    }
     Button(onClick = onClick, enabled = enabled,
         modifier = modifier.fillMaxWidth().heightIn(min = 56.dp).studioAction(RoundedCornerShape(16.dp), enabled, keepDisabledAccent),
         shape = RoundedCornerShape(16.dp),
@@ -186,7 +211,8 @@ fun GradientButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
 fun SectionTitle(title: String, action: String? = null, onAction: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+        if(ClassicStudio) Text(title, style=MaterialTheme.typography.titleLarge)
+        else Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
         if (action != null) TextButton(onClick = onAction, contentPadding = PaddingValues(horizontal = 4.dp)) {
             Text(action, color = StudioColors.primary, fontSize = 12.sp)
         }

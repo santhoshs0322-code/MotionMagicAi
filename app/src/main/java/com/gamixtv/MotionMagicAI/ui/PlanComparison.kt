@@ -57,18 +57,18 @@ internal fun PlanComparison(plan: JSONObject, vm: MotionViewModel, close: () -> 
     else "₹" + number.format(tier.getInt("price"))
     LaunchedEffect(checkout) { if(checkout) vm.loadMonthlyPrices() }
     val scroll = rememberScrollState()
-    var usage by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text("My Plan & Usage", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            FilledTonalIconButton(onClick = close) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
+            Text("My Plan", Modifier.padding(start=10.dp), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         Box(Modifier.fillMaxWidth().clip(PanelShape).background(Color(0xff181342))) {
             StudioArtwork("brand-v3-long.webp", Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(
                 Color(0xff181342), Color(0xc51e1851), Color.Transparent))))
-            Column(Modifier.padding(horizontal=18.dp, vertical=14.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.padding(horizontal=20.dp, vertical=22.dp), verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text("✦  CURRENT PLAN", color=Color(0xffd6c1ff), style=MaterialTheme.typography.labelSmall)
                 Text(current.getString("name"), color=Color.White, style=MaterialTheme.typography.headlineSmall, fontWeight=FontWeight.Bold)
                 Text(if(current.getInt("price")==0) "One-time free uses" else price(current) + " / month",
@@ -76,18 +76,77 @@ internal fun PlanComparison(plan: JSONObject, vm: MotionViewModel, close: () -> 
             }
         }
         Row(Modifier.fillMaxWidth().selectableGroup().background(StudioColors.surface, RoundedCornerShape(18.dp)).padding(4.dp)) {
-            listOf("Compare plans","Usage").forEachIndexed { i,label ->
-                val selected = usage == (i==1)
+            listOf("Upgrade","Compare","Usage").forEachIndexed { i,label ->
+                val selected = tab == i
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
                     .then(if(selected) Modifier.background(Brush.horizontalGradient(listOf(Color(0xff9145dd),Color(0xff5655e7)))) else Modifier)
-                    .selectable(selected,role=Role.Tab,onClick={ usage = i==1 })
+                    .selectable(selected,role=Role.Tab,onClick={ tab = i })
                     .heightIn(min=44.dp).padding(6.dp),contentAlignment=Alignment.Center) {
                     Text(label, color=if(selected) Color.White else StudioColors.text, style=MaterialTheme.typography.labelLarge,
                         fontWeight=FontWeight.Bold, textAlign=TextAlign.Center)
                 }
             }
         }
-        if(usage) {
+        if(tab == 0) {
+            val paid = tiers.filter { it.getInt("price") > 0 }
+            val recommended = paid.firstOrNull { it.getInt("price") > current.getInt("price") }
+            var selectedId by rememberSaveable(current.getString("id")) {
+                mutableStateOf((recommended ?: current).getString("id"))
+            }
+            Text("Monthly plans", style=MaterialTheme.typography.headlineSmall)
+            Column(Modifier.selectableGroup(), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                paid.forEach { tier ->
+                    val id = tier.getString("id")
+                    val selected = selectedId == id
+                    val limits = tier.getJSONObject("limits")
+                    Surface(shape=PanelShape, color=if(selected) StudioColors.selected else StudioColors.surface,
+                        border=androidx.compose.foundation.BorderStroke(if(selected) 2.dp else 1.dp,
+                            if(selected) StudioColors.primary else StudioColors.border)) {
+                        Row(Modifier.fillMaxWidth().selectable(selected,role=Role.RadioButton,onClick={ selectedId=id })
+                            .padding(14.dp), verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                            RadioButton(selected,onClick=null)
+                            Column(Modifier.weight(1f)) {
+                                Text(tier.getString("name") + if(tier == current) " · Current" else "",
+                                    style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold)
+                                Text("${limits.getInt("template_videos")} template videos · ${limits.getInt("motion_seconds")}s GenAI",
+                                    style=MaterialTheme.typography.bodySmall,color=Muted)
+                            }
+                            Text(price(tier),fontWeight=FontWeight.Bold,color=if(selected) StudioColors.primary else StudioColors.text)
+                        }
+                    }
+                }
+            }
+            Text("Each plan shares a monthly budget across tools. Actual use depends on the model.",
+                color=Muted,style=MaterialTheme.typography.bodySmall)
+            if(checkout) {
+                val tier = paid.firstOrNull { it.getString("id") == selectedId }
+                val sku = tier?.optString("product_id").orEmpty()
+                val amount = vm.monthlyPrices[sku]
+                Text("Google Play charges the full price now. Changes take effect immediately and renew monthly until cancelled.",
+                    style=MaterialTheme.typography.bodySmall)
+                val label = when {
+                    tier == current || sku == previous && sku.isNotEmpty() -> "Current plan"
+                    amount == null -> "Price unavailable"
+                    previous.isEmpty() -> "Subscribe · $amount/month"
+                    else -> "Switch plan · $amount/month"
+                }
+                ClassicAction(label, activity != null && !vm.billingBusy && !amount.isNullOrBlank() &&
+                    sku.isNotEmpty() && sku != previous && tier != current) {
+                    activity?.let { vm.subscribeMonthly(it, sku, previous) }
+                }
+                if(paid.any { vm.monthlyPrices[it.optString("product_id")].isNullOrBlank() }) TextButton(onClick = vm::loadMonthlyPrices) { Text("Refresh Google Play prices") }
+                TextButton(onClick = { vm.restoreMonthly() }) { Text("Restore purchases") }
+                TextButton(onClick = {
+                    val url = "https://play.google.com/store/account/subscriptions" +
+                        if(previous.isEmpty()) "" else "?sku=$previous&package=${activity?.packageName}"
+                    activity?.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }) { Text("Manage or cancel in Google Play") }
+                vm.billingError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            } else Text("Preview only · Checkout is disabled", Modifier.fillMaxWidth(), textAlign=TextAlign.Center, style=MaterialTheme.typography.bodySmall, color = StudioColors.text.copy(alpha=.75f))
+            return@Column
+        }
+        if(tab == 2) {
             Column(Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if(plan.isNull("reset")) "Free uses" else "Monthly usage", style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.Bold)
@@ -209,29 +268,7 @@ internal fun PlanComparison(plan: JSONObject, vm: MotionViewModel, close: () -> 
                 Text("GenAI time covers Image to Video, Text to Video and Continue Story. Voiceover seconds are estimated from script length.",
                 style = MaterialTheme.typography.bodySmall)
             }
-            if(checkout) {
-                Text("Monthly subscriptions", style=MaterialTheme.typography.titleMedium, fontWeight=FontWeight.Bold)
-                Text("Google Play charges the full monthly price now. Plan changes take effect immediately. Your subscription renews monthly until you cancel in Google Play. Feature limits share a monthly budget and vary by model.",
-                    style=MaterialTheme.typography.bodySmall)
-                for(tier in tiers.drop(1)) {
-                    val sku = tier.getString("product_id")
-                    if(sku == previous) continue
-                    val label = if(previous.isEmpty()) "Subscribe to" else "Switch to"
-                    Button(onClick = { activity?.let { vm.subscribeMonthly(it, sku, previous) } },
-                        enabled = activity != null && !vm.billingBusy && vm.monthlyPrices.containsKey(sku),
-                        modifier = Modifier.fillMaxWidth()) {
-                        Text("$label ${tier.getString("name")} · ${price(tier)}/month")
-                    }
-                }
-                if(vm.monthlyPrices.size < 5) TextButton(onClick = vm::loadMonthlyPrices) { Text("Refresh Google Play prices") }
-                TextButton(onClick = { vm.restoreMonthly() }) { Text("Restore purchases") }
-                TextButton(onClick = {
-                    val url = "https://play.google.com/store/account/subscriptions" +
-                        if(previous.isEmpty()) "" else "?sku=$previous&package=${activity?.packageName}"
-                    activity?.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                }) { Text("Manage or cancel in Google Play") }
-                vm.billingError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            } else Text("Preview only · Checkout is disabled", Modifier.fillMaxWidth(), textAlign=TextAlign.Center, style=MaterialTheme.typography.bodySmall, color = StudioColors.text.copy(alpha=.75f))
+
         }
     }
 }

@@ -167,7 +167,7 @@ internal fun PhotoToolsScreen(vm: MotionViewModel, choosePhoto: () -> Unit) {
         })
         if(tool != null) Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = back, enabled = work == null) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
+            StudioBackButton(onClick = back, enabled = work == null) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Back")) }
             Text(tr(tool.title), style = MaterialTheme.typography.titleLarge)
         }
         key(selection) {

@@ -59,13 +59,14 @@ fun PlansScreen(vm: MotionViewModel, onClose: () -> Unit = vm::back) {
     val activity = LocalActivity.current
     val account = vm.activeAccountId
     var comparison by remember(account) { mutableStateOf<JSONObject?>(null) }
+    var retry by remember { mutableStateOf(0) }
     var packs by remember(account) { mutableStateOf(false) }
     var loading by remember(account) { mutableStateOf(account != null) }
     LaunchedEffect(account) {
         vm.refreshCloudCatalog()
-        vm.refreshBilling()
+        if(!ClassicStudio) vm.refreshBilling()
     }
-    LaunchedEffect(account, packs, vm.planRevision) {
+    LaunchedEffect(account, packs, vm.planRevision, retry) {
         if (!com.gamixtv.MotionMagicAI.BuildConfig.VIDEO_STUDIO_HOME_PREVIEW) {
             loading = false
             return@LaunchedEffect
@@ -73,7 +74,9 @@ fun PlansScreen(vm: MotionViewModel, onClose: () -> Unit = vm::back) {
         if (account == null || packs) return@LaunchedEffect
         loading = true
         try {
-            comparison = vm.studioRequest(account, "GET", "/plans?usage=1")
+            val refreshed = vm.studioRequest(account, "GET", "/plans?usage=1")
+            vm.acceptStudioPlans(account, refreshed)
+            comparison = refreshed
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -87,15 +90,14 @@ fun PlansScreen(vm: MotionViewModel, onClose: () -> Unit = vm::back) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         return
     }
-    if (!packs && data != null) {
-        val mode = data.optJSONObject("plan_mode")
+    if (ClassicStudio) {
+        val mode = data?.optJSONObject("plan_mode")
         if (mode != null) PlanComparison(mode, vm, onClose)
-        else VideoStudioComparison(data, onClose) { packs = true }
-        return
-    }
-    if (LocalPlan.current != null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            TextButton(onClick = onClose) { Text("Plan unavailable. Go back and try again.") }
+        else Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement=Arrangement.Center,
+            horizontalAlignment=Alignment.CenterHorizontally) {
+            Text("Your plan is unavailable",style=MaterialTheme.typography.headlineSmall)
+            TextButton(onClick={ retry++ }) { Text("Retry") }
+            TextButton(onClick=onClose) { Text("Go back") }
         }
         return
     }

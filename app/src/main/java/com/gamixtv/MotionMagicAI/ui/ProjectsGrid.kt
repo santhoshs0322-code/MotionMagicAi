@@ -70,7 +70,7 @@ fun ProjectsScreen(vm: MotionViewModel) {
             Surface(Modifier.fillMaxSize(), color = Ink) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { selectedKey = null }) { Icon(Icons.Rounded.ArrowBack, "Back to projects") }
+                    StudioBackButton(onClick = { selectedKey = null }) { Icon(Icons.Rounded.ArrowBack, "Back to projects") }
                     MagicLogo(Modifier.size(30.dp))
                     Text(tr("Your creation"), Modifier.padding(start = 10.dp), fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 }

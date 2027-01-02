@@ -81,7 +81,7 @@ internal fun LoginScreen(state: AuthUiState, signIn: (Activity) -> Unit, retry: 
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if(recovery.lateAllowed) "Support has allowed recovery of this deleted account."
                     else "You requested account deletion within the last 30 days.")
-                Text("Restore your existing account, credits and projects? You will not receive welcome credits again.")
+                Text(if(com.gamixtv.MotionMagicAI.ui.ClassicStudio) "Restore your account and projects? Free uses do not reset." else "Restore your existing account, credits and projects? You will not receive welcome credits again.")
                 if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 state.message?.let { Text(it, color = colors.error) }
             } }, confirmButton = { TextButton(onClick = restore, enabled = !state.busy) { Text("Restore account") } },

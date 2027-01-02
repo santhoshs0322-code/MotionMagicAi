@@ -36,14 +36,14 @@ internal fun AnimatedHomeHero(active: Boolean = true, sample: (() -> Unit)? = nu
                   verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("IMAGINE. CREATE.", color = Color(0xFFD0AEFF), fontSize = 9.sp,
                     letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
-                Text(if(sample == null) tr("Your ideas.\nMade magical.") else "Turn your ideas and photos into AI videos.", modifier = Modifier.testTag("home-hero-heading"), color = Color.White, fontSize = 22.sp,
-                    lineHeight = 27.sp, fontWeight = FontWeight.Bold)
+                Text(if(sample == null) tr("Your ideas.\nMade magical.") else "Turn ideas into\nAI videos.", modifier = Modifier.testTag("home-hero-heading"), color = Color.White, fontSize = 22.sp,
+                    lineHeight = 27.sp, fontFamily = if(ClassicStudio) androidx.compose.ui.text.font.FontFamily.Serif else null, fontWeight = FontWeight.Bold)
               }
               Column(Modifier.align(Alignment.Start)) {
               Button(onClick = open, modifier = Modifier
-                .heightIn(min = 44.dp).studioAction(RoundedCornerShape(13.dp)).testTag("home-hero-create"), shape = RoundedCornerShape(13.dp),
+                .heightIn(min = 44.dp).then(if(ClassicStudio) Modifier.background(ClassicGradient, RoundedCornerShape(13.dp)) else Modifier.studioAction(RoundedCornerShape(13.dp))).testTag("home-hero-create"), shape = RoundedCornerShape(13.dp),
                 contentPadding = PaddingValues(horizontal = 13.dp, vertical = 8.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White)) {
+                colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = if(ClassicStudio) Color(0xff211833) else Color.White)) {
                 Text(if(sample == null) tr("Start creating") else "Create your first video", fontSize = 12.sp, fontWeight = FontWeight.Bold)
               }
               if(sample != null) TextButton(onClick = sample) { Text("Try a sample", color = Color.White) }

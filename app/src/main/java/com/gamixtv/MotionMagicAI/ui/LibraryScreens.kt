@@ -102,7 +102,7 @@ fun ProfileScreen(vm: MotionViewModel) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Bolt, null, tint = Color(0xFFFFCD65), modifier = Modifier.size(30.dp))
                     Text(LocalPlan.current ?: vm.walletCredits?.let { "%,d".format(it) } ?: "…", Modifier.weight(1f), fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    FilledTonalButton(onClick = { vm.go(Screen.PLANS) }) { Text(if(vm.studioPlans != null) "My Plan" else tr("Add credits")) }
+                    FilledTonalButton(onClick = { vm.go(Screen.PLANS) }) { Text(if(ClassicStudio || vm.studioPlans != null) "My Plan" else tr("Add credits")) }
                 }
                 if(LocalPlan.current == null) Text(tr("Credit balance"), color = Muted, fontSize = 12.sp)
                 if(LocalPlan.current == null) Text("Monthly: ${vm.monthlyCredits ?: "…"} · Free: ${vm.freeCredits ?: "…"} · Purchased: ${vm.topupCredits ?: "…"}", color = Muted, fontSize = 12.sp)

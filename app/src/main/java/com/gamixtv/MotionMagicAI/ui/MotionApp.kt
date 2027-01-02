@@ -139,7 +139,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
     val planMode = vm.studioPlans?.optJSONObject("plan_mode")
     val activePlan = planMode?.let { it.optString("current_name").ifBlank { it.optString("current").replaceFirstChar { c -> c.uppercase() } } }
     val highestPlan = planMode?.optString("current") == "max"
-    androidx.compose.runtime.CompositionLocalProvider(LocalPlan provides activePlan) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalPlan provides (activePlan ?: if(ClassicStudio) "My Plan" else null)) {
     Scaffold(containerColor = Ink, snackbarHost = {
         SnackbarHost(snackbar, Modifier.padding(bottom = if(creating) 128.dp else 0.dp))
     },
@@ -153,12 +153,15 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                     else Text(if(vm.screen in listOf(Screen.IMAGE, Screen.TEXT, Screen.REELS, Screen.CREATE_IMAGE)) "Create" else if(vm.screen == Screen.RESULT && vm.selectedProject?.kind == MediaKind.AUDIO) "Voice Result" else if(vm.screen == Screen.RESULT && vm.selectedProject?.kind == MediaKind.IMAGE) "Image Result" else vm.screen.title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                 },
                 navigationIcon = {
-                    IconButton(onClick = { if(vm.screen == Screen.HOME) menu = true else vm.back() }) {
+                    IconButton(modifier=if(ClassicStudio) Modifier.padding(start=6.dp).background(Panel, androidx.compose.foundation.shape.CircleShape) else Modifier, onClick = { if(vm.screen == Screen.HOME) menu = true else vm.back() }) {
                         Icon(if(vm.screen == Screen.HOME) Icons.Rounded.Menu else Icons.Rounded.ArrowBackIosNew,
                             if(vm.screen == Screen.HOME) "Open menu" else "Back", Modifier.size(23.dp))
                     }
                 },
                 actions = {
+                    if(ClassicStudio && vm.screen == Screen.VIDEO_STUDIO) {
+                        PlanBadge { vm.go(Screen.PLANS) }
+                    }
                     if(vm.screen == Screen.HOME) {
                     TextButton(onClick = { vm.go(Screen.PLANS) }, colors = ButtonDefaults.textButtonColors(contentColor = StudioColors.text),
                             modifier = Modifier.padding(end = 12.dp).height(30.dp).background(Color(0xFFFFC13C), RoundedCornerShape(9.dp)),
@@ -292,11 +295,12 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
         val notes = buildList {
             if(quote.draft.modelId == "long-story") add("${quote.draft.duration / 15} scenes with character dialogue. Voices and faces may vary between scenes.")
             if(reference) add("${quote.referencePhotoPaths.size} reference photos. " + if(quote.draft.modelId == "kling-o3-edit") "Source length is rounded up to a whole second and verified before generation." else "The selected output length determines usage.")
-            if(activePlan == null) add("Credits are reserved while this runs and charged only on success. Failed jobs release the hold.")
+            if(!ClassicStudio && activePlan == null) add("Credits are reserved while this runs and charged only on success. Failed jobs release the hold.")
         }
         val warning = if(reference && quote.draft.generatedAudio) "This keeps the reference's existing audio. A silent reference stays silent; no new audio is generated." else null
         CreationReviewDialog(quote.image, quote.title, details, quote.chargePaise, quote.availablePaise, notes, warning,
-            vm::dismissCloudQuote, vm::confirmCloudGeneration, { vm.dismissCloudQuote(); vm.go(Screen.PLANS) }, photoEdit = photoEdit, showUpgrade = vm.studioPlans != null)
+            vm::dismissCloudQuote, vm::confirmCloudGeneration, { vm.dismissCloudQuote(); vm.go(Screen.PLANS) }, photoEdit = photoEdit, showUpgrade = vm.studioPlans != null,
+            needsPlan = ClassicStudio && (activePlan == null || quote.chargePaise > 0))
     }
     if(work == null && vm.cloudQuote == null && vm.failure == null && vm.info == null) {
         vm.generationStartedNotice?.takeIf { it.accountId == vm.activeAccountId }?.let { notice ->
@@ -329,7 +333,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
                         }
                     }
                     Text(notice.title, color = StudioColors.text, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                    Text(if(activePlan != null) "Saved to Projects" else "${if(vm.projects.any { it.id == notice.projectId }) "Saved on this device" else "Saved to your account"} · ${notice.chargedCredits} credits used", color = Muted, fontSize = 13.sp)
+                    Text(if(ClassicStudio || activePlan != null) "Saved to Projects" else "${if(vm.projects.any { it.id == notice.projectId }) "Saved on this device" else "Saved to your account"} · ${notice.chargedCredits} credits used", color = Muted, fontSize = 13.sp)
                 }
             },
             confirmButton = {
@@ -348,13 +352,7 @@ private fun AuthenticatedMotionApp(vm: MotionViewModel, accountEmail: String) {
     val limit = vm.planLimit
     if (limit != null && activePlan != null) {
         val dismiss = { vm.planLimit = null; vm.dismissFailure() }
-        AlertDialog(onDismissRequest = dismiss, containerColor = Panel, shape = RoundedCornerShape(24.dp),
-            title = { Text(if(highestPlan) "$activePlan plan limit" else "Upgrade your plan") },
-            text = { Text("$activePlan plan\n\n$limit") },
-            confirmButton = { Button(onClick = { dismiss(); comparing = true }) {
-                Text(if(highestPlan) "View my plan" else "Compare plans")
-            } },
-            dismissButton = { TextButton(onClick = dismiss) { Text("Go back") } })
+        PremiumUpgrade(vm, limit, highestPlan, dismiss) { dismiss(); comparing = true }
     } else if(comparing) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { comparing = false },
             properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {

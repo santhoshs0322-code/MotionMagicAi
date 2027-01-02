@@ -96,7 +96,7 @@ internal fun PromptEditor(value: String, onValueChange: (String) -> Unit, editor
         Surface(Modifier.fillMaxSize(), color = colors.background) {
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).imePadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { expanded = false }) { Icon(Icons.Rounded.ArrowBack, "Close prompt editor") }
+                    StudioBackButton(onClick = { expanded = false }) { Icon(Icons.Rounded.ArrowBack, "Close prompt editor") }
                     Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     TextButton(onClick = { expanded = false }, modifier = Modifier.testTag("$tag-done")) { Text(tr("Done"), fontWeight = FontWeight.Bold) }
                 }

@@ -53,7 +53,7 @@ internal fun CinematicLoginContent(state: AuthUiState, notice: String?, noticeCo
     val colors = StudioColors
     val context = androidx.compose.ui.platform.LocalContext.current
     val welcomeCredits by produceState<Int?>(initialValue = null, state.configured) {
-        if(!state.configured) return@produceState
+        if(com.gamixtv.MotionMagicAI.ui.ClassicStudio || !state.configured) return@produceState
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val config = AuthConfig.fromBuildConfig()
@@ -142,7 +142,7 @@ internal fun CinematicLoginContent(state: AuthUiState, notice: String?, noticeCo
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.spacedBy(9.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.CardGiftcard, null, Modifier.size(20.dp), tint = colors.primary)
-                        Text(welcomeCredits?.let { tr("Welcome credits · {count}").replace("{count}", it.toString()) }
+                        Text(if(com.gamixtv.MotionMagicAI.ui.ClassicStudio) "Start with the Free plan" else welcomeCredits?.let { tr("Welcome credits · {count}").replace("{count}", it.toString()) }
                             ?: tr("Welcome credits for new accounts"), color = colors.text,
                             fontSize = 11.sp, lineHeight = 17.sp, textAlign = TextAlign.Center)
                     }

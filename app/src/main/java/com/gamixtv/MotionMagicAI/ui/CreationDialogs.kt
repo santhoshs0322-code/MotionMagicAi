@@ -35,9 +35,9 @@ private fun CreationDialogFrame(tag: String, dismiss: () -> Unit, content: @Comp
 @Composable
 internal fun CreationReviewDialog(image: Boolean, model: String, details: List<Pair<String, String>>,
     charge: Long, balance: Long, notes: List<String>, warning: String?, dismiss: () -> Unit,
-    create: () -> Unit, addCredits: () -> Unit, photoEdit: Boolean = false, showUpgrade: Boolean = false) {
+    create: () -> Unit, addCredits: () -> Unit, photoEdit: Boolean = false, showUpgrade: Boolean = false, needsPlan: Boolean = false) {
     val colors = StudioColors
-    val enough = balance >= charge
+    val enough = !needsPlan && balance >= charge
     CreationDialogFrame("creation-review-dialog", dismiss) {
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -60,7 +60,7 @@ internal fun CreationReviewDialog(image: Boolean, model: String, details: List<P
                     }
                 }
             }
-            if(LocalPlan.current != null) Text("Included in your plan") else Surface(color = colors.selected, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, colors.primary.copy(alpha = .3f))) {
+            if(needsPlan) Text("Check your plan before creating.") else if(LocalPlan.current != null) Text("Included in your plan") else Surface(color = colors.selected, shape = RoundedCornerShape(18.dp), border = BorderStroke(1.dp, colors.primary.copy(alpha = .3f))) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text(tr("Maximum credit cost"), color = colors.muted, fontSize = 12.sp)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -71,12 +71,12 @@ internal fun CreationReviewDialog(image: Boolean, model: String, details: List<P
                     Text("Your balance: ${"%,d".format(balance)} credits", color = colors.muted, fontSize = 12.sp)
                 }
             }
-            if(!enough) Text("Add ${"%,d".format(charge - balance)} credits to continue.", color = colors.warning, fontSize = 13.sp)
+            if(!enough && !ClassicStudio) Text("Add ${"%,d".format(charge - balance)} credits to continue.", color = colors.warning, fontSize = 13.sp)
             warning?.let { Text(it, color = colors.warning, fontSize = 12.sp, lineHeight = 18.sp) }
             notes.forEach { Text(it, color = colors.muted, fontSize = 12.sp, lineHeight = 18.sp) }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            GradientButton(if(!enough && showUpgrade) "Upgrade Plan" else if(!enough) "Add credits" else if(photoEdit) "Generate" else if(image) "Create image" else "Create video",
+            GradientButton(if(needsPlan) "Check my plan" else if(!enough && (ClassicStudio || showUpgrade)) "Upgrade Plan" else if(!enough) "Add credits" else if(photoEdit) "Generate" else if(image) "Create image" else "Create video",
                 { if(enough) create() else addCredits() }, Modifier.testTag("creation-review-confirm"), icon = Icons.Rounded.AutoAwesome)
             TextButton(dismiss, Modifier.fillMaxWidth()) { Text(tr("Keep editing"), color = colors.primary) }
         }

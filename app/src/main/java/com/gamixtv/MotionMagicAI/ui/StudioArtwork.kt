@@ -32,7 +32,7 @@ internal fun StudioArtwork(name: String, modifier: Modifier = Modifier, contentS
             studioDecode.withLock {
                 synchronized(studioArtwork) { studioArtwork.get(name) } ?: run {
                     val options = BitmapFactory.Options()
-                    if((name.startsWith("home-v2-") || name.startsWith("brand-v3-"))) {
+                    if(ClassicStudio || name.startsWith("home-v2-") || name.startsWith("brand-v3-")) {
                         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                         context.assets.open("studio/$name").use { BitmapFactory.decodeStream(it, null, bounds) }
                         options.inSampleSize = 1
@@ -46,5 +46,5 @@ internal fun StudioArtwork(name: String, modifier: Modifier = Modifier, contentS
         }
     }
     bitmap?.let { Image(it.asImageBitmap(), description, modifier, contentScale = contentScale, colorFilter = colorFilter, alignment = alignment,
-        filterQuality = if((name.startsWith("home-v2-") || name.startsWith("brand-v3-"))) FilterQuality.High else FilterQuality.Low) }
+        filterQuality = if(ClassicStudio || name.startsWith("home-v2-") || name.startsWith("brand-v3-")) FilterQuality.High else FilterQuality.Low) }
 }

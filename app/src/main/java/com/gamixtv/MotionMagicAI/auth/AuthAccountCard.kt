@@ -42,7 +42,7 @@ fun AuthAccountCard(auth: AuthViewModel = viewModel()) {
                     OutlinedButton(onClick = auth::retryRestore) { Text("Retry verification") }
                 TextButton(onClick = { confirmSignOut = true }) { Text(tr("Sign out")) }
             }
-            Text("Cloud creations and credits belong to your Google account. Device-only files stay on this device.",
+            Text(if(com.gamixtv.MotionMagicAI.ui.ClassicStudio) "Your Google account keeps your cloud creations and plan together. Device-only files stay on this device." else "Cloud creations and credits belong to your Google account. Device-only files stay on this device.",
                 style = MaterialTheme.typography.bodySmall)
             state.message?.let { message ->
                 Text(message, style = MaterialTheme.typography.bodyMedium)
@@ -89,7 +89,7 @@ internal fun DeleteAccountDialog(value: String, change: (String) -> Unit, dismis
     AlertDialog(onDismissRequest = dismiss, title = { Text("Delete your account?") },
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("You will be signed out on all devices. Your account is marked for deletion and access is blocked immediately.")
-            Text("Sign in with the same Google account within 30 days and choose Restore to recover your credits and projects. After 30 days, recovery needs support approval.")
+            Text(if(com.gamixtv.MotionMagicAI.ui.ClassicStudio) "Sign in with the same Google account within 30 days and choose Restore to recover your account and projects. After 30 days, recovery needs support approval." else "Sign in with the same Google account within 30 days and choose Restore to recover your credits and projects. After 30 days, recovery needs support approval.")
             Text("Queued creations are cancelled. Work already sent to an AI provider may still finish. Files already downloaded to your device remain there.")
             OutlinedTextField(value, { change(it.take(6)) }, singleLine = true, label = { Text("Type DELETE to confirm") }, modifier = Modifier.fillMaxWidth())
         } },

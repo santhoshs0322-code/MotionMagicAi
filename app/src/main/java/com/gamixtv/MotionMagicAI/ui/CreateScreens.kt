@@ -89,7 +89,7 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
     }
     Column(Modifier.fillMaxSize().imePadding().background(Ink)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = vm::back) { Icon(Icons.Rounded.ArrowBackIosNew, "Back", Modifier.size(22.dp)) }
+            StudioBackButton(onClick = vm::back) { Icon(Icons.Rounded.ArrowBackIosNew, "Back", Modifier.size(22.dp)) }
             Row(Modifier.weight(1f).clickable { focus.clearFocus(); modes = true }.testTag("creation-mode-selector"),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 MagicLogo(Modifier.size(28.dp))
@@ -97,7 +97,7 @@ fun CreateScreen(vm: MotionViewModel, onPickPhoto: () -> Unit, onPickVideo: () -
                 Text(if(story) "Continue Story" else mode.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, textAlign = TextAlign.Center)
                 Icon(Icons.Rounded.ExpandMore, "Change creation mode", Modifier.size(18.dp), tint = colors.muted)
             }
-            IconButton(onClick = { vm.notice("Your creation", "Add a reference or describe your scene, customize the settings, then review the credit price before creating.") }) {
+            IconButton(onClick = { vm.notice("Your creation", "Add a reference or describe your scene, customize the settings, then review the details before creating.") }) {
                 Icon(Icons.Rounded.Info, "Creation help", Modifier.size(23.dp))
             }
         }
@@ -303,7 +303,7 @@ internal fun CreationSettingsPanel(draft: CreationDraft, still: Boolean, rates: 
     val activeRate = rates.firstOrNull { it.matches(draft, still) }
     Column(Modifier.fillMaxSize().imePadding().background(Ink)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = finish) { Icon(Icons.Rounded.ArrowBackIosNew, "Close settings", Modifier.size(22.dp)) }
+            StudioBackButton(onClick = finish) { Icon(Icons.Rounded.ArrowBackIosNew, "Close settings", Modifier.size(22.dp)) }
             Text(if(still) "Image Settings" else if(storyModelsOnly) "Story Settings" else "Video Settings", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
             TextButton(onClick = finish) { Text(tr("Done"), fontWeight = FontWeight.Bold) }
         }
@@ -414,7 +414,7 @@ private fun ReferenceSettings(draft: CreationDraft, still: Boolean, update: (Cre
             } else ModelDurationPicker(activeRate?.durations.orEmpty(), draft.duration) { update(draft.copy(duration = it)) }
             AudioOptions(draft, modelRates, referenceHasAudio, update)
         }
-        if(activeRate == null) Text("Choose an available model and settings to see the credit estimate.", color = colors.muted, fontSize = 12.sp)
+        if(activeRate == null) Text("Choose an available model and settings to continue.", color = colors.muted, fontSize = 12.sp)
     }
 }
 
