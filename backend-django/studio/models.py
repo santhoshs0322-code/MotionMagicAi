@@ -436,6 +436,7 @@ class Subscription(models.Model):
     PLAN_CHOICES = [("creator", "Creator"), ("legend", "Legend"), ("starter", "Lite"),
                     ("pro", "Plus"), ("studio", "Premium"), ("max", "Ultimate")]
     studio_monthly = models.BooleanField(default=False)
+    pending_product_id = models.CharField(max_length=150, null=True, blank=True)
     replaced = models.BooleanField(default=False)
     STATE_CHOICES = [("active", "Active"), ("grace", "Grace period"), ("cancelled", "Cancelled"),
                      ("on_hold", "On hold"), ("expired", "Expired"), ("revoked", "Revoked")]

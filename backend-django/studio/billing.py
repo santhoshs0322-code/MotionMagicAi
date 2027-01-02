@@ -123,16 +123,46 @@ def verify_subscription(account, product_id, token):
     return verify_legacy_subscription(account, product_id, token)
 
 
+def _monthly_line(receipt, requested, now):
+    """Play keeps the old and future items on one token across a deferred change."""
+    from .video_studio_plans import PRODUCTS
+    lines = receipt.get("lineItems")
+    if not isinstance(lines, list) or not all(isinstance(item, dict) for item in lines):
+        raise Problem("Invalid Play subscription items.", 503)
+    if not any(item.get("productId") == requested for item in lines):
+        raise Problem("Subscription product does not match this purchase.", 403)
+    if len(lines) == 1:
+        return lines[0]
+    if len(lines) != 2 or any(item.get("productId") not in PRODUCTS for item in lines):
+        raise Problem("Unsupported subscription combination.", 409)
+    owned = []
+    for item in lines:
+        expiry = _time(item.get("expiryTime"))
+        if expiry and not timezone.is_naive(expiry) and item.get("latestSuccessfulOrderId"):
+            owned.append((expiry, item))
+    active = [item for expiry, item in owned if expiry > now]
+    if len(active) == 1:
+        return active[0]
+    if not active and owned and receipt.get("subscriptionState") in (
+            "SUBSCRIPTION_STATE_EXPIRED", "SUBSCRIPTION_STATE_ON_HOLD", "SUBSCRIPTION_STATE_PAUSED"):
+        return max(owned, key=lambda pair: pair[0])[1]
+    raise Problem("Google Play has not confirmed the new billing period yet.", 503)
+
+
 def verify_monthly(account, product_id, token):
     from .video_studio_plans import PRODUCTS
     started = timezone.now()
     receipt = play_subscription_request(token)
     if receipt.get("subscriptionState") in ("SUBSCRIPTION_STATE_PENDING", "SUBSCRIPTION_STATE_PENDING_PURCHASE_CANCELED"):
         raise Problem("Payment has not completed. Check Google Play before retrying.", 409)
+    line = _monthly_line(receipt, product_id, started)
+    product_id = line["productId"]
     state, expiry, _, binding, order = _subscription_details(receipt, product_id)
     if binding != digest(str(account.pk)):
         raise Problem("Subscription account binding is invalid.", 403)
-    line = next(row for row in receipt["lineItems"] if row.get("productId") == product_id)
+    pending = (line.get("deferredItemReplacement") or {}).get("productId")
+    if pending and (pending not in PRODUCTS or pending == product_id):
+        raise Problem("Unsupported scheduled plan.", 409)
     renewal = line.get("autoRenewingPlan")
     if (line.get("offerDetails") or {}).get("basePlanId") != "monthly" or not isinstance(renewal, dict):
         raise Problem("Only monthly auto-renewing plans are supported.", 403)
@@ -144,10 +174,20 @@ def verify_monthly(account, product_id, token):
         wallet_for_update(account)
         rows = Subscription.objects.select_for_update()
         sub = rows.filter(token_hash=digest(token)).first()
-        if sub and (not sub.studio_monthly or sub.product_id != product_id or str(sub.account_id) != str(account.pk)):
+        if sub and (not sub.studio_monthly or str(sub.account_id) != str(account.pk)):
             raise Problem("This purchase has already been assigned.", 409)
         if sub and (sub.replaced or (sub.checked_at and sub.checked_at > started)):
             return sub
+        if sub and sub.product_id != product_id:
+            # Same token transitions only after Play confirms the paid successor.
+            prior = next((item for item in receipt["lineItems"] if item.get("productId") == sub.product_id), None)
+            prior_expiry = _time(prior.get("expiryTime")) if prior else None
+            if (sub.pending_product_id != product_id and
+                    (not prior_expiry or timezone.is_naive(prior_expiry) or prior_expiry > started)):
+                raise Problem("Unexpected subscription change.", 409)
+            if order == sub.latest_order_id:
+                raise Problem("Waiting for a new Google Play order.", 503)
+        old = None
         if linked:
             old = rows.filter(token_hash=digest(linked)).first()
             if old:
@@ -155,10 +195,17 @@ def verify_monthly(account, product_id, token):
                     raise Problem("The previous subscription could not be verified.", 403)
                 old.replaced, old.state, old.auto_renewing = True, "expired", False
                 old.save()
+        source = sub or old
         if sub is None:
             sub = Subscription(account=account, product_id=product_id, plan=PRODUCTS[product_id],
                                token_hash=digest(token), token_encrypted=cipher().encrypt(token.encode()).decode(),
                                studio_monthly=True)
+        # A token switch alone must never reset the usage budget.
+        if (source and source.product_id == product_id and
+                (pending or (source.pending_product_id and expiry == source.expires_at))):
+            order = source.latest_order_id
+        sub.product_id, sub.plan = product_id, PRODUCTS[product_id]
+        sub.pending_product_id = pending or None
         sub.state, sub.expires_at, sub.latest_order_id = state, expiry, order
         sub.auto_renewing = renewal.get("autoRenewEnabled") is True
         sub.checked_at = timezone.now()

@@ -399,6 +399,9 @@ class MotionViewModel(application: Application) : AndroidViewModel(application) 
         val account = activeAccountId ?: return
         val price = monthlyPrices[sku] ?: return
         if(billingBusy || studioPlans?.optBoolean("checkout_enabled") != true) return
+        val plan = studioPlans?.optJSONObject("plan_mode") ?: return
+        if (plan.optString("play_product") != previous || plan.optString("pending_product").isNotBlank() ||
+            (PlayBilling.isDowngrade(previous, sku) && !plan.optBoolean("deferred_changes"))) return
         billingBusy = true
         playBilling.subscribe(activity, sku, price, previous, playAccountId(account),
             { activeAccountId == account }, { if(activeAccountId == account) billingBusy = false })

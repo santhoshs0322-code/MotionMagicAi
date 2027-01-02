@@ -19,8 +19,12 @@ import com.android.billingclient.api.QueryPurchasesParams
 class PlayBilling(context: Context, private val onPurchased: (String, String) -> Unit, private val onMessage: (String) -> Unit) : PurchasesUpdatedListener {
     companion object {
         const val CREATOR = "motion_creator_monthly"
-        val monthlyProducts = setOf("motion_starter_monthly", CREATOR, "motion_pro_monthly",
+        // Fixed entitlement order. Localized Play prices may vary by country.
+        val monthlyProducts = listOf("motion_starter_monthly", CREATOR, "motion_pro_monthly",
             "motion_studio_monthly", "motion_max_monthly")
+        internal fun isDowngrade(previous: String, target: String): Boolean =
+            target in monthlyProducts && monthlyProducts.indexOf(previous) > monthlyProducts.indexOf(target)
+
         const val LEGEND = "motion_legend_monthly"
         const val TOPUP_500 = "motion_credits_500_k7p4"
         const val PACK_2500 = "motion_pack_2500"
@@ -182,7 +186,11 @@ class PlayBilling(context: Context, private val onPurchased: (String, String) ->
                             .setObfuscatedAccountId(accountId)
                         if(old != null) flow.setSubscriptionUpdateParams(
                             BillingFlowParams.SubscriptionUpdateParams.newBuilder().setOldPurchaseToken(old.purchaseToken)
-                                .setSubscriptionReplacementMode(BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_FULL_PRICE)
+                                .setSubscriptionReplacementMode(
+                                    if (isDowngrade(previous, sku))
+                                        BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.DEFERRED
+                                    else BillingFlowParams.SubscriptionUpdateParams.ReplacementMode.CHARGE_FULL_PRICE
+                                )
                                 .build())
                         if(client.launchBillingFlow(activity, flow.build()).responseCode != BillingClient.BillingResponseCode.OK)
                             onMessage("Google Play could not start the subscription. Please retry.")

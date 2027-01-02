@@ -1,6 +1,7 @@
 package com.gamixtv.MotionMagicAI.ui
 
 import androidx.activity.compose.LocalActivity
+import com.gamixtv.MotionMagicAI.billing.PlayBilling
 import com.gamixtv.MotionMagicAI.MotionViewModel
 import android.content.Intent
 import android.net.Uri
@@ -52,6 +53,9 @@ internal fun PlanComparison(plan: JSONObject, vm: MotionViewModel, close: () -> 
     val activity = LocalActivity.current
     val checkout = plan.optBoolean("play_monthly")
     val previous = plan.optString("play_product")
+    val pending = plan.optString("pending_product")
+    val renewalDate = if (plan.isNull("reset")) null else LocalDate.parse(plan.getString("reset"))
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
     fun price(tier: JSONObject): String = if(checkout && tier.getInt("price") > 0)
         vm.monthlyPrices[tier.optString("product_id")] ?: "—"
     else "₹" + number.format(tier.getInt("price"))
@@ -74,6 +78,11 @@ internal fun PlanComparison(plan: JSONObject, vm: MotionViewModel, close: () -> 
                 Text(if(current.getInt("price")==0) "One-time free uses" else price(current) + " / month",
                     color=Color.White, style=MaterialTheme.typography.bodySmall)
             }
+        }
+        if (pending.isNotBlank()) {
+            val next = tiers.firstOrNull { it.optString("product_id") == pending }?.getString("name") ?: "Your new plan"
+            Text("$next starts at renewal" + (renewalDate?.let { " on $it IST" } ?: "") +
+                ". Your current plan and usage stay in place until then.", color = StudioColors.primary)
         }
         Row(Modifier.fillMaxWidth().selectableGroup().background(StudioColors.surface, RoundedCornerShape(18.dp)).padding(4.dp)) {
             listOf("Upgrade","Compare","Usage").forEachIndexed { i,label ->
@@ -123,16 +132,27 @@ internal fun PlanComparison(plan: JSONObject, vm: MotionViewModel, close: () -> 
                 val tier = paid.firstOrNull { it.getString("id") == selectedId }
                 val sku = tier?.optString("product_id").orEmpty()
                 val amount = vm.monthlyPrices[sku]
-                Text("Google Play charges the full price now. Changes take effect immediately and renew monthly until cancelled.",
-                    style=MaterialTheme.typography.bodySmall)
+                val downgrade = PlayBilling.isDowngrade(previous, sku)
+                val supported = !downgrade || plan.optBoolean("deferred_changes")
+                val scheduled = pending.isNotBlank()
+                Text(when {
+                    scheduled -> "Manage your scheduled change in Google Play."
+                    !supported -> "Scheduled downgrades are unavailable. Refresh your plan later."
+                    tier == current -> "You already have this plan."
+                    downgrade -> "No charge today. Your new plan starts and is billed at the next renewal. It renews monthly until cancelled."
+                    else -> "Google Play charges the full price now. Your plan starts immediately and renews monthly until cancelled."
+                }, style=MaterialTheme.typography.bodySmall)
                 val label = when {
+                    scheduled -> "Change scheduled"
+                    !supported -> "Downgrade unavailable"
                     tier == current || sku == previous && sku.isNotEmpty() -> "Current plan"
                     amount == null -> "Price unavailable"
                     previous.isEmpty() -> "Subscribe · $amount/month"
-                    else -> "Switch plan · $amount/month"
+                    downgrade -> "Downgrade at renewal · $amount/month"
+                    else -> "Upgrade now · $amount/month"
                 }
                 ClassicAction(label, activity != null && !vm.billingBusy && !amount.isNullOrBlank() &&
-                    sku.isNotEmpty() && sku != previous && tier != current) {
+                    supported && !scheduled && sku.isNotEmpty() && sku != previous && tier != current) {
                     activity?.let { vm.subscribeMonthly(it, sku, previous) }
                 }
                 if(paid.any { vm.monthlyPrices[it.optString("product_id")].isNullOrBlank() }) TextButton(onClick = vm::loadMonthlyPrices) { Text("Refresh Google Play prices") }
@@ -153,7 +173,7 @@ internal fun PlanComparison(plan: JSONObject, vm: MotionViewModel, close: () -> 
                 if(!plan.isNull("reset")) {
                     val reset = LocalDate.parse(plan.getString("reset"))
                     val date = reset.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.getDefault()))
-                    Text((if(previous.isNotBlank() && !plan.optBoolean("renewing")) "Access ends" else "Next reset") + " · $date IST", style=MaterialTheme.typography.bodySmall)
+                    Text((if(pending.isBlank() && previous.isNotBlank() && !plan.optBoolean("renewing")) "Access ends" else if(pending.isNotBlank()) "Plan changes" else "Next reset") + " · $date IST", style=MaterialTheme.typography.bodySmall)
                 }
                 features.forEach { feature ->
                     val key = feature.getString("key")

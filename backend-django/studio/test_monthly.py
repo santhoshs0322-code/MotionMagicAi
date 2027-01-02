@@ -151,6 +151,46 @@ class MonthlyTests(TestCase):
         self.assertTrue(Subscription.objects.get(pk=old.pk).replaced)
         self.assertEqual(assigned_plan(self.user), "pro")
 
+    def test_deferred_downgrade_preserves_period_then_switches_on_renewal(self):
+        old = self.verify()
+        period = billing_period(self.user, "creator")[0]
+        self.data["linkedPurchaseToken"] = self.token
+        self.token = "deferred-token-001"
+        target = "motion_starter_monthly"
+        self.line["autoRenewingPlan"]["autoRenewEnabled"] = False
+        self.line["deferredItemReplacement"] = {"productId": target}
+        self.line["latestSuccessfulOrderId"] = "GPA.transfer"
+        future = dict(productId=target, offerDetails={"basePlanId": "monthly"},
+                      autoRenewingPlan={"autoRenewEnabled": True})
+        self.data["lineItems"].insert(0, future)
+        pending = self.verify()
+        self.assertEqual(pending.product_id, self.sku)
+        self.assertEqual(pending.pending_product_id, target)
+        self.acknowledge_subscription.assert_called_with(self.sku, self.token)
+        self.assertTrue(Subscription.objects.get(pk=old.pk).replaced)
+        self.assertEqual(assigned_plan(self.user), "creator")
+        billing.verify_subscription(self.user, target, self.token)
+        self.assertEqual(billing_period(self.user, "creator")[0], period)
+        mode = self.api.get("/api/v2/video-studio/plans").data["plan_mode"]
+        self.assertEqual(mode["pending_product"], target)
+        self.assertTrue(mode["deferred_changes"])
+        self.line["expiryTime"] = (timezone.now() - timedelta(seconds=1)).isoformat()
+        self.line.pop("deferredItemReplacement")
+        with self.assertRaises(Problem):
+            billing.reconcile_subscription(pending)
+        future.update(expiryTime=(timezone.now() + timedelta(days=30)).isoformat(),
+                      latestSuccessfulOrderId="GPA.renewal")
+        billing.reconcile_subscription(pending)
+        pending.refresh_from_db()
+        self.assertEqual(pending.product_id, target)
+        self.assertIsNone(pending.pending_product_id)
+        self.assertEqual(assigned_plan(self.user), "starter")
+        renewed = billing_period(self.user, "starter")[0]
+        self.assertNotEqual(renewed, period)
+        billing.verify_subscription(self.user, target, self.token)
+        self.assertEqual(billing_period(self.user, "starter")[0], renewed)
+        self.assertFalse(Ledger.objects.exists())
+
     def test_reject_unpaid_wrong_period_and_wrong_account(self):
         for state in ["PENDING", "PENDING_PURCHASE_CANCELED"]:
             self.data["subscriptionState"] = "SUBSCRIPTION_STATE_" + state

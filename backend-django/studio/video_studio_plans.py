@@ -204,6 +204,8 @@ def comparison(account, tier, remaining):
     return {
         "play_monthly": monthly_checkout(account),
         "play_product": sub.product_id if sub else "",
+        "deferred_changes": True,
+        "pending_product": (sub.pending_product_id or "") if sub else "",
         "renewing": bool(sub and sub.auto_renewing),
         "current": tier, "current_name": plan_name(tier), "reset": reset if tier != "free" else None,
         "features": [{"key": k, "label": label, "unit": "sec" if k.endswith("_seconds") else "",
